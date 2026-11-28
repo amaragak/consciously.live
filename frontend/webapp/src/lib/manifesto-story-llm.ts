@@ -521,7 +521,9 @@ async function postStoryJson(
     | "/manifest/story/raise"
     | "/manifest/story/raise-another"
     | "/manifest/story/compose"
-    | "/manifest/story/summarize",
+    | "/manifest/story/summarize"
+    | "/manifest/story/intake"
+    | "/manifest/story/intake-write",
   body: Record<string, unknown>,
   timeoutMs = 28_000,
 ): Promise<Record<string, unknown> | null> {
@@ -1429,6 +1431,103 @@ export async function goBiggerQuestion(recentText: string): Promise<string> {
     /* */
   }
   return "Good. What happens when it’s bigger than you ever pictured?";
+}
+
+export type StoryIntakeTurnResult = {
+  ack: string;
+  newlyCovered: Array<{ id: string; note: string }>;
+  nextQuestionId: string | null;
+  nextQuestion: string | null;
+  allCoreCovered: boolean;
+  usedFollowUp: boolean;
+};
+
+export async function runStoryIntakeTurn(opts: {
+  message: string;
+  questions: Array<{
+    id: string;
+    label: string;
+    askHint: string;
+    core: boolean;
+  }>;
+  coveredIds: string[];
+  coverageNotes: Array<{ id: string; note: string }>;
+  skippedIds: string[];
+  askingId: string | null;
+  nextForcedId: string | null;
+  followUpUsedForId: string | null;
+}): Promise<StoryIntakeTurnResult> {
+  const remote = await postStoryJson("/manifest/story/intake", { ...opts }, 45_000);
+  if (remote) {
+    return normalizeIntakeTurn(remote);
+  }
+  // Fallback: Haiku via stream chat
+  const qList = opts.questions
+    .map(
+      (q) =>
+        `- ${q.id} [${q.core ? "core" : "extra"}] "${q.label}" (${q.askHint})`,
+    )
+    .join("\n");
+  const prompt = `You help someone describe the life they want. Return JSON only:
+{"ack":"...","newlyCovered":[{"id":"...","note":"..."}],"nextQuestionId":"...|null","nextQuestion":"text with **bold** key part|null","allCoreCovered":false,"usedFollowUp":false}
+One message can cover several questions. Next = highest-priority uncovered core (list order), skip skippedIds, forced next if set. One short question. No therapy-speak.
+Questions:\n${qList}
+Covered: ${JSON.stringify(opts.coveredIds)}
+Notes: ${JSON.stringify(opts.coverageNotes)}
+Skipped: ${JSON.stringify(opts.skippedIds)}
+Asking: ${opts.askingId}
+Forced: ${opts.nextForcedId}
+Follow-up used for: ${opts.followUpUsedForId}
+User:\n"""${opts.message.slice(0, 6000)}"""`;
+  const parsed = (await askJson(prompt)) as Record<string, unknown>;
+  return normalizeIntakeTurn(parsed);
+}
+
+function normalizeIntakeTurn(raw: Record<string, unknown>): StoryIntakeTurnResult {
+  const newlyCovered = Array.isArray(raw.newlyCovered)
+    ? raw.newlyCovered
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+        .map((r) => ({
+          id: typeof r.id === "string" ? r.id : "",
+          note: typeof r.note === "string" ? r.note.trim() : "",
+        }))
+        .filter((r) => r.id)
+        .slice(0, 12)
+    : [];
+  return {
+    ack:
+      typeof raw.ack === "string" && raw.ack.trim()
+        ? raw.ack.trim()
+        : "Got it.",
+    newlyCovered,
+    nextQuestionId:
+      typeof raw.nextQuestionId === "string" ? raw.nextQuestionId : null,
+    nextQuestion:
+      typeof raw.nextQuestion === "string" && raw.nextQuestion.trim()
+        ? raw.nextQuestion.trim()
+        : null,
+    allCoreCovered: raw.allCoreCovered === true,
+    usedFollowUp: raw.usedFollowUp === true,
+  };
+}
+
+export async function writeStoryFromIntake(opts: {
+  coverage: Array<{ label: string; note: string }>;
+  userMessages: string[];
+}): Promise<string> {
+  const remote = await postStoryJson(
+    "/manifest/story/intake-write",
+    opts,
+    60_000,
+  );
+  if (remote && typeof remote.story === "string" && remote.story.trim()) {
+    return remote.story.trim();
+  }
+  const prompt = `Write a first-person life-vision story from ONLY what they said. Keep their wording. One continuous story. No invented facts. JSON: {"story":"..."}\n\nCoverage: ${JSON.stringify(opts.coverage)}\n\nWords:\n${opts.userMessages.map((t, i) => `${i + 1}. ${t}`).join("\n\n")}`;
+  const parsed = (await askJson(prompt)) as Record<string, unknown>;
+  const story = typeof parsed.story === "string" ? parsed.story.trim() : "";
+  if (!story) throw new Error("Could not write your story");
+  return story;
 }
 
 function clamp01(n: number): number {

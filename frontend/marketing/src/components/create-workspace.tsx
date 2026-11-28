@@ -2199,14 +2199,16 @@ export function CreateWorkspace({
       return;
     }
 
-    const targetMinutes =
+    // Handoff allows 2-min focus snippets; Create state / API are 5|10|20 only.
+    const targetMinutes = coerceMeditationTargetMinutes(
       handoff.v === 2 &&
-      (handoff.meditationTargetMinutes === 2 ||
-        handoff.meditationTargetMinutes === 5 ||
-        handoff.meditationTargetMinutes === 10 ||
-        handoff.meditationTargetMinutes === 20)
+        (handoff.meditationTargetMinutes === 2 ||
+          handoff.meditationTargetMinutes === 5 ||
+          handoff.meditationTargetMinutes === 10 ||
+          handoff.meditationTargetMinutes === 20)
         ? handoff.meditationTargetMinutes
-        : meditationTargetMinutes;
+        : meditationTargetMinutes,
+    );
     setMeditationTargetMinutes(targetMinutes);
     if (handoff.v === 2 && handoff.returnToFocus) {
       writeReturnToFocusAfterCreate();

@@ -109,6 +109,38 @@ export type StoryRaiseRunV1 = {
   passed: string[];
 };
 
+/** One turn in the Story chat intake. */
+export type StoryChatMessageV1 = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  /** Question ids covered in this assistant turn (for ✓ chips). */
+  coveredIds?: string[];
+  createdAt: string;
+};
+
+export type StoryChatCoverageV1 = {
+  questionId: string;
+  note: string;
+  coveredAt: string;
+};
+
+/** Chat that builds the story before the editor — cleared by Start again. */
+export type StoryChatIntakeV1 = {
+  messages: StoryChatMessageV1[];
+  coverage: StoryChatCoverageV1[];
+  skippedIds: string[];
+  /** Question currently being asked. */
+  askingId: string | null;
+  /** User chose “Ask me” — ask this next. */
+  nextForcedId: string | null;
+  /** Already asked one thin-answer follow-up for this question. */
+  followUpUsedForId: string | null;
+  /** Stay in chat after a draft was written (Keep adding). */
+  keepAdding: boolean;
+  updatedAt: string;
+};
+
 export type ManifestoStoryStoreV1 = {
   v: 1;
   draft: string;
@@ -147,8 +179,23 @@ export type ManifestoStoryStoreV1 = {
    * narrated story was played past 90%. Used for listening streak.
    */
   listenNights: string[];
+  /** Chat intake conversation + coverage (empty story path). */
+  chatIntake: StoryChatIntakeV1 | null;
   updatedAt: string;
 };
+
+export function emptyStoryChatIntake(): StoryChatIntakeV1 {
+  return {
+    messages: [],
+    coverage: [],
+    skippedIds: [],
+    askingId: null,
+    nextForcedId: null,
+    followUpUsedForId: null,
+    keepAdding: false,
+    updatedAt: safeIso(),
+  };
+}
 
 export const DEFAULT_STORY_ON_PRINT: StoryOnPrintSettings = {
   mode: "off",
@@ -270,6 +317,7 @@ export function emptyManifestoStoryStore(): ManifestoStoryStoreV1 {
     reminderLastFiredDate: null,
     listenCount: 0,
     listenNights: [],
+    chatIntake: null,
     updatedAt: safeIso(),
   };
 }
@@ -674,6 +722,62 @@ export function normalizeManifestoStoryStore(
         ? Math.floor(o.listenCount)
         : 0,
     listenNights: normalizeListenNights(o.listenNights),
+    chatIntake: normalizeChatIntake(o.chatIntake),
+    updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : safeIso(),
+  };
+}
+
+function normalizeChatIntake(raw: unknown): StoryChatIntakeV1 | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const messages = Array.isArray(o.messages)
+    ? o.messages
+        .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === "object"))
+        .map((m) => {
+          const role = m.role === "assistant" ? "assistant" : m.role === "user" ? "user" : null;
+          if (!role || typeof m.text !== "string" || typeof m.id !== "string") return null;
+          const coveredIds = Array.isArray(m.coveredIds)
+            ? m.coveredIds.filter((id): id is string => typeof id === "string").slice(0, 20)
+            : undefined;
+          return {
+            id: m.id,
+            role,
+            text: m.text.slice(0, 8000),
+            ...(coveredIds?.length ? { coveredIds } : {}),
+            createdAt:
+              typeof m.createdAt === "string" ? m.createdAt : safeIso(),
+          } satisfies StoryChatMessageV1;
+        })
+        .filter((m): m is StoryChatMessageV1 => Boolean(m))
+        .slice(0, 80)
+    : [];
+  const coverage = Array.isArray(o.coverage)
+    ? o.coverage
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
+        .map((c) => {
+          if (typeof c.questionId !== "string" || typeof c.note !== "string") return null;
+          return {
+            questionId: c.questionId,
+            note: c.note.slice(0, 600),
+            coveredAt:
+              typeof c.coveredAt === "string" ? c.coveredAt : safeIso(),
+          } satisfies StoryChatCoverageV1;
+        })
+        .filter((c): c is StoryChatCoverageV1 => Boolean(c))
+        .slice(0, 40)
+    : [];
+  const skippedIds = Array.isArray(o.skippedIds)
+    ? o.skippedIds.filter((id): id is string => typeof id === "string").slice(0, 40)
+    : [];
+  return {
+    messages,
+    coverage,
+    skippedIds,
+    askingId: typeof o.askingId === "string" ? o.askingId : null,
+    nextForcedId: typeof o.nextForcedId === "string" ? o.nextForcedId : null,
+    followUpUsedForId:
+      typeof o.followUpUsedForId === "string" ? o.followUpUsedForId : null,
+    keepAdding: o.keepAdding === true,
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : safeIso(),
   };
 }

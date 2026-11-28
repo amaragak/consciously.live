@@ -304,7 +304,7 @@ function fishCostTooltipText(m: LibraryMeditationItem): string | null {
   if (ttsProvider === "speechify") {
     const bytes = est?.bytes;
     lines.push(
-      "Speechify · simba-3.5",
+      "Speechify · simba-3.2",
       bytes != null
         ? `${bytes.toLocaleString()} UTF-8 bytes (cost not estimated)`
         : "cost not estimated (no script bytes)",
@@ -1709,10 +1709,13 @@ export default function LibraryView({
   useEffect(() => {
     const unregister = registerLibraryGenerationSurface();
     const offReady = onMeditationGenerationReady((detail) => {
-      setPendingAutoplay({
-        jobId: detail.jobId,
-        audioKey: detail.audioKey,
-      });
+      // Only the tab that started the job autoplays; other tabs just refresh.
+      if (detail.autoplay) {
+        setPendingAutoplay({
+          jobId: detail.jobId,
+          audioKey: detail.audioKey,
+        });
+      }
       void load({ silent: true });
     });
     return () => {

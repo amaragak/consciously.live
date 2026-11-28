@@ -2,6 +2,8 @@
  * Manifesto Story LLM:
  * POST /manifest/story/raise  — find safe phrasing + suggestions
  * POST /manifest/story/compose — first person → third person by name
+ * POST /manifest/story/intake  — chat turn: coverage + next question
+ * POST /manifest/story/intake-write — first-person story from chat notes
  */
 
 import type {
@@ -820,9 +822,202 @@ export async function handler(
         : [];
       return await handleSummarize(firstName, sections, body.pronouns);
     }
+    if (path.endsWith("/manifest/story/intake")) {
+      return await handleIntakeTurn(body);
+    }
+    if (path.endsWith("/manifest/story/intake-write")) {
+      return await handleIntakeWrite(body);
+    }
     return json(404, { error: "Unknown story route" });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Story LLM failed";
     return json(500, { error: msg });
   }
+}
+
+type IntakeQuestion = {
+  id: string;
+  label: string;
+  askHint: string;
+  core: boolean;
+};
+
+async function handleIntakeTurn(
+  body: Record<string, unknown>,
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  if (!message) return json(400, { error: "`message` is required" });
+
+  const questions = Array.isArray(body.questions)
+    ? body.questions
+        .filter((q): q is Record<string, unknown> => Boolean(q && typeof q === "object"))
+        .map((q) => ({
+          id: typeof q.id === "string" ? q.id : "",
+          label: typeof q.label === "string" ? q.label : "",
+          askHint: typeof q.askHint === "string" ? q.askHint : "",
+          core: q.core === true,
+        }))
+        .filter((q) => q.id && q.label)
+    : [];
+  if (questions.length === 0) {
+    return json(400, { error: "`questions` is required" });
+  }
+
+  const coveredIds = Array.isArray(body.coveredIds)
+    ? body.coveredIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const skippedIds = Array.isArray(body.skippedIds)
+    ? body.skippedIds.filter((id): id is string => typeof id === "string")
+    : [];
+  const askingId = typeof body.askingId === "string" ? body.askingId : null;
+  const forcedId =
+    typeof body.nextForcedId === "string" ? body.nextForcedId : null;
+  const followUpUsedForId =
+    typeof body.followUpUsedForId === "string" ? body.followUpUsedForId : null;
+  const coverageNotes = Array.isArray(body.coverageNotes)
+    ? body.coverageNotes
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
+        .map((c) => ({
+          id: typeof c.id === "string" ? c.id : "",
+          note: typeof c.note === "string" ? c.note : "",
+        }))
+        .filter((c) => c.id)
+    : [];
+
+  const qList = questions
+    .map(
+      (q) =>
+        `- ${q.id} [${q.core ? "core" : "extra"}] "${q.label}" (${q.askHint})`,
+    )
+    .join("\n");
+
+  const system = `You help someone describe the life they want for a first-person life-vision story.
+After each user message, return JSON only:
+{
+  "ack": "one short plain acknowledgement (no therapy-speak, don't echo their words at length)",
+  "newlyCovered": [{"id":"questionId","note":"short note of what they said for this question"}],
+  "thinAnswer": true|false,
+  "followUp": "optional one short follow-up on the SAME question if thinAnswer and allowed, else null",
+  "nextQuestionId": "id of next uncovered question to ask, or null if all core covered",
+  "nextQuestion": "the next question text, with the key part wrapped in **bold** markdown; null if done",
+  "allCoreCovered": true|false
+}
+
+Rules:
+- Map what they said onto question ids. One message can cover several.
+- Only include ids from the provided list. Prefer evidence over guessing.
+- If thinAnswer (a few vague words) AND askingId is set AND followUpUsedForId !== askingId, set followUp to one short clarifying question on that topic and set nextQuestionId to that same askingId. Otherwise followUp null.
+- Otherwise pick nextQuestionId: forcedId if uncovered, else highest-priority uncovered core (list order), skipping skippedIds; after all non-skipped cores, revisit skipped. Extras only if forced.
+- Phrase nextQuestion to follow naturally from what they just said. One question. Short. Plain.
+- If all core ids are covered (including newlyCovered this turn), allCoreCovered true and nextQuestion null.
+- Do not invent facts.`;
+
+  const user = `Questions:
+${qList}
+
+Already covered: ${JSON.stringify(coveredIds)}
+Coverage notes: ${JSON.stringify(coverageNotes)}
+Skipped: ${JSON.stringify(skippedIds)}
+Currently asking: ${askingId ?? "null"}
+Forced next: ${forcedId ?? "null"}
+Follow-up already used for: ${followUpUsedForId ?? "null"}
+
+User message:
+"""
+${message.slice(0, 6000)}
+"""`;
+
+  const parsed = (await haikuJson(system, user, 1200)) as Record<
+    string,
+    unknown
+  >;
+  const newlyCovered = Array.isArray(parsed.newlyCovered)
+    ? parsed.newlyCovered
+        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+        .map((r) => ({
+          id: typeof r.id === "string" ? r.id : "",
+          note: typeof r.note === "string" ? r.note.trim().slice(0, 400) : "",
+        }))
+        .filter((r) => r.id && questions.some((q) => q.id === r.id))
+        .slice(0, 12)
+    : [];
+
+  const ack =
+    typeof parsed.ack === "string" && parsed.ack.trim()
+      ? parsed.ack.trim().slice(0, 280)
+      : "Got it.";
+  const followUp =
+    typeof parsed.followUp === "string" && parsed.followUp.trim()
+      ? parsed.followUp.trim().slice(0, 280)
+      : null;
+  let nextQuestionId =
+    typeof parsed.nextQuestionId === "string" ? parsed.nextQuestionId : null;
+  if (nextQuestionId && !questions.some((q) => q.id === nextQuestionId)) {
+    nextQuestionId = null;
+  }
+  let nextQuestion =
+    typeof parsed.nextQuestion === "string" && parsed.nextQuestion.trim()
+      ? parsed.nextQuestion.trim().slice(0, 400)
+      : null;
+  if (followUp) {
+    nextQuestion = followUp;
+    nextQuestionId = askingId;
+  }
+  const allCoreCovered = parsed.allCoreCovered === true || !nextQuestionId;
+
+  return json(200, {
+    ack,
+    newlyCovered,
+    nextQuestionId: allCoreCovered && !followUp ? null : nextQuestionId,
+    nextQuestion: allCoreCovered && !followUp ? null : nextQuestion,
+    allCoreCovered: allCoreCovered && !followUp,
+    usedFollowUp: Boolean(followUp),
+  });
+}
+
+async function handleIntakeWrite(
+  body: Record<string, unknown>,
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const coverage = Array.isArray(body.coverage)
+    ? body.coverage
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
+        .map((c) => ({
+          label: typeof c.label === "string" ? c.label : "",
+          note: typeof c.note === "string" ? c.note : "",
+        }))
+        .filter((c) => c.note.trim())
+    : [];
+  const transcript = Array.isArray(body.userMessages)
+    ? body.userMessages
+        .filter((m): m is string => typeof m === "string")
+        .map((m) => m.trim())
+        .filter(Boolean)
+        .slice(0, 40)
+    : [];
+  if (coverage.length === 0 && transcript.length === 0) {
+    return json(400, { error: "Need coverage notes or user messages" });
+  }
+
+  const system = `Write a first-person life-vision story from only what the person said.
+Rules:
+- First person ("I").
+- Keep their wording and details as far as possible.
+- Organise so it reads as one continuous story (a few short paragraphs).
+- Do NOT add facts they didn't give. No coaching tone. No therapy-speak.
+- Return JSON: {"story":"..."} only.`;
+
+  const user = `Coverage notes:
+${JSON.stringify(coverage, null, 2)}
+
+Their words:
+${transcript.map((t, i) => `${i + 1}. ${t.slice(0, 2000)}`).join("\n\n")}`;
+
+  const parsed = (await haikuJson(system, user, 3500)) as Record<
+    string,
+    unknown
+  >;
+  const story =
+    typeof parsed.story === "string" ? parsed.story.trim().slice(0, 12000) : "";
+  if (!story) return json(500, { error: "No story returned" });
+  return json(200, { story });
 }

@@ -120,7 +120,7 @@ export class ConsciouslyApiMeditateNestedStack extends cdk.NestedStack {
           OPENAI_SECRET_ARN: openAiApiKeySecret.secretArn,
           FISH_AUDIO_SECRET_ARN: fishApiKeySecret.secretArn,
           SPEECHIFY_SECRET_ARN: speechifyApiKeySecret.secretArn,
-          SPEECHIFY_TTS_MODEL: "simba-3.5",
+          SPEECHIFY_TTS_MODEL: "simba-3.2",
           RUNPODS_SECRET_ARN: runpodsApiKeySecret.secretArn,
           RUNPODS_URL_SECRET_ARN: runpodsUrlSecret.secretArn,
           MEDIA_BUCKET_NAME: mediaBucket.bucketName,
@@ -391,6 +391,32 @@ export class ConsciouslyApiMeditateNestedStack extends cdk.NestedStack {
       integration: new integrations.HttpLambdaIntegration(
         "MeditationArchiveIntegration",
         meditationArchive,
+      ),
+    });
+
+    const meditationTitle = new lambda_nodejs.NodejsFunction(
+      this,
+      "MeditationTitleFunction",
+      {
+        entry: path.join(__dirname, "../../lambdas/meditation-title.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(10),
+        memorySize: 256,
+        role,
+        environment: {
+          MEDITATION_ANALYTICS_TABLE_NAME: meditationAnalyticsTable.tableName,
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+        },
+      },
+    );
+    addNestHttpRoutes(this, httpApi, {
+      id: "MeditationTitleRoute",
+      path: "/library/meditations/title",
+      methods: [apigwv2.HttpMethod.PATCH],
+      integration: new integrations.HttpLambdaIntegration(
+        "MeditationTitleIntegration",
+        meditationTitle,
       ),
     });
 

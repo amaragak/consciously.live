@@ -8,6 +8,7 @@ import {
   Clock,
   Loader2,
   Mic,
+  MoreHorizontal,
   Plus,
   Sparkles,
   Wand2,
@@ -43,6 +44,7 @@ import {
   countWords,
   draftIsEmpty,
   draftPlainText,
+  emptyManifestoStoryStore,
   listeningFillPercent,
   listeningMinutes,
   loadManifestoStoryStore,
@@ -55,6 +57,12 @@ import {
   type ManifestoStoryStoreV1,
   type StoryVersionSection,
 } from "@/lib/manifesto-story";
+import {
+  renamePriorStoryAudioInLibrary,
+  storyExistsForStartAgain,
+} from "@/lib/manifesto-story-placement";
+import { CardActionsMenuSurface } from "@/components/card-actions-menu-surface";
+import { SoundsConfirmModal } from "@/components/sounds-confirm-modal";
 import { SegmentedPillTabs } from "@/components/segmented-pill-tabs";
 import {
   STORY_ANSWER_PLACEHOLDER,
@@ -103,6 +111,7 @@ import {
   markStoryPronounsChosen,
   mergeAccountPronouns,
   readAccountPronounsLocal,
+  readStoryPronounsChosen,
   readStorySetupPronouns,
   writeAccountPronounsLocal,
 } from "@/lib/settings-local-defaults";
@@ -136,6 +145,7 @@ import {
   ManifestoStoryPrepareCheck,
   type PrepareCheckDecision,
 } from "@/components/plan/manifesto-story-prepare-check";
+import { ManifestoStoryChatIntake } from "@/components/plan/manifesto-story-chat-intake";
 import { ensureManifestoStoryReminderPoller } from "@/lib/manifesto-story-reminder";
 import {
   APP_MOBILE_TAB_BAR_CHANGED,
@@ -476,6 +486,7 @@ function PageHeader({
   wide,
   toolbar,
   mobileTitleRight,
+  overflowMenu,
   mobileTabs,
   mobileFooter,
   showSubline = true,
@@ -486,6 +497,8 @@ function PageHeader({
   wide: boolean;
   toolbar?: ReactNode;
   mobileTitleRight?: ReactNode;
+  /** Low-emphasis ⋯ actions (e.g. Start again). */
+  overflowMenu?: ReactNode;
   /** Full-width draft/narration toggle between title and meter. */
   mobileTabs?: ReactNode;
   /** When set (mobile writing), the card is title row + meter + footer. */
@@ -494,6 +507,13 @@ function PageHeader({
   holdBackSubline?: boolean;
 }) {
   const meter = <ListeningMeter words={words} compact={!wide} />;
+  const titleActions =
+    mobileTitleRight || overflowMenu ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {mobileTitleRight}
+        {overflowMenu}
+      </div>
+    ) : null;
   const subline = holdBackSubline ? (
     <p
       className={`font-display italic leading-[1.45] text-accent-link ${
@@ -520,7 +540,7 @@ function PageHeader({
             >
               Your story
             </h2>
-            {mobileTitleRight}
+            {titleActions}
           </div>
           {mobileTabs}
           {showSubline ? subline : null}
@@ -545,7 +565,7 @@ function PageHeader({
             </h2>
             {showSubline ? subline : null}
           </div>
-          {mobileTitleRight}
+          {titleActions}
         </div>
         {meter}
       </div>
@@ -559,18 +579,58 @@ function PageHeader({
       }`}
     >
       <div className="flex flex-wrap items-end gap-8">
-        <div className="flex min-w-0 flex-col gap-[6px]">
-          <h2
-            className="font-display text-[30px] font-normal leading-tight text-foreground"
-            style={SERIF_DISPLAY}
-          >
-            Your story
-          </h2>
-          {showSubline ? subline : null}
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <div className="flex min-w-0 flex-col gap-[6px]">
+            <h2
+              className="font-display text-[30px] font-normal leading-tight text-foreground"
+              style={SERIF_DISPLAY}
+            >
+              Your story
+            </h2>
+            {showSubline ? subline : null}
+          </div>
+          {overflowMenu}
         </div>
         {meter}
       </div>
       {toolbar}
+    </div>
+  );
+}
+
+function StoryOverflowMenu({ onStartAgain }: { onStartAgain: () => void }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  return (
+    <div className="relative shrink-0">
+      <button
+        ref={btnRef}
+        type="button"
+        aria-label="More story actions"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground/70 transition-colors hover:border-accent/40 hover:text-foreground"
+      >
+        <MoreHorizontal className="size-4" strokeWidth={2} aria-hidden />
+      </button>
+      <CardActionsMenuSurface
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Your story"
+        anchorRef={btnRef}
+      >
+        <button
+          type="button"
+          role="menuitem"
+          className="flex w-full min-h-12 cursor-pointer items-center gap-2.5 px-4 py-3 text-left text-[15px] text-foreground hover:bg-background sm:min-h-0 sm:px-3 sm:py-2 sm:text-sm"
+          onClick={() => {
+            setOpen(false);
+            onStartAgain();
+          }}
+        >
+          Start again
+        </button>
+      </CardActionsMenuSurface>
     </div>
   );
 }
@@ -2229,7 +2289,7 @@ export function ManifestoStoryView() {
 
   const [started, setStarted] = useState(false);
   const [storyPronouns, setStoryPronouns] = useState<AccountPronouns | null>(
-    () => readStorySetupPronouns(),
+    () => readStorySetupPronouns() ?? "by_name",
   );
   const [showGuides, setShowGuides] = useState(false);
   const [promptsSheet, setPromptsSheet] = useState(false);
@@ -2337,6 +2397,10 @@ export function ManifestoStoryView() {
     useState<NarrationCardState>(1);
   const [composeError, setComposeError] = useState<string | null>(null);
   const [highlightKeys, setHighlightKeys] = useState<string[]>([]);
+  const [startAgainOpen, setStartAgainOpen] = useState(false);
+  const [startAgainBusy, setStartAgainBusy] = useState(false);
+  const startAgainBusyRef = useRef(false);
+  const [storyToast, setStoryToast] = useState<string | null>(null);
   const sectionEls = useRef(new Map<string, HTMLElement>());
 
   /* ----- store + autosave */
@@ -2436,7 +2500,52 @@ export function ManifestoStoryView() {
       ? activeVersion.wordCount
       : draftWords;
   const empty = draftIsEmpty(store.draft);
-  const showGuidelines = empty && !started && !hasVersions;
+  /** Empty (or Keep adding) → chat intake; existing draft/versions → editor. */
+  const showChatIntake =
+    !hasVersions &&
+    !started &&
+    (empty || Boolean(store.chatIntake?.keepAdding));
+  const canStartAgain = storyExistsForStartAgain(store);
+
+  useEffect(() => {
+    if (!storyToast) return;
+    const t = window.setTimeout(() => setStoryToast(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [storyToast]);
+
+  const confirmStartAgain = useCallback(async () => {
+    if (startAgainBusyRef.current) return;
+    startAgainBusyRef.current = true;
+    setStartAgainBusy(true);
+    const prev = storeRef.current;
+    try {
+      await renamePriorStoryAudioInLibrary(prev, firstName);
+    } catch {
+      /* clear still proceeds */
+    }
+    const next = emptyManifestoStoryStore();
+    dirtyRef.current = false;
+    storeRef.current = next;
+    saveManifestoStoryStore(next);
+    setStore(next);
+    setStarted(false);
+    setRaise(null);
+    setRaiseError(null);
+    setPrepareGate(null);
+    setPrepareDecisions({});
+    setComposeError(null);
+    setHighlightKeys([]);
+    setFocusRequest(null);
+    setComposePhase("idle");
+    setNarrationCardState(1);
+    setStoryTab("draft");
+    setStartAgainOpen(false);
+    startAgainBusyRef.current = false;
+    setStartAgainBusy(false);
+    setStoryToast(
+      "Story cleared. Your previous audio is still in your Library.",
+    );
+  }, [firstName, setStoryTab]);
 
   const promptLibrary = useMemo(
     () =>
@@ -2734,6 +2843,13 @@ export function ManifestoStoryView() {
     }
   };
 
+  const persistStoryPronounsIfNeeded = (value: AccountPronouns | null) => {
+    if (!value || readStoryPronounsChosen()) return;
+    writeAccountPronounsLocal(value);
+    markStoryPronounsChosen();
+    void patchUserSettings({ account: { pronouns: value } }).catch(() => {});
+  };
+
   const toggleDictation = async (fromGuidelines = false) => {
     if (dict.busy) return;
     if (dict.recording) {
@@ -2742,7 +2858,10 @@ export function ManifestoStoryView() {
       return;
     }
     if (fromGuidelines && !storyPronouns) return;
-    if (fromGuidelines) setStarted(true);
+    if (fromGuidelines) {
+      persistStoryPronounsIfNeeded(storyPronouns);
+      setStarted(true);
+    }
     await dict.start();
   };
 
@@ -2755,6 +2874,8 @@ export function ManifestoStoryView() {
 
   const startWriting = () => {
     if (!storyPronouns && !started) return;
+    // Persist the default ("by name") if they start without tapping a chip.
+    persistStoryPronounsIfNeeded(storyPronouns);
     setStarted(true);
     setShowGuides(false);
     let cur = currentNodes();
@@ -3636,42 +3757,55 @@ export function ManifestoStoryView() {
     </>
   );
 
-  /* ----- state C: guidelines */
+  const storyOverflow =
+    canStartAgain ? (
+      <StoryOverflowMenu onStartAgain={() => setStartAgainOpen(true)} />
+    ) : null;
 
-  if (showGuidelines) {
+  const startAgainDialog = (
+    <SoundsConfirmModal
+      open={startAgainOpen}
+      title="Start your story again?"
+      description="This clears the story you wrote and its narrated version, so you can write a new one. Any audio already made from it stays in your Library."
+      confirmLabel={startAgainBusy ? "Starting…" : "Start again"}
+      onCancel={() => {
+        if (startAgainBusy) return;
+        setStartAgainOpen(false);
+      }}
+      onConfirm={() => {
+        if (startAgainBusy) return;
+        void confirmStartAgain();
+      }}
+    />
+  );
+
+  const storyToastEl = storyToast ? (
+    <div
+      role="status"
+      className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+76px)] left-1/2 z-[300] flex -translate-x-1/2 items-center rounded-full bg-foreground px-4 py-2 text-sm text-background sm:bottom-24"
+    >
+      {storyToast}
+    </div>
+  ) : null;
+
+  /* ----- empty story: chat intake */
+
+  if (showChatIntake) {
     return (
-      <div className={wide ? PAGE : PAGE_MOBILE}>
-        <PageHeader words={0} wide={wide} />
-        <GuidelinesPaper
-          wide={wide}
-          onStart={startWriting}
-          onTalk={() => void toggleDictation(true)}
-          recording={dict.recording}
-          busy={dict.busy}
-          pronouns={storyPronouns}
-          onPronouns={chooseStoryPronouns}
+      <>
+        <ManifestoStoryChatIntake
+          store={store}
+          onStoreChange={update}
+          overflowMenu={storyOverflow}
+          onWritten={() => {
+            persistStoryPronounsIfNeeded(storyPronouns ?? "by_name");
+            setStarted(true);
+            setShowGuides(false);
+          }}
         />
-        {dictError}
-        {wide ? null : (
-          <div className="sticky bottom-0 z-20 flex flex-col gap-2 bg-background/95 pb-3 pt-2 backdrop-blur">
-            <button
-              type="button"
-              onClick={startWriting}
-              disabled={!storyPronouns}
-              className={`${BTN_PRIMARY} h-[46px] w-full disabled:cursor-not-allowed disabled:opacity-50`}
-            >
-              Start writing
-            </button>
-            <TalkButton
-              height="h-[46px]"
-              recording={dict.recording}
-              busy={dict.busy || !storyPronouns}
-              onClick={() => void toggleDictation(true)}
-              className="w-full"
-            />
-          </div>
-        )}
-      </div>
+        {startAgainDialog}
+        {storyToastEl}
+      </>
     );
   }
 
@@ -3851,6 +3985,7 @@ export function ManifestoStoryView() {
           wide
           holdBackSubline={storyTab === "draft"}
           toolbar={writingToolbar}
+          overflowMenu={storyOverflow}
         />
         {inlineErrors}
         <div className="flex items-start gap-5">
@@ -3860,6 +3995,8 @@ export function ManifestoStoryView() {
         {floatingTools}
         {guidelinesModal}
         {prepareCheckDialog}
+        {startAgainDialog}
+        {storyToastEl}
       </div>
     );
   }
@@ -3875,6 +4012,7 @@ export function ManifestoStoryView() {
         mobileTitleRight={
           storyTab === "draft" ? howToButton("text-xs", "h-3.5 w-3.5") : null
         }
+        overflowMenu={storyOverflow}
         mobileTabs={storyTabControl(true)}
         mobileFooter={prepareMobileFooter}
       />
@@ -4039,6 +4177,8 @@ export function ManifestoStoryView() {
       )}
       {guidelinesModal}
       {prepareCheckDialog}
+      {startAgainDialog}
+      {storyToastEl}
     </div>
   );
 }

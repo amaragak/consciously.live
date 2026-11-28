@@ -296,6 +296,24 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         manifestStory,
       ),
     });
+    addNestHttpRoutes(this, httpApi, {
+      id: "ManifestStoryIntakeRoute",
+      path: "/manifest/story/intake",
+      methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      integration: new integrations.HttpLambdaIntegration(
+        "ManifestStoryIntakeIntegration",
+        manifestStory,
+      ),
+    });
+    addNestHttpRoutes(this, httpApi, {
+      id: "ManifestStoryIntakeWriteRoute",
+      path: "/manifest/story/intake-write",
+      methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      integration: new integrations.HttpLambdaIntegration(
+        "ManifestStoryIntakeWriteIntegration",
+        manifestStory,
+      ),
+    });
 
     const healAi = new lambda_nodejs.NodejsFunction(this, "HealAiFunction", {
       entry: path.join(__dirname, "../../lambdas/heal-ai.ts"),

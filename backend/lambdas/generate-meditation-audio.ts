@@ -2000,13 +2000,19 @@ export async function handler(event: JobBody): Promise<APIGatewayProxyStructured
   const targetMinutes = coerceMeditationTargetMinutes(
     body.meditationTargetMinutes,
   );
-  // Create is open sits only (consciously-open-sits-default-v2). Ignore body
-  // Casual/Guided so every library generate is sparse guidance + long silence.
-  // Was: honor body.deliveryStyle / longerBreaks.
-  const deliveryStyle: DeliveryId = "open_sits";
-  const longerBreaks = true;
+  // Create offers Guided | Open sits (Casual treated as Guided for now).
+  const rawDelivery = body.deliveryStyle;
+  const deliveryStyle: DeliveryId =
+    rawDelivery === "open_sits"
+      ? "open_sits"
+      : rawDelivery === "guided" || rawDelivery === "casual"
+        ? "guided"
+        : body.longerBreaks === true
+          ? "open_sits"
+          : "guided";
+  const longerBreaks = deliveryStyle === "open_sits";
   const pauseRenderScale = PAUSE_RENDER_SCALE;
-  const pacingDelivery: DeliveryId = "open_sits";
+  const pacingDelivery: DeliveryId = deliveryStyle;
   let scriptPacing:
     | { wpm: number; speechShare: number; bandFraction: number }
     | undefined;
@@ -2498,10 +2504,8 @@ export async function handler(event: JobBody): Promise<APIGatewayProxyStructured
           lengthTolerancePct: createLengthTolerancePct,
           reason: "create-harvester-mirrored-v1",
         });
-        // Was (consciously-open-sits-default-v2): generateSilenceWordsHaikuScript
-        // with option open_sits — fixed open-sits speech share from Delivery
-        // profiles and the hand-written cue spacing in the open-sit description.
-        // Now every Create follows a scaled skeleton of the style.
+        // Skeleton Create: Guided = style skeleton; Open sits = same + open-sit
+        // preprompt and speech share pulled toward delivery open_sits (~25%).
         void generateSilenceWordsHaikuScript;
         void createSilenceWordsHaiku;
         void option;
@@ -2512,6 +2516,7 @@ export async function handler(event: JobBody): Promise<APIGatewayProxyStructured
           meditationStyle,
           styleGuideStyle,
           journalMode: journalModeFromJob,
+          deliveryStyle,
           targetMinutes,
           scriptTimeSeconds,
           effectiveWpm: voicePace.effectiveWpm,
@@ -4492,8 +4497,8 @@ export async function handler(event: JobBody): Promise<APIGatewayProxyStructured
           ...(scriptChunks.length > 0 ? { scriptChunks } : {}),
           rating: null,
           liveMix: true,
-          deliveryStyle: "open_sits",
-          longerBreaks: true,
+          deliveryStyle,
+          longerBreaks,
           ...(createOpenSitsVerification
             ? { createOpenSitsVerification }
             : {}),

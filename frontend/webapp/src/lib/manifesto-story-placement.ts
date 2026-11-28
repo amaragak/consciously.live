@@ -9,13 +9,18 @@ import {
   type VisionBoardItem,
 } from "@/lib/ideate-vision-board";
 import {
+  draftIsEmpty,
   loadManifestoStoryStore,
   storyListeningStreak,
   storyNarrationDrift,
   type ManifestoStoryStoreV1,
   type StoryVersion,
 } from "@/lib/manifesto-story";
-import type { LibraryMeditationItem } from "@/lib/medimade-api";
+import {
+  listLibraryMeditations,
+  patchMeditationTitle,
+  type LibraryMeditationItem,
+} from "@/lib/medimade-api";
 
 export const STORY_NARRATION_HREF = "/manifest/story?tab=narration";
 export const STORY_DRAFT_HREF = "/manifest/story";
@@ -55,6 +60,69 @@ export function storyTitlePossessive(firstName: string): string {
   const name = firstName.trim() || "Your";
   if (name.toLowerCase() === "your") return "Your story";
   return `${name}’s story`;
+}
+
+/** True once the user has written, prepared, or started the chat intake. */
+export function storyExistsForStartAgain(store: ManifestoStoryStoreV1): boolean {
+  return (
+    !draftIsEmpty(store.draft) ||
+    store.versions.length > 0 ||
+    (store.chatIntake?.messages.length ?? 0) > 0
+  );
+}
+
+/** Dated Library title after Start again, e.g. "Alex’s story · until 28 Nov 2026". */
+export function datedStoryArchiveTitle(
+  firstName: string,
+  at: Date = new Date(),
+): string {
+  const until = at.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  return `${storyTitlePossessive(firstName)} · until ${until}`;
+}
+
+/**
+ * Rename narrated Library items linked to the current story versions, then
+ * leave them as ordinary (unpinned) Library audio. Pinning is store-driven —
+ * clearing versions unpins; this only updates titles.
+ */
+export async function renamePriorStoryAudioInLibrary(
+  store: ManifestoStoryStoreV1,
+  firstName: string,
+): Promise<void> {
+  const audioIds = [
+    ...new Set(
+      store.versions
+        .map((v) => v.audioId?.trim())
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  if (audioIds.length === 0) return;
+
+  let items: LibraryMeditationItem[];
+  try {
+    items = await listLibraryMeditations();
+  } catch {
+    return;
+  }
+
+  const title = datedStoryArchiveTitle(firstName);
+  await Promise.all(
+    audioIds.map(async (id) => {
+      const item = items.find(
+        (m) => m.s3Key === id || m.sk === id || (m.id != null && m.id === id),
+      );
+      if (!item?.sk) return;
+      try {
+        await patchMeditationTitle(item.sk, title);
+      } catch {
+        /* keep going — clear still proceeds */
+      }
+    }),
+  );
 }
 
 export function storyMinutesFromItem(item: LibraryMeditationItem): number {

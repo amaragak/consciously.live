@@ -19,7 +19,7 @@ export function speechifyVoiceId(): string {
 }
 
 export function speechifyTtsModel(): string {
-  return (process.env.SPEECHIFY_TTS_MODEL || "simba-3.5").trim() || "simba-3.5";
+  return (process.env.SPEECHIFY_TTS_MODEL || "simba-3.2").trim() || "simba-3.2";
 }
 
 let cachedApiKey: string | undefined;

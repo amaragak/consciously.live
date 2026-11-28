@@ -585,6 +585,84 @@ export function bodyFromPacingProfile(
 
 // ─── Entry point ───────────────────────────────────────────────────────────
 
+/**
+ * When Open sits is selected, pull speech share down toward the delivery
+ * target (more silence) without changing total script time. Extra silence
+ * goes mostly onto extendable / self-practice pauses.
+ */
+export function retargetSkeletonSpeechShare(
+  plan: SkeletonPlan,
+  targetShare: number,
+): SkeletonPlan {
+  const target = Math.min(0.9, Math.max(0.08, targetShare));
+  const total = Math.max(1, plan.targetSeconds);
+  const currentSpeech = plan.speechSeconds + plan.shortGapSeconds;
+  const currentShare = currentSpeech / total;
+  if (currentShare <= target + 0.02) return plan;
+
+  const speechFactor = target / currentShare;
+  const shrunk = plan.passages.map((p) => {
+    const nextSpeech = Math.max(2, p.speechSeconds * speechFactor);
+    const nextWords = Math.max(1, Math.round(p.words * speechFactor));
+    const nextShort =
+      speechFactor < 0.85
+        ? Math.max(0, Math.round(p.shortGapCount * speechFactor))
+        : p.shortGapCount;
+    return {
+      ...p,
+      speechSeconds: round1(nextSpeech),
+      words: nextWords,
+      shortGapCount: nextShort,
+    };
+  });
+
+  const newSpeech = shrunk.reduce((s, p) => s + p.speechSeconds, 0);
+  const newShort = shrunk.reduce(
+    (s, p) => s + p.shortGapCount * p.shortGapSeconds,
+    0,
+  );
+  const needPause = Math.max(0, total - (newSpeech + newShort));
+  const weights = shrunk.map((p) =>
+    p.pauseAfter >= SKELETON_SELF_PRACTICE_SECONDS
+      ? Math.max(p.pauseAfter, 1) * 4
+      : p.pauseAfter >= SKELETON_EXTENDABLE_MIN_SECONDS
+        ? Math.max(p.pauseAfter, 1)
+        : Math.max(p.pauseAfter, 0.25),
+  );
+  const weightSum = Math.max(
+    1e-6,
+    weights.reduce((s, w) => s + w, 0),
+  );
+  const withPause = shrunk.map((p, i) => ({
+    ...p,
+    n: i + 1,
+    pauseAfter: round1(needPause * (weights[i]! / weightSum)),
+  }));
+
+  const blocks = buildBlocks(withPause);
+  const speechSeconds = withPause.reduce((s, p) => s + p.speechSeconds, 0);
+  const shortGapSeconds = withPause.reduce(
+    (s, p) => s + p.shortGapCount * p.shortGapSeconds,
+    0,
+  );
+  const pauseSeconds = withPause.reduce((s, p) => s + p.pauseAfter, 0);
+  const tot = Math.max(1, speechSeconds + shortGapSeconds + pauseSeconds);
+  return {
+    ...plan,
+    passages: withPause,
+    blocks,
+    totalWords: withPause.reduce((s, p) => s + p.words, 0),
+    speechSeconds: round1(speechSeconds),
+    shortGapSeconds: round1(shortGapSeconds),
+    pauseSeconds: round1(pauseSeconds),
+    extendablePauseCount: withPause.filter(
+      (p) => p.pauseAfter >= SKELETON_EXTENDABLE_MIN_SECONDS,
+    ).length,
+    speechShare:
+      Math.round(((speechSeconds + shortGapSeconds) / tot) * 1000) / 1000,
+  };
+}
+
 export function planSkeletonForCreate(params: {
   style: string;
   skeletons: HarvesterSkeleton[] | null | undefined;
@@ -594,6 +672,11 @@ export function planSkeletonForCreate(params: {
   /** Script time the skeleton body is scaled to. */
   scriptTimeSeconds: number;
   wpm: number;
+  /**
+   * When set (Open sits), shrink speech toward this share and grow silences.
+   * Guided leaves the skeleton's native share alone.
+   */
+  targetSpeechShare?: number | null;
   rng?: Rng;
 }): SkeletonPlan {
   const rng = params.rng ?? Math.random;
@@ -602,12 +685,13 @@ export function planSkeletonForCreate(params: {
     params.targetSessionSeconds,
     params.profile?.speech_share?.overall?.median ?? null,
   );
+  let plan: SkeletonPlan;
   if (ranked.length) {
     const top = ranked.slice(0, 3);
     const pick = top[Math.min(top.length - 1, Math.floor(rng() * top.length))]!;
     const s = pick.skeleton;
     const { passages, bodySeconds } = bodyFromSegments(s.segments);
-    return finishPlan({
+    plan = finishPlan({
       style: params.style,
       source: {
         kind: "skeleton",
@@ -631,22 +715,32 @@ export function planSkeletonForCreate(params: {
         score: Math.round(c.score * 1000) / 1000,
       })),
     });
+  } else {
+    const profile = params.profile ?? DEFAULT_PROFILE;
+    const body = bodyFromPacingProfile(profile, params.scriptTimeSeconds);
+    const bodySeconds = body.reduce((s, p) => s + p.length + p.pauseAfter, 0);
+    plan = finishPlan({
+      style: params.style,
+      source: {
+        kind: params.profile ? "pacing_profile" : "default_profile",
+        bodySeconds: round1(bodySeconds),
+      },
+      body,
+      bodySeconds,
+      targetSeconds: params.scriptTimeSeconds,
+      wpm: params.wpm,
+      candidates: [],
+    });
   }
-  const profile = params.profile ?? DEFAULT_PROFILE;
-  const body = bodyFromPacingProfile(profile, params.scriptTimeSeconds);
-  const bodySeconds = body.reduce((s, p) => s + p.length + p.pauseAfter, 0);
-  return finishPlan({
-    style: params.style,
-    source: {
-      kind: params.profile ? "pacing_profile" : "default_profile",
-      bodySeconds: round1(bodySeconds),
-    },
-    body,
-    bodySeconds,
-    targetSeconds: params.scriptTimeSeconds,
-    wpm: params.wpm,
-    candidates: [],
-  });
+  const targetShare = params.targetSpeechShare;
+  if (
+    typeof targetShare === "number" &&
+    Number.isFinite(targetShare) &&
+    targetShare > 0
+  ) {
+    return retargetSkeletonSpeechShare(plan, targetShare);
+  }
+  return plan;
 }
 
 /** Ordered list for the prompt: block headers, passages, and the pause after each. */

@@ -45,6 +45,11 @@ import {
   scoreScriptConformance,
   type ConformanceRecord,
 } from "./script-conformance";
+import {
+  defaultDeliveryProfiles,
+  speechShareFor,
+  type DeliveryId,
+} from "./delivery-profiles";
 
 export const DEFAULT_SKELETON_STYLE = "Open awareness";
 
@@ -98,6 +103,8 @@ export async function generateSkeletonScript(params: {
   meditationStyle?: string;
   styleGuideStyle?: string;
   journalMode?: boolean;
+  /** Create delivery: Guided keeps skeleton share; Open sits adds preprompt + more silence. */
+  deliveryStyle?: DeliveryId;
   targetMinutes: number;
   scriptTimeSeconds: number;
   effectiveWpm: number;
@@ -115,6 +122,7 @@ export async function generateSkeletonScript(params: {
   const slug =
     harvesterSlugForMeditationType(skeletonType) ??
     harvesterSlugForMeditationType(DEFAULT_SKELETON_STYLE)!;
+  const openSits = params.deliveryStyle === "open_sits";
 
   const guideStyle = (
     params.styleGuideStyle?.trim() ||
@@ -131,6 +139,7 @@ export async function generateSkeletonScript(params: {
     PREPROMPT_ID.gender,
     PREPROMPT_ID.pauseRules,
     PREPROMPT_ID.skeletonTask,
+    ...(openSits ? [PREPROMPT_ID.openSitsOptionDescription] : []),
     ...(guideEntryId ? [guideEntryId] : []),
   ];
   const [live, datasets] = await Promise.all([
@@ -150,6 +159,9 @@ export async function generateSkeletonScript(params: {
   const fingerprint = params.journalMode
     ? null
     : (datasets.fingerprints?.data[slug] ?? null);
+  const openSitsSpeechShare = openSits
+    ? speechShareFor(defaultDeliveryProfiles(), "open_sits", params.effectiveWpm)
+    : null;
   const plan = planSkeletonForCreate({
     style: slug,
     skeletons: datasets.skeletons?.data[slug] ?? null,
@@ -157,6 +169,7 @@ export async function generateSkeletonScript(params: {
     targetSessionSeconds: params.targetMinutes * 60,
     scriptTimeSeconds: params.scriptTimeSeconds,
     wpm: params.effectiveWpm,
+    targetSpeechShare: openSitsSpeechShare,
     rng: params.rng,
   });
 
@@ -167,12 +180,15 @@ export async function generateSkeletonScript(params: {
     skeletonMeditationType: meditationTypeForHarvesterKey(slug) ?? skeletonType,
     plan,
     journalMode: params.journalMode,
+    openSits,
     preprompts: {
       systemPrefix: live[PREPROMPT_ID.systemPrefix]?.text,
       personalization: live[PREPROMPT_ID.personalization]?.text,
       gender: live[PREPROMPT_ID.gender]?.text,
       pauseRules: live[PREPROMPT_ID.pauseRules]?.text,
       skeletonTask: live[PREPROMPT_ID.skeletonTask]?.text,
+      openSitsOptionDescription:
+        live[PREPROMPT_ID.openSitsOptionDescription]?.text,
     },
     styleGuideMarkdown: guideEntryId ? live[guideEntryId]?.text : null,
     fingerprintBlock: formatFingerprintForPrompt(

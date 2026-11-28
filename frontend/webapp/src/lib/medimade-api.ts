@@ -10300,6 +10300,24 @@ export async function patchMeditationArchived(
   }
 }
 
+export async function patchMeditationTitle(
+  sk: string,
+  title: string,
+): Promise<void> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/library/meditations/title`, {
+    method: "PATCH",
+    headers: medimadeJsonHeaders(),
+    body: JSON.stringify({ sk, title }),
+  });
+  const data = (await res.json()) as { error?: string; detail?: string };
+  if (!res.ok) {
+    const msg = data.detail ?? data.error ?? res.statusText;
+    throw new Error(msg);
+  }
+}
+
 /** Localhost + libraryDevFlyout — regenerate cover or re-derive title/description. */
 export async function patchMeditationDevRefresh(
   sk: string,

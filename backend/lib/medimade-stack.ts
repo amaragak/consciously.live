@@ -737,7 +737,7 @@ export class MedimadeStack extends cdk.Stack {
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
           FISH_AUDIO_SECRET_ARN: fishApiKeySecret.secretArn,
           SPEECHIFY_SECRET_ARN: speechifyApiKeySecret.secretArn,
-          SPEECHIFY_TTS_MODEL: "simba-3.5",
+          SPEECHIFY_TTS_MODEL: "simba-3.2",
           RUNPODS_SECRET_ARN: runpodsApiKeySecret.secretArn,
           RUNPODS_URL_SECRET_ARN: runpodsUrlSecret.secretArn,
           MEDIA_BUCKET_NAME: mediaBucket.bucketName,
@@ -1067,6 +1067,33 @@ export class MedimadeStack extends cdk.Stack {
       integration: new integrations.HttpLambdaIntegration(
         "MeditationArchiveIntegration",
         meditationArchive,
+      ),
+    });
+
+    const meditationTitle = new lambda_nodejs.NodejsFunction(
+      this,
+      "MeditationTitleFunction",
+      {
+        entry: path.join(__dirname, "../lambdas/meditation-title.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(10),
+        memorySize: 256,
+        environment: {
+          MEDITATION_ANALYTICS_TABLE_NAME: meditationAnalyticsTable.tableName,
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+        },
+      },
+    );
+    meditationAnalyticsTable.grantWriteData(meditationTitle);
+    authJwtSecret.grantRead(meditationTitle);
+
+    httpApi.addRoutes({
+      path: "/library/meditations/title",
+      methods: [apigwv2.HttpMethod.PATCH],
+      integration: new integrations.HttpLambdaIntegration(
+        "MeditationTitleIntegration",
+        meditationTitle,
       ),
     });
 
@@ -1433,7 +1460,7 @@ export class MedimadeStack extends cdk.Stack {
           FISH_TTS_MODEL: "s2.1-pro-free",
           SPEECHIFY_SECRET_ARN: speechifyApiKeySecret.secretArn,
           SPEECHIFY_VOICE_ID: "geffen_32",
-          SPEECHIFY_TTS_MODEL: "simba-3.5",
+          SPEECHIFY_TTS_MODEL: "simba-3.2",
           BLOG_REVALIDATE_SECRET_ARN: blogRevalidateSecret.secretArn,
           MARKETING_ORIGIN: authWebappOrigin,
         },
@@ -1618,7 +1645,7 @@ export class MedimadeStack extends cdk.Stack {
         FISH_TTS_MODEL: "s2.1-pro-free",
         SPEECHIFY_SECRET_ARN: speechifyApiKeySecret.secretArn,
         SPEECHIFY_VOICE_ID: "geffen_32",
-        SPEECHIFY_TTS_MODEL: "simba-3.5",
+        SPEECHIFY_TTS_MODEL: "simba-3.2",
         CONSCIOUSLY_API_URL: httpApi.apiEndpoint,
       },
     });

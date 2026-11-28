@@ -28,6 +28,7 @@ export type SkeletonPrepromptTexts = {
   gender: string;
   pauseRules: string;
   skeletonTask: string;
+  openSitsOptionDescription: string;
 };
 
 export function defaultSkeletonPrepromptTexts(): SkeletonPrepromptTexts {
@@ -38,6 +39,7 @@ export function defaultSkeletonPrepromptTexts(): SkeletonPrepromptTexts {
     gender: d(PREPROMPT_ID.gender),
     pauseRules: d(PREPROMPT_ID.pauseRules),
     skeletonTask: d(PREPROMPT_ID.skeletonTask),
+    openSitsOptionDescription: d(PREPROMPT_ID.openSitsOptionDescription),
   };
 }
 
@@ -50,6 +52,8 @@ export function buildSkeletonScriptPrompt(params: {
   skeletonMeditationType: string;
   plan: SkeletonPlan;
   journalMode?: boolean;
+  /** When true, inject open-sits preprompt; style guide still applies. */
+  openSits?: boolean;
   preprompts?: Partial<SkeletonPrepromptTexts>;
   /** Live style guide text; omitted = embedded default for the guide style. */
   styleGuideMarkdown?: string | null;
@@ -90,17 +94,42 @@ export function buildSkeletonScriptPrompt(params: {
       ? params.styleGuideMarkdown?.trim() ||
         styleGuideMarkdownFor(normalizeMeditationType(guideStyle) ?? guideStyle)
       : null;
-  // Was (silence-words Create): styleGuidePromptBlock with the open-sits pacing
-  // line ("about N% of it is silence…") and Casual's Pauses-section strip.
-  // The skeleton now sets pacing, so the guide is only for wording and tone.
+  // Style guide = wording/tone. Skeleton = structure + pause lengths.
+  // Open sits (when selected) = sparse delivery on top of both.
   const guideBlock = guideRaw
     ? [
         "### Style writer's guide (wording and tone)",
-        "Apply with judgement. Precedence: the user's brief, chat and attached context first; then the skeleton in the task (structure, word targets and pause lengths); then this guide. The skeleton already sets where the silences go and how long they are, so use the guide for how things are introduced and said, not for pause lengths.",
+        params.openSits
+          ? "Apply with judgement. Precedence: the user's brief, chat and attached context first; then the skeleton (structure, word targets and pause lengths); then open-sit delivery (sparse cues, more silence); then this guide for how things are introduced and said — not for filling silence with talk."
+          : "Apply with judgement. Precedence: the user's brief, chat and attached context first; then the skeleton in the task (structure, word targets and pause lengths); then this guide. The skeleton already sets where the silences go and how long they are, so use the guide for how things are introduced and said, not for pause lengths.",
         "",
         rewriteGuidePauseMarkers(guideRaw).trim(),
       ].join("\n")
     : null;
+
+  const scriptMin = Math.round((params.plan.targetSeconds / 60) * 10) / 10;
+  const speechMinLabel = (() => {
+    const sec = Math.round(
+      params.plan.targetSeconds * Math.max(0.08, params.plan.speechShare),
+    );
+    const m = Math.floor(sec / 60);
+    const r = sec % 60;
+    if (r === 0) return `${m}:00`;
+    return `${m}:${String(r).padStart(2, "0")}`;
+  })();
+  const scriptMinLabel = `${scriptMin}`;
+  const openSitsBlock =
+    params.openSits && pre.openSitsOptionDescription.trim()
+      ? [
+          "### Open sit delivery",
+          "This is an open sit: keep the style guide's technique and tone, but speak much less — long silences, short cues. Follow the open-sit guidance below. Do not narrate continuously to fill time.",
+          "",
+          fillPrepromptPlaceholders(pre.openSitsOptionDescription, {
+            speechMinLabel,
+            scriptMinLabel,
+          }),
+        ].join("\n")
+      : null;
 
   const systemParts = [
     pre.systemPrefix,
@@ -114,10 +143,10 @@ export function buildSkeletonScriptPrompt(params: {
   const systemStable = [
     systemParts.join(" "),
     ...(guideBlock ? [guideBlock] : []),
+    ...(openSitsBlock ? [openSitsBlock] : []),
     ...(fingerprintBlock ? [fingerprintBlock] : []),
   ].join("\n\n");
 
-  const scriptMin = Math.round((params.plan.targetSeconds / 60) * 10) / 10;
   const meditationContext = [
     styleHint,
     lockBlock,
@@ -134,7 +163,7 @@ export function buildSkeletonScriptPrompt(params: {
     skeleton: formatSkeletonForPrompt(params.plan),
     totalWords: params.plan.totalWords,
     passageCount: params.plan.passages.length,
-    scriptMinLabel: `${scriptMin}`,
+    scriptMinLabel,
     styleLabel: params.skeletonMeditationType,
   });
   const taskContent = [

@@ -2,6 +2,7 @@ import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import { rememberMeditationJobCreatedInThisTab } from "@/lib/library-generation-surface";
 
 /** Client-side placeholders while a meditation audio job is running. */
 
@@ -114,6 +115,7 @@ export function retainUncataloguedPending(
 export function appendPendingLibraryGeneration(
   entry: PendingLibraryGeneration,
 ): void {
+  rememberMeditationJobCreatedInThisTab(entry.jobId);
   const next = [entry, ...loadPendingGenerations()].filter(
     (x, idx, arr) => arr.findIndex((y) => y.jobId === x.jobId) === idx,
   );

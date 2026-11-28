@@ -3,12 +3,17 @@
  * When Library is mounted, completed gens autoplay there; otherwise inbox notify.
  * Ready/failed events always fire so non-Library listeners (e.g. Story Narrate)
  * can clear pending UI even when the inbox path is used.
+ *
+ * Autoplay is only for the tab that started the job (session-scoped). Other open
+ * tabs still refresh pending UI but must not start playback.
  */
 
 export type MeditationGenerationReadyDetail = {
   jobId: string;
   audioKey: string;
   title: string;
+  /** True only in the tab that called Create / started this job. */
+  autoplay: boolean;
 };
 
 export type MeditationGenerationFailedDetail = {
@@ -20,6 +25,8 @@ export type MeditationGenerationFailedDetail = {
 const READY_EVENT = "mm-meditation-generation-ready";
 const FAILED_EVENT = "mm-meditation-generation-failed";
 const HANDLED_KEY = "mm_meditation_ready_handled_v1";
+/** Job ids started in this browser tab (sessionStorage — not shared across tabs). */
+const CREATED_IN_TAB_KEY = "mm_meditation_created_in_tab_v1";
 
 let surfaceCount = 0;
 
@@ -34,33 +41,50 @@ export function isLibraryGenerationSurfaceActive(): boolean {
   return surfaceCount > 0;
 }
 
-function alreadyHandled(jobId: string): boolean {
-  if (typeof window === "undefined") return false;
+function readJobIdList(key: string): string[] {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = sessionStorage.getItem(HANDLED_KEY);
-    if (!raw) return false;
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return [];
     const arr = JSON.parse(raw) as unknown;
-    return Array.isArray(arr) && arr.includes(jobId);
+    return Array.isArray(arr)
+      ? arr.filter((x): x is string => typeof x === "string")
+      : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
-function rememberHandled(jobId: string): void {
+function writeJobIdList(key: string, list: string[]): void {
   if (typeof window === "undefined") return;
   try {
-    const raw = sessionStorage.getItem(HANDLED_KEY);
-    const prev = raw ? (JSON.parse(raw) as unknown) : [];
-    const list = Array.isArray(prev)
-      ? prev.filter((x): x is string => typeof x === "string")
-      : [];
-    sessionStorage.setItem(
-      HANDLED_KEY,
-      JSON.stringify([...list, jobId].slice(-40)),
-    );
+    sessionStorage.setItem(key, JSON.stringify(list.slice(-40)));
   } catch {
     /* ignore */
   }
+}
+
+function alreadyHandled(jobId: string): boolean {
+  return readJobIdList(HANDLED_KEY).includes(jobId);
+}
+
+function rememberHandled(jobId: string): void {
+  const list = readJobIdList(HANDLED_KEY);
+  if (list.includes(jobId)) return;
+  writeJobIdList(HANDLED_KEY, [...list, jobId]);
+}
+
+/** Call when this tab starts a meditation audio job (Create, Story, Focus, …). */
+export function rememberMeditationJobCreatedInThisTab(jobId: string): void {
+  const id = jobId.trim();
+  if (!id) return;
+  const list = readJobIdList(CREATED_IN_TAB_KEY);
+  if (list.includes(id)) return;
+  writeJobIdList(CREATED_IN_TAB_KEY, [...list, id]);
+}
+
+export function wasMeditationJobCreatedInThisTab(jobId: string): boolean {
+  return readJobIdList(CREATED_IN_TAB_KEY).includes(jobId.trim());
 }
 
 export function dispatchMeditationGenerationReady(
@@ -102,9 +126,10 @@ export function onMeditationGenerationFailed(
 }
 
 /**
- * Single completion side-effect: autoplay on Library, inbox elsewhere.
- * Deduped so global + Library pollers can both call safely.
- * Always dispatches ready so Story / other listeners clear pending state.
+ * Single completion side-effect: autoplay on Library (creator tab only),
+ * inbox notify on the creator tab when Library isn't open. Other tabs skip
+ * play/notify but still get the ready event to clear pending UI.
+ * Deduped per tab so global + Library pollers can both call safely.
  */
 export function routeMeditationGenerationReady(params: {
   jobId: string;
@@ -117,7 +142,14 @@ export function routeMeditationGenerationReady(params: {
   if (alreadyHandled(jobId)) return "skipped";
   rememberHandled(jobId);
   const title = params.title.trim() || "Your meditation";
-  dispatchMeditationGenerationReady({ jobId, audioKey, title });
+  const mine = wasMeditationJobCreatedInThisTab(jobId);
+  dispatchMeditationGenerationReady({
+    jobId,
+    audioKey,
+    title,
+    autoplay: mine,
+  });
+  if (!mine) return "skipped";
   if (isLibraryGenerationSurfaceActive()) {
     return "autoplay";
   }

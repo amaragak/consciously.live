@@ -55,10 +55,10 @@ import {
   speechifySpeakersForPicker,
 } from "@/lib/fish-speakers";
 import {
-  // deliveryDescription,
-  // longerBreaksFromDelivery,
-  // MEDITATION_DELIVERY_OPTIONS,
-  // readMeditationDeliveryPref,
+  CREATE_MEDITATION_DELIVERY_OPTIONS,
+  deliveryDescription,
+  longerBreaksFromDelivery,
+  readMeditationDeliveryPref,
   writeMeditationDeliveryPref,
   type MeditationDelivery,
 } from "@/lib/meditation-delivery";
@@ -647,21 +647,19 @@ export const CreateSoundStep = forwardRef<
   const [musicLevel, setMusicLevel] = useState(SOUND_VOLUME_RECOMMENDED);
   const [leadInSeconds, setLeadInSeconds] = useState<0 | 20>(20);
   const [fadeOut, setFadeOut] = useState(true);
-  // Create is open sits only (consciously-open-sits-default-v2). Delivery
-  // picker commented out below; always generate as open_sits.
-  // Was: readMeditationDeliveryPref("guided") + Casual/Guided/Open sits control.
-  const [delivery, setDelivery] = useState<MeditationDelivery>("open_sits");
-  const longerBreaks = true; // longerBreaksFromDelivery(delivery);
+  const [delivery, setDelivery] = useState<MeditationDelivery>(() =>
+    readMeditationDeliveryPref("guided"),
+  );
+  const longerBreaks = longerBreaksFromDelivery(delivery);
   function setLongerBreaks(next: boolean) {
-    // Was: setDelivery(next ? "open_sits" : "guided");
-    void next;
-    setDelivery("open_sits");
+    const d = next ? "open_sits" : "guided";
+    setDelivery(d);
+    writeMeditationDeliveryPref(d);
   }
   function setDeliveryAndRemember(next: MeditationDelivery) {
-    // Was: setDelivery(next); writeMeditationDeliveryPref(next);
-    void next;
-    setDelivery("open_sits");
-    writeMeditationDeliveryPref("open_sits");
+    const d = next === "casual" ? "guided" : next;
+    setDelivery(d);
+    writeMeditationDeliveryPref(d);
   }
   const [voiceCardStopNonce, setVoiceCardStopNonce] = useState(0);
   const [claudeModelChoice, setClaudeModelChoice] = useState(
@@ -2198,12 +2196,12 @@ export const CreateSoundStep = forwardRef<
           reference_id: referenceId,
       voiceFxDial: cfg.voiceFxDial,
           voiceFxPreset: voiceFxOn ? VOICE_FX_PRESET_MEDITATION_MIXER : null,
-      // Open sits only — Fish keeps meditation slowing; Speechify uses post-TTS atempo.
+      // Fish keeps meditation slowing; Speechify uses post-TTS atempo.
       speed: speechSpeed,
-      deliveryStyle: "open_sits" as MeditationDelivery,
+      deliveryStyle: delivery === "casual" ? "guided" : delivery,
       ttsProvider:
         speaker?.brand === "speechify" ? ("speechify" as const) : ("fish" as const),
-      longerBreaks: true as const,
+      longerBreaks: longerBreaksFromDelivery(delivery),
           speakerName: speaker?.name ?? null,
       speakerPortraitUrl: speaker?.portraitImageUrl?.trim() || null,
       leadInSeconds: cfg.leadInSeconds,
@@ -3145,8 +3143,6 @@ export const CreateSoundStep = forwardRef<
             })}
           </div>
           <div className="mt-auto h-px bg-border" />
-          {/* Delivery picker removed — Create is open sits only
-              (consciously-open-sits-default-v2).
           <div className="flex items-start gap-3">
             <span className="w-16 shrink-0 pt-1.5 text-[13px] font-semibold text-foreground">
               Delivery
@@ -3157,7 +3153,7 @@ export const CreateSoundStep = forwardRef<
                 role="group"
                 aria-label="Delivery style"
               >
-                {MEDITATION_DELIVERY_OPTIONS.map((opt) => {
+                {CREATE_MEDITATION_DELIVERY_OPTIONS.map((opt) => {
                   const on = delivery === opt.id;
                   return (
                     <button
@@ -3181,7 +3177,6 @@ export const CreateSoundStep = forwardRef<
               </p>
             </div>
           </div>
-          */}
           <div className="flex items-start gap-3">
             <span className="w-16 shrink-0 pt-0.5 text-[13px] font-semibold text-foreground">
               Echo

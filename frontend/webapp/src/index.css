@@ -273,11 +273,11 @@
 }
 
 /*
- * Desktop header: hero navy + dark paisley duotone at `--header-paisley-opacity`.
- * The only light on the bar is the small radial glow behind the sun.
- * Hybrid keeps the cream `--nav` fill (no paisley).
+ * Desktop header: solid `--nav` (`#1E232E`), sidebar stays `--nav-sidebar`.
+ * Paisley kept commented for restore. Hybrid keeps cream `--nav` (no paisley).
  */
 @media (min-width: 768px) {
+  /*
   :root:not(.hybrid) .app-top-bar {
     background-color: #1a1820 !important;
     isolation: isolate;
@@ -295,6 +295,17 @@
 
   :root.hybrid .app-top-bar-paisley {
     display: none;
+  }
+  */
+  .app-top-bar-paisley,
+  .app-header-sun-glow {
+    display: none;
+  }
+
+  :root:not(.hybrid) .app-top-bar {
+    background-color: var(--nav) !important;
+    border-bottom-color: transparent !important;
+    box-shadow: none !important;
   }
 }
 
@@ -1564,11 +1575,10 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
     box-shadow: 10px 0 28px -6px rgb(0 0 0 / 0.32);
   }
 
-  /* Navy rail sits just under the header. Covers the header's bottom border so the L has no seam. */
+  /* Navy rail flush under the header — lighter `--nav-sidebar`, no seam. */
   :root:not(.dark) .app-sidebar-drawer {
     z-index: 131;
-    top: calc(var(--app-header-h) - 1px);
-    /* background-color: var(--nav); */
+    top: var(--app-header-h);
     background-color: var(--nav-sidebar);
     border-right-color: transparent;
     box-shadow: none;

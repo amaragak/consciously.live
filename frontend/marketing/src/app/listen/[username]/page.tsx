@@ -136,6 +136,7 @@ export default async function ListenUsernamePage({ params }: Props) {
       brief: null,
       listed: false,
       isExample: false,
+      exampleFor: null,
       style: null,
       durationSec: legacy.durationSec,
       audioUrl: legacy.audioUrl,

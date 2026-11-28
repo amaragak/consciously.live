@@ -1,6 +1,6 @@
 /**
- * Sound-step delivery styles: Casual · Guided · Open sits.
- * Persisted per account; passed through to script + audio assembly.
+ * Sound-step delivery styles. Create currently offers Guided · Open sits
+ * (Casual kept in the type for stored prefs / credits; not shown in Create).
  */
 
 import {
@@ -33,6 +33,12 @@ export const MEDITATION_DELIVERY_OPTIONS: Array<{
   },
 ];
 
+/** Create Sound picker — Guided and Open sits only (no Casual for now). */
+export const CREATE_MEDITATION_DELIVERY_OPTIONS =
+  MEDITATION_DELIVERY_OPTIONS.filter(
+    (o) => o.id === "guided" || o.id === "open_sits",
+  );
+
 const STORAGE_KEY = "mm_meditation_delivery_v1";
 
 export function parseMeditationDelivery(
@@ -47,7 +53,10 @@ export function readMeditationDeliveryPref(
 ): MeditationDelivery {
   if (typeof window === "undefined") return fallback;
   try {
-    return parseMeditationDelivery(readAccountLocalStorage(STORAGE_KEY)) ?? fallback;
+    const parsed = parseMeditationDelivery(readAccountLocalStorage(STORAGE_KEY));
+    // Create no longer offers Casual — map a stored Casual pref to Guided.
+    if (parsed === "casual") return "guided";
+    return parsed ?? fallback;
   } catch {
     return fallback;
   }

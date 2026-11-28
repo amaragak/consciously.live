@@ -383,6 +383,7 @@ function ideateBundleHasContent(bundle: IdeateCloudBundle): boolean {
   if ((manifesto?.text?.trim().length ?? 0) > 0) return true;
   if ((story?.draft?.trim().length ?? 0) > 0) return true;
   if ((story?.versions?.length ?? 0) > 0) return true;
+  if ((story?.chatIntake?.messages?.length ?? 0) > 0) return true;
   return false;
 }
 

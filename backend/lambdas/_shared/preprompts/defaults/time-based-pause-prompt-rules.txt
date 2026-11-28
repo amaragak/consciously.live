@@ -5,6 +5,11 @@ Place **every** pause **intelligently**: think carefully how long each silence s
 When the listener truly follows in their own time—with no next instruction arriving soon—prefer a longer pause (sometimes several in a row when one sustained silence fits); never rush the next line while they are meant to be practising alone, and never stack long silence where the script does not call for it.
 Place pause markers on their own or immediately after a sentence, never splitting words. Never invent other spellings; do not write `[[PAUSE …]]`.
 
+### Repeated affirmations / parallel phrases (hard constraint)
+When you speak a series of similar short lines the listener is meant to take in one by one—affirmations, metta wishes, “May I…” lines, mirrored blessings, or any other repeated formula—put a **similar pause after every line in the series**, including between the middle ones. Do **not** pause after only the first (or last) and then run the rest back-to-back.
+Bad: `May I be at peace. <4> May I feel love. May I feel safe.`
+Good: `May I be at peace. <4> May I feel love. <4> May I feel safe. <4>` (same order of silence between each; length can match the moment but must stay comparable across the set).
+
 ### Extendable pauses
 Ordinary pauses (`<N>`) are short beats between lines — the time to take one breath or notice one thing. They stay fixed.
 For the long, open silences where the listener carries on with something on their own, use `<x N>` with your suggested seconds. The app resizes these to fit the length.

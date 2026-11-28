@@ -54,11 +54,10 @@ export const INFO = "#0284c7";
 
 const NAV = "#33465C";
 // const NAV = "#6E88A3";
-/** SPA header fill — shared by light + dark (tonal navy). */
+/** SPA header fill — `#1E232E` (solid, no paisley). */
 const NAV_HEADER = "#1E232E";
 /**
- * Desktop sidebar on the light scheme. Same navy as the header, one small
- * step lighter, so the header reads as the top layer.
+ * Desktop sidebar on the light scheme — one step lighter than the header.
  */
 const NAV_SIDEBAR = mixHex(NAV_HEADER, WHITE, 0.1);
 /**
@@ -499,7 +498,10 @@ function assemble(
     sidebarBorder: dark ? paper.border : SIDEBAR_BORDER_LIGHT,
     overlay: BLACK,
     accentLink: dark ? DARK_PRIMARY : ACCENT_LINK,
-    /** SPA light + dark share the same navy header (`#1E232E`). */
+    /**
+     * Light: header `#1E232E`, sidebar one step lighter (`--nav-sidebar`).
+     * Dark: solid navy header; sidebar keeps surface-2.
+     */
     nav: NAV_HEADER,
     navSidebar: dark ? SURFACE_2_DARK : NAV_SIDEBAR,
     navForeground: NAV_FOREGROUND,
@@ -507,11 +509,12 @@ function assemble(
     navCrumb: NAV_CRUMB,
     navActive: NAV_ACTIVE,
     headerGold: HEADER_GOLD,
-    headerBorder: "rgba(255,255,255,0.1)",
-    headerShadow: "0 4px 18px rgb(15 27 45 / 0.28)",
-    headerGlowSun: headerSunGlowFromNav(NAV_HEADER),
-    headerGlowRight:
-      "radial-gradient(circle, rgb(16 26 38 / 0.35) 0%, rgb(24 36 50 / 0.18) 32%, rgb(15 27 45 / 0) 68%)",
+    /** No seam under the desktop header — navy L with the sidebar. */
+    headerBorder: "transparent",
+    headerShadow: "none",
+    /** Flat chrome — no sun/right glow (paisley also off in CSS). */
+    headerGlowSun: "transparent",
+    headerGlowRight: "transparent",
     // Light: tab / selected gold. Dark: navy selected.
     selected: dark ? NAV : TAB_SELECTED_LIGHT,
     onSelected: dark ? WHITE : ON_ACCENT,
