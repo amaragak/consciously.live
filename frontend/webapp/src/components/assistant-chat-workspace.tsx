@@ -14,6 +14,7 @@ import {
   wasAssistantChatStorePulledThisSession,
 } from "@/lib/assistant-chat-cloud";
 import { consumeAssistantChatPendingLaunch } from "@/lib/assistant-chat-launch";
+import { AssistantChatHistorySheet } from "@/components/assistant-chat-history-sheet";
 import {
   ASSISTANT_CHAT_STORE_CHANGED,
   chatThreadHref,
@@ -25,12 +26,15 @@ import {
   groupAssistantChatThreadsForSidebar,
   loadAssistantChatStore,
   loadSidebarCollapsed,
+  pickChatEntryThread,
   renameAssistantChatThread,
   saveAssistantChatStore,
   saveSidebarCollapsed,
   threadPreview,
   type AssistantChatThread,
 } from "@/lib/assistant-chat-storage";
+import { collectChatThreadArtifacts } from "@/lib/assistant-chat-thread-artifacts";
+import { Link } from "@/lib/spa-nav";
 import {
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
@@ -82,7 +86,10 @@ export function AssistantChatWorkspace() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const routeThreadId = threadIdFromPath(pathname || "/chat");
+  /* Mobile chat list page removed (consciously-chat-entry-fixes) — always compose.
   const mobileComposeChrome = Boolean(routeThreadId);
+  */
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const [storeThreads, setStoreThreads] = useState<AssistantChatThread[]>([]);
   const [collapsed, setCollapsed] = useState(false);
@@ -169,8 +176,8 @@ export function AssistantChatWorkspace() {
 
   const newHandledRef = useRef(false);
 
-  // Landing on /chat (breadcrumb, sidebar Chat, or direct URL) → always a fresh thread.
-  // Also handles ?new=1.
+  // Landing on /chat → today's chat if any, else a new chat. Never the list page.
+  // ?new=1 forces a fresh thread.
   useEffect(() => {
     if (!cloudReady || !chat.hydrated) return;
     if (routeThreadId) {
@@ -182,6 +189,26 @@ export function AssistantChatWorkspace() {
     newHandledRef.current = true;
     let cancelled = false;
     void (async () => {
+      const forceNew =
+        searchParams.get("new") === "1" || searchParams.get("new") === "true";
+      const entry = forceNew
+        ? null
+        : pickChatEntryThread(loadAssistantChatStore());
+      if (entry) {
+        if (cancelled) {
+          newHandledRef.current = false;
+          return;
+        }
+        chat.selectThread(entry.id);
+        const ensured = ensureChatThreadUrlSlug(
+          loadAssistantChatStore(),
+          entry.id,
+        );
+        saveAssistantChatStore(ensured);
+        const thread = ensured.threads.find((t) => t.id === entry.id) ?? entry;
+        navigate(chatThreadHref(thread), { replace: true });
+        return;
+      }
       const id = await chat.createNewThread();
       if (cancelled || !id) {
         newHandledRef.current = false;
@@ -229,6 +256,22 @@ export function AssistantChatWorkspace() {
     () => groupAssistantChatThreadsForSidebar(storeThreads),
     [storeThreads],
   );
+
+  const threadArtifacts = useMemo(
+    () => collectChatThreadArtifacts(chat.messages),
+    [chat.messages],
+  );
+
+  /* Recent list removed from empty chat (consciously-chat-entry-fixes) — history sheet instead.
+  const recentForEmpty = useMemo(
+    () =>
+      storeThreads
+        .slice()
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, 6),
+    [storeThreads],
+  );
+  */
 
   const onNewChat = useCallback(async () => {
     const id = await chat.createNewThread();
@@ -305,17 +348,29 @@ export function AssistantChatWorkspace() {
 
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 overflow-hidden bg-transparent">
-      <ChatPanelShell>
+      <ChatPanelShell className="min-w-0 flex-1 border-r-0 max-md:max-w-none">
         <AssistantChatCapabilitiesFab />
+
+        {/* Mobile: Claude-style past-chats control (consciously-chat-past-chats-drawer). */}
+        {!historyOpen ? (
+          <button
+            type="button"
+            aria-label="Your chats"
+            title="Your chats"
+            onClick={() => setHistoryOpen(true)}
+            className="pointer-events-auto absolute left-3 top-3 z-[50] inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-[0_6px_18px_rgb(15_27_45_/_0.12)] md:hidden"
+          >
+            <span className="flex w-[14px] flex-col gap-[5px]" aria-hidden>
+              <span className="h-[1.5px] w-full rounded-full bg-current" />
+              <span className="h-[1.5px] w-[10px] rounded-full bg-current" />
+            </span>
+          </button>
+        ) : null}
 
         <div className="relative z-[1] flex min-h-0 min-w-0 flex-1 overflow-hidden md:flex-row">
           {/* Collapsed rail (desktop) */}
           {collapsed ? (
-            <aside
-              className={`relative z-[1] hidden shrink-0 flex-col items-center gap-2 overflow-hidden border-r-[0.5px] border-sidebar-border bg-surface-rail px-1.5 py-3 md:flex ${
-                mobileComposeChrome ? "" : ""
-              }`}
-            >
+            <aside className="relative z-[1] hidden shrink-0 flex-col items-center gap-2 overflow-hidden border-r-[0.5px] border-sidebar-border bg-surface-rail px-1.5 py-3 md:flex">
               <ChatRailPatternTile />
               <button
                 type="button"
@@ -335,12 +390,12 @@ export function AssistantChatWorkspace() {
             </aside>
           ) : (
             <aside
-              className={`relative z-[1] flex min-h-0 flex-col gap-3 overflow-hidden border-b-[0.5px] border-sidebar-border bg-surface-rail px-3 pb-3 pt-3 md:w-[180px] md:shrink-0 md:self-stretch md:border-b-0 md:border-r-[0.5px] lg:w-[220px] xl:w-[260px] ${
-                mobileComposeChrome
-                  ? "max-sm:hidden"
-                  : "max-sm:h-fit max-sm:max-h-full max-sm:min-h-0 max-sm:flex-1 max-sm:overflow-y-auto max-sm:pb-5 max-sm:shadow-md"
-              }`}
+              className="relative z-[1] hidden min-h-0 flex-col gap-3 overflow-hidden border-b-[0.5px] border-sidebar-border bg-surface-rail px-3 pb-3 pt-3 md:flex md:w-[180px] md:shrink-0 md:self-stretch md:border-b-0 md:border-r-[0.5px] lg:w-[220px] xl:w-[260px]"
             >
+              {/* Mobile list (TODAY / EARLIER cards) commented out —
+                  consciously-chat-entry-fixes: Chat opens a thread; history is a sheet.
+              className was: mobileComposeChrome ? "max-sm:hidden" : "max-sm:h-fit …"
+              */}
               <ChatRailPatternTile />
               <div className="relative z-[1] flex items-center gap-2">
                 <button
@@ -476,11 +531,7 @@ export function AssistantChatWorkspace() {
             </aside>
           )}
 
-          <section
-            className={`relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
-              mobileComposeChrome ? "" : "max-sm:hidden"
-            }`}
-          >
+          <section className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <AssistantChatConversation
               messages={chat.messages}
               input={chat.input}
@@ -494,13 +545,71 @@ export function AssistantChatWorkspace() {
               opening={chat.opening}
               error={chat.error}
               setError={chat.setError}
-              onSend={() => void chat.send()}
+              onSend={(text) => void chat.send(text)}
+              onSuggestionSend={(prompt) => void chat.send(prompt)}
             />
           </section>
+
+          <AssistantChatHistorySheet
+            activeId={chat.activeId}
+            open={historyOpen}
+            onOpenChange={setHistoryOpen}
+            onNewChat={() => void onNewChat()}
+            onSelect={onSelect}
+          />
+
+          {/* Desktop “In this chat” — recycles actionResults already stored on turns. */}
+          {routeThreadId && chat.messages.length > 0 ? (
+            <aside className="relative z-[1] hidden min-h-0 w-[220px] shrink-0 flex-col overflow-hidden border-l-[0.5px] border-sidebar-border bg-surface-rail px-3 py-3 lg:flex xl:w-[260px]">
+              <ChatRailPatternTile />
+              <div className="relative z-[1]">
+                <p className="font-display text-[17px] text-foreground">
+                  In this chat
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-muted">
+                  What it used and what it made. Click to open.
+                </p>
+              </div>
+              <ul className="relative z-[1] mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {threadArtifacts.length === 0 ? (
+                  <li className="text-[12px] text-muted">
+                    Sources and creations will show up here.
+                  </li>
+                ) : (
+                  threadArtifacts.map((a) => (
+                    <li key={a.key}>
+                      {a.href ? (
+                        <Link
+                          href={a.href}
+                          className="block rounded-xl border border-border bg-card px-3 py-2.5 hover:border-accent/40"
+                        >
+                          <span className="text-[10px] font-semibold uppercase tracking-[1.2px] text-muted">
+                            {a.eyebrow}
+                          </span>
+                          <span className="mt-0.5 block text-[13px] font-semibold text-foreground">
+                            {a.title}
+                          </span>
+                        </Link>
+                      ) : (
+                        <div className="rounded-xl border border-border bg-card px-3 py-2.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-[1.2px] text-muted">
+                            {a.eyebrow}
+                          </span>
+                          <span className="mt-0.5 block text-[13px] font-semibold text-foreground">
+                            {a.title}
+                          </span>
+                        </div>
+                      )}
+                    </li>
+                  ))
+                )}
+              </ul>
+            </aside>
+          ) : null}
         </div>
       </ChatPanelShell>
       <div
-        className="journal-editor-pattern-gutter pointer-events-none min-h-0 min-w-0 flex-1"
+        className="journal-editor-pattern-gutter pointer-events-none hidden min-h-0 min-w-0 flex-1 md:block"
         aria-hidden
       />
     </div>

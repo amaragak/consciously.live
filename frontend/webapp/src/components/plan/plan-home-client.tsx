@@ -95,7 +95,9 @@ import {
   trackerChooseHref,
 } from "@/lib/life-area-doing";
 import { queueTrackerFocus } from "@/lib/focus-ideate-link";
+/* Create meditation removed from overview life-area cards.
 import { startLifeAreaMeditation } from "@/lib/life-area-card-actions";
+*/
 import { hasMonthStats, manifestMonthStats } from "@/lib/manifest-month-stats";
 import { addVisionBoardImageFromFile } from "@/lib/ideate-vision-upload";
 import { useIdeateCloud } from "@/components/plan/ideate-cloud-provider";
@@ -509,27 +511,28 @@ export function PlanHomeClient() {
           }
         : null,
       setGoalHref: newGoalHref(d.id),
-      onFocus: () => {
-        if (doing.length > 0) {
-          navigate(
-            queueTrackerFocus(
-              doing.map((item) => ({
-                id: item.id,
-                title: item.title,
-                lifeAreaId: item.lifeAreaId,
-              })),
-            ),
-          );
-          return;
-        }
-        navigate("/focus");
-      },
+      onFocus:
+        doing.length > 0
+          ? () => {
+              navigate(
+                queueTrackerFocus(
+                  doing.map((item) => ({
+                    id: item.id,
+                    title: item.title,
+                    lifeAreaId: item.lifeAreaId,
+                  })),
+                ),
+              );
+            }
+          : undefined,
+      /* Create meditation removed from overview life-area cards.
       onMeditate: goal
         ? () => {
             const href = startLifeAreaMeditation(d.id, goal.subtask.title);
             if (href) navigate(href);
           }
         : undefined,
+      */
       creationIndex: lifeAreaCreationIndex.get(d.id) ?? 0,
     };
   });
@@ -573,6 +576,9 @@ export function PlanHomeClient() {
         />
         {!firstLoad ? storyOverviewCard : (
           <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
+        )}
+        {!firstLoad ? <ManifestoFocusCard compact /> : (
+          <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
         )}
         <ManifestMobileVisionBoard
           items={firstLoad ? [] : visionItems}
@@ -702,21 +708,22 @@ export function PlanHomeClient() {
                         : null
                     }
                     setGoalHref={newGoalHref(d.id)}
-                    onFocus={() => {
-                      if (doing.length > 0) {
-                        navigate(
-                          queueTrackerFocus(
-                            doing.map((item) => ({
-                              id: item.id,
-                              title: item.title,
-                              lifeAreaId: item.lifeAreaId,
-                            })),
-                          ),
-                        );
-                        return;
-                      }
-                      navigate("/focus");
-                    }}
+                    onFocus={
+                      doing.length > 0
+                        ? () => {
+                            navigate(
+                              queueTrackerFocus(
+                                doing.map((item) => ({
+                                  id: item.id,
+                                  title: item.title,
+                                  lifeAreaId: item.lifeAreaId,
+                                })),
+                              ),
+                            );
+                          }
+                        : undefined
+                    }
+                    /* Create meditation removed from overview life-area cards.
                     onMeditate={
                       goal
                         ? () => {
@@ -728,6 +735,7 @@ export function PlanHomeClient() {
                           }
                         : undefined
                     }
+                    */
                     creationIndex={lifeAreaCreationIndex.get(d.id) ?? 0}
                   />
                 </li>

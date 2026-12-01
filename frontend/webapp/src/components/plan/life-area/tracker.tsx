@@ -839,6 +839,18 @@ export function LifeAreaTracker({
             params.set("root", id);
             setSearch(params);
           }}
+          onFocus={(item) =>
+            navigate(
+              queueTrackerFocus([
+                {
+                  id: item.id,
+                  title: item.title,
+                  lifeAreaId: item.lifeAreaId,
+                  done: item.status === "done",
+                },
+              ]),
+            )
+          }
           onPatch={(id, patch) => mutate((current) => patchTrackerItem(current, id, patch))}
           onDelete={(id) => mutate((current) => deleteTrackerItem(current, id))}
           onDuplicate={(id) => mutate((current) => duplicateTrackerItem(current, id))}
@@ -918,6 +930,18 @@ export function LifeAreaTracker({
             params.set("root", id);
             setSearch(params);
           }}
+          onFocus={(item) =>
+            navigate(
+              queueTrackerFocus([
+                {
+                  id: item.id,
+                  title: item.title,
+                  lifeAreaId: item.lifeAreaId,
+                  done: item.status === "done",
+                },
+              ]),
+            )
+          }
           onAdd={() => addItem(selectedTop.id)}
           onPlan={() =>
             openAssistantChatFab({
@@ -997,6 +1021,19 @@ export function LifeAreaTracker({
             setSearch(params);
             openMenu(null);
           }}
+          onFocus={(item) => {
+            navigate(
+              queueTrackerFocus([
+                {
+                  id: item.id,
+                  title: item.title,
+                  lifeAreaId: item.lifeAreaId,
+                  done: item.status === "done",
+                },
+              ]),
+            );
+            openMenu(null);
+          }}
           onPatch={(id, patch) => mutate((current) => patchTrackerItem(current, id, patch))}
           onDelete={(id) => mutate((current) => deleteTrackerItem(current, id))}
           onDuplicate={(id) => mutate((current) => duplicateTrackerItem(current, id))}
@@ -1072,6 +1109,7 @@ function Outline({
   onFinish,
   onAddChild,
   onZoom,
+  onFocus,
   onPatch,
   onDelete,
   onDuplicate,
@@ -1104,6 +1142,7 @@ function Outline({
   onFinish: (item: TrackerItem, value: string) => void;
   onAddChild: (id: string | null) => void;
   onZoom: (id: string) => void;
+  onFocus: (item: TrackerItem) => void;
   onPatch: (id: string, patch: Partial<TrackerItem>) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -1229,6 +1268,16 @@ function Outline({
                 <span className="text-muted group-hover:hidden group-focus-within:hidden">{relativeTouched(item.lastTouchedAt)}</span>
               )}
               <span className={`${coarse ? "flex" : "hidden group-hover:flex group-focus-within:flex"} items-center gap-1`}>
+                <button
+                  type="button"
+                  title="Focus"
+                  aria-label="Focus"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2 text-[12px] font-semibold text-foreground"
+                  onClick={() => onFocus(item)}
+                >
+                  <Timer className="size-3.5" strokeWidth={2} aria-hidden />
+                  Focus
+                </button>
                 {kids.length > 0 ? (
                   <button type="button" title="Zoom in" aria-label="Zoom in" className="grid size-7 place-items-center rounded-lg border border-border bg-card" onClick={() => onZoom(item.id)}>
                     <ZoomIn className="size-3.5" />
@@ -1342,6 +1391,7 @@ function ItemMenu({
   onOpen,
   onRename,
   onZoom,
+  onFocus,
   onPatch,
   onDelete,
   onDuplicate,
@@ -1356,6 +1406,7 @@ function ItemMenu({
   onOpen: (id: string) => void;
   onRename?: (id: string) => void;
   onZoom: (id: string) => void;
+  onFocus: (item: TrackerItem) => void;
   onPatch: (id: string, patch: Partial<TrackerItem>) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -1382,6 +1433,13 @@ function ItemMenu({
         />
       ) : null}
       {kids.length > 0 ? <MenuButton icon={ZoomIn} label="Zoom in" onClick={() => onZoom(item.id)} /> : null}
+      <MenuButton
+        icon={Timer}
+        label="Focus"
+        onClick={() => {
+          onFocus(item);
+        }}
+      />
       <div className="my-1 h-px bg-border" />
       <MenuButton icon={Tag} label="Kind" chevron onClick={() => setSub(sub === "kind" ? null : "kind")} />
       {sub === "kind" ? (
@@ -1585,6 +1643,7 @@ function Detail(props: {
   onToggleExpand: (id: string) => void;
   onSelect: (id: string, event: React.MouseEvent) => void;
   onZoom: (id: string) => void;
+  onFocus: (item: TrackerItem) => void;
   onAdd: () => void;
   onPlan: () => void;
 }) {
@@ -1629,6 +1688,13 @@ function Detail(props: {
             <p className="text-xs text-muted">Updated {relativeTouched(props.item.updatedAt)}</p>
           </div>
           <div className="flex gap-2">
+            <button
+              type="button"
+              className={`${OUTLINE} h-10 items-center gap-1.5 px-3 text-sm`}
+              onClick={() => props.onFocus(props.item)}
+            >
+              <Timer className="size-3.5" /> Focus
+            </button>
             <button type="button" className={`${OUTLINE} h-10 px-3 text-sm`} onClick={() => props.onDone(props.item)}>✓ Mark done</button>
             <button type="button" className="grid size-10 place-items-center rounded-full border border-border" onClick={(event) => props.onMenu(props.menu === props.item.id ? null : props.item.id, event.currentTarget)} aria-label="Item menu">
               <MoreHorizontal className="size-4" />
@@ -1702,6 +1768,15 @@ function Detail(props: {
               )}
               <button type="button" className="ml-auto text-left" onClick={(event) => props.onPick(item.id, "status", event.currentTarget)}>
                 {item.status ? <StatusPill item={item} /> : <span className="text-xs text-muted opacity-0 group-hover:opacity-100">Set status</span>}
+              </button>
+              <button
+                type="button"
+                title="Focus"
+                aria-label="Focus"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2 text-[12px] font-semibold opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                onClick={() => props.onFocus(item)}
+              >
+                <Timer className="size-3.5" /> Focus
               </button>
               {kids.length > 0 ? (
                 <button type="button" title="Zoom in" aria-label="Zoom in" className="grid size-7 place-items-center rounded-lg border border-border bg-card opacity-0 group-hover:opacity-100" onClick={() => props.onZoom(item.id)}>

@@ -2,6 +2,9 @@
 
 import { ColorSchemePicker } from "@consciously/common";
 import { ChevronLeft, Settings, Shield } from "lucide-react";
+/* History icon removed from Chat header (consciously-chat-past-chats-drawer).
+import { History } from "lucide-react";
+*/
 import { Link, usePathname, useRouter } from "@/lib/spa-nav";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -18,6 +21,9 @@ import {
 } from "@/components/app-primary-tabs";
 import { AssistantChatHeaderButton } from "@/components/assistant-chat-fab";
 import { AppGlobalSearch } from "@/components/app-global-search";
+/* Header history control removed — floating button + left drawer instead.
+import { openAssistantChatHistorySheet } from "@/lib/assistant-chat-history-launch";
+*/
 import { AppMobileAccountMenu } from "@/components/app-mobile-account-menu";
 import { AppNotificationsBell } from "@/components/app-notifications-bell";
 import { AlphaChromeButton } from "@/components/dev-chrome-button";
@@ -435,6 +441,12 @@ export function AppTopBar({
   const pathname = usePathname() || "/";
   const router = useRouter();
   const onNotifications = pathname.startsWith("/notifications");
+  /* Chat header history icon removed (consciously-chat-past-chats-drawer).
+  const onChat =
+    pathname === "/chat" ||
+    pathname === "/chat/" ||
+    pathname.startsWith("/chat/");
+  */
   const [location, setLocation] = useState<AppHeaderLocation>(EMPTY_LOCATION);
   const [accountLabel, setAccountLabel] = useState(accountLabelFromSession);
   const [showAdmin, setShowAdmin] = useState(() =>
@@ -838,7 +850,7 @@ export function AppTopBar({
           ) : null}
         </div>
         <div className="flex items-center max-md:gap-0 gap-0.5 lg:gap-2">
-          {/* Notifications page: search hidden. */}
+          {/* Notifications page: search hidden. Chat uses floating past-chats control. */}
           {onNotifications ? null : (
             <AppGlobalSearch onOpenChange={setMobileSearchOpen} />
           )}

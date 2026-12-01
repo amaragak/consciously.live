@@ -292,7 +292,7 @@ export function AssistantChatFab() {
             opening={chat.opening}
             error={chat.error}
             setError={chat.setError}
-            onSend={() => void chat.send()}
+            onSend={(text) => void chat.send(text)}
             compact
           />
         </div>

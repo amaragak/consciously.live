@@ -587,3 +587,32 @@ export function pickAssistantChatFabResumeThread(
   }
   return null;
 }
+
+function localDayKey(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Chat tab entry: most recently touched thread from today (local), else null → new chat.
+ */
+export function pickChatEntryThread(
+  store: AssistantChatStoreV1,
+  nowMs = Date.now(),
+): AssistantChatThread | null {
+  const today = localDayKey(nowMs);
+  let best: AssistantChatThread | null = null;
+  let bestMs = 0;
+  for (const thread of store.threads) {
+    const activity = assistantChatThreadActivityMs(thread);
+    if (!activity || localDayKey(activity) !== today) continue;
+    if (activity >= bestMs) {
+      best = thread;
+      bestMs = activity;
+    }
+  }
+  return best;
+}

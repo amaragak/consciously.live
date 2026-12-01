@@ -44,6 +44,7 @@ const BUNDLED_CATEGORY_THUMB_SLUGS: Record<string, string> = {
   Program: "program",
   Manifest: "manifest",
   Heal: "heal",
+  Focus: "focus",
 };
 
 export function bundledCategoryThumb(category: string): string | undefined {

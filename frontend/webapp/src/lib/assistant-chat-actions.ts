@@ -1712,7 +1712,7 @@ function applyGetFocusSession(): AssistantActionResult {
         title: hint.task || "Focus",
         meta: "Focus",
         body: `${hint.sessionsToday} session${hint.sessionsToday === 1 ? "" : "s"} today`,
-        href: "/focus",
+        href: "/manifest/focus",
       },
     ],
   };
@@ -1735,8 +1735,8 @@ function applyStartFocus(
   const href = action.todoId?.trim()
     ? focusMyHrefFromIdeate()
     : minutes != null
-      ? `/focus?minutes=${minutes}&autoStart=1`
-      : "/focus?autoStart=1";
+      ? `/manifest/focus?minutes=${minutes}&autoStart=1`
+      : "/manifest/focus?autoStart=1";
   return {
     ok: true,
     label: minutes != null ? `Start ${minutes}-min Focus` : "Start Focus",
@@ -1750,7 +1750,7 @@ function applyPauseFocus(): AssistantActionResult {
   return {
     ok: true,
     label: "Pause Focus",
-    href: "/focus",
+    href: "/manifest/focus",
     linkLabel: "Open Focus",
   };
 }
@@ -1760,7 +1760,7 @@ function applyStopFocus(): AssistantActionResult {
   return {
     ok: true,
     label: "Stop Focus",
-    href: "/focus",
+    href: "/manifest/focus",
     linkLabel: "Open Focus",
   };
 }

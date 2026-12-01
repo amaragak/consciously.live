@@ -103,7 +103,8 @@ export function ChatThreadMessage({
               ? `${bubbleBase} chat-user-bubble ${textSize} leading-[1.5] text-foreground ${
                   showTail ? "chat-bubble-tail-right" : ""
                 } ${mutedClass}`
-              : `${bubbleBase} chat-user-bubble chat-user-bubble--modern relative ${textSize} leading-[1.5] text-foreground ${
+              : // Match Shape / Story: sunlit gold fill, not near-white chrome.
+                `${bubbleBase} header-gold-sunlit-fill relative ${textSize} leading-[1.5] ${
                   showTail ? "chat-bubble-tail-right" : ""
                 } ${mutedClass}`
             : `${bubbleBase} ${

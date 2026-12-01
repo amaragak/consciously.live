@@ -29,6 +29,11 @@ export type MvpFlags = {
   manifestInsights: boolean;
   journalInsights: boolean;
   whiteboard: boolean;
+  /**
+   * Chat is a primary nav slot (mobile tab + sidebar) after
+   * consciously-focus-into-manifest-chat-coach — always on.
+   * Flag kept so older call sites keep compiling.
+   */
   chat: boolean;
 };
 
@@ -36,7 +41,7 @@ const HIDDEN: MvpFlags = {
   manifestInsights: false,
   journalInsights: false,
   whiteboard: false,
-  chat: false,
+  chat: true,
 };
 
 const SHOWN: MvpFlags = {
@@ -102,12 +107,14 @@ export function useMvpMode(): {
   };
 }
 
-/** Drop nav rows the current flags hide. Chat is a section; Journal Insights is a child. */
+/** Drop nav rows the current flags hide. Journal Insights is a child. */
 export function applyMvpNav<
   T extends { id: string; children?: ReadonlyArray<{ id: string }> | undefined },
 >(sections: readonly T[], flags: MvpFlags): T[] {
   return sections.flatMap((section) => {
+    /* Chat stays in nav even under MVP — it replaced Focus on mobile.
     if (section.id === "chat" && !flags.chat) return [];
+    */
     if (!section.children) return [section];
     const children = section.children.filter((child) => {
       if (

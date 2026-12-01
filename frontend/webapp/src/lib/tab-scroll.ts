@@ -18,7 +18,9 @@ export function tabScrollKey(pathname: string): string {
   if (parts[0] === "meditate") return "/meditate";
   if (parts[0] === "journal") return "/journal";
   if (parts[0] === "heal") return "/heal";
-  if (parts[0] === "focus") return "/focus";
+  if (parts[0] === "focus" || (parts[0] === "manifest" && parts[1] === "focus")) {
+    return "/manifest/focus";
+  }
   return `/${parts[0]}`;
 }
 

@@ -14,10 +14,16 @@ import {
 } from "@/components/header-section-tabs";
 import { useMinWidth } from "@/hooks/use-min-width";
 
+import {
+  FOCUS_HISTORY_HREF,
+  FOCUS_INSIGHTS_HREF,
+  FOCUS_TIMER_HREF,
+} from "@/lib/focus-paths";
+
 export const FOCUS_SECTION_HREF = {
-  timer: "/focus",
-  history: "/focus/history",
-  insights: "/focus/insights",
+  timer: FOCUS_TIMER_HREF,
+  history: FOCUS_HISTORY_HREF,
+  insights: FOCUS_INSIGHTS_HREF,
 } as const;
 
 export type FocusSectionId = keyof typeof FOCUS_SECTION_HREF;
@@ -29,8 +35,18 @@ export const FOCUS_SECTION_TABS = [
 ];
 
 export function focusSectionFromPath(pathname: string): FocusSectionId {
-  if (pathname.startsWith("/focus/history")) return "history";
-  if (pathname.startsWith("/focus/insights")) return "insights";
+  if (
+    pathname.startsWith(FOCUS_HISTORY_HREF) ||
+    pathname.startsWith("/focus/history")
+  ) {
+    return "history";
+  }
+  if (
+    pathname.startsWith(FOCUS_INSIGHTS_HREF) ||
+    pathname.startsWith("/focus/insights")
+  ) {
+    return "insights";
+  }
   return "timer";
 }
 

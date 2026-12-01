@@ -128,7 +128,7 @@ export function FocusHistoryView() {
             Your focus sessions and the goals you tick off will show up here.
           </p>
           <Link
-            to="/focus"
+            to="/manifest/focus"
             className="inline-flex h-10 items-center rounded-full border border-[#AFC2DC] bg-accent-button px-4 text-[13.5px] font-semibold text-on-accent"
           >
             Start a session

@@ -291,7 +291,7 @@ export function LifeAreaGoals({ dream, goalId, onPatch, onRefresh }: Props) {
             onFocus={(id, minutes) => {
               startLifeAreaFocus(id);
               navigate(
-                `/focus?fromIdeate=${Date.now()}&minutes=${minutes}&autoStart=1`,
+                `/manifest/focus?fromIdeate=${Date.now()}&minutes=${minutes}&autoStart=1`,
               );
             }}
             suggestFromVision={() => addGoal(dream.visionText.trim().slice(0, 80) || "From your vision")}

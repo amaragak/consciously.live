@@ -67,6 +67,7 @@ export function AssistantChatCapabilitiesFab() {
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    // Development builds only (consciously-chat-entry-fixes-v2).
     setVisible(isAssistantChatDevHost());
   }, []);
 
@@ -101,9 +102,9 @@ export function AssistantChatCapabilitiesFab() {
   return (
     <div
       ref={panelRef}
-      className="pointer-events-none absolute inset-x-0 top-3 z-[80] flex justify-center px-3"
+      className="pointer-events-none absolute bottom-24 right-3 z-[80] flex justify-end md:bottom-4 md:right-4"
     >
-      <div className="pointer-events-auto relative flex max-w-[min(100%,42rem)] flex-col items-center">
+      <div className="pointer-events-auto relative flex max-w-[min(100%,42rem)] flex-col items-end">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}

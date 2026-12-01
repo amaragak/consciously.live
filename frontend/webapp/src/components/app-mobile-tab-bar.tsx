@@ -382,8 +382,10 @@ function SectionMenu({
 export function AppMobileTabBar() {
   const mvp = useMvpFlags();
   const navMain = useMemo(() => applyMvpNav(APP_NAV_MAIN, mvp), [mvp]);
+  // Chat takes the former Focus slot on mobile
+  // (consciously-focus-into-manifest-chat-coach). Focus is under Manifest.
   const tabSections = useMemo(
-    () => navMain.filter((section) => section.id !== "chat"),
+    () => navMain.filter((section) => section.id !== "focus"),
     [navMain],
   );
   const mdUp = useMinWidth(768);
@@ -515,7 +517,10 @@ export function AppMobileTabBar() {
         pathname === landing ||
         pathname === `${landing}/` ||
         (section.id === "focus" &&
-          (pathname === "/focus" || pathname === "/focus/"));
+          (pathname === "/manifest/focus" ||
+            pathname === "/manifest/focus/" ||
+            pathname === "/focus" ||
+            pathname === "/focus/"));
       const hasChildren = (section.children?.length ?? 0) > 0;
 
       // Menu already open for this tab → close.

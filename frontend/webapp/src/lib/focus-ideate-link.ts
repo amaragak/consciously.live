@@ -83,7 +83,7 @@ export function queueTrackerFocus(
     };
   });
   writeFocusTasksList(tasks);
-  return `/focus?minutes=${minutes}&autoStart=1`;
+  return `/manifest/focus?minutes=${minutes}&autoStart=1`;
 }
 
 /** Apply Ideate check state onto linked Focus rows (keeps local free-text rows as-is). */

@@ -125,6 +125,8 @@ export const APP_NAV_MAIN: AppNavSection[] = [
       { id: "story", label: "Story", href: "/manifest/story" },
       { id: "vision-board", label: "Vision board", href: "/manifest/vision-board" },
       { id: "tracker", label: "Tracker", href: "/manifest/tracker" },
+      // Focus moved under Manifest (consciously-focus-into-manifest-chat-coach).
+      { id: "focus", label: "Focus", href: "/manifest/focus" },
       // Life areas are injected dynamically in AppSidebar (not static nav).
     ],
   },
@@ -136,6 +138,7 @@ export const APP_NAV_MAIN: AppNavSection[] = [
       { id: "heal-home", label: "What you're carrying", href: "/heal" },
     ],
   },
+  /* Top-level Focus removed — now Manifest › Focus.
   {
     id: "focus",
     label: "Focus",
@@ -146,6 +149,7 @@ export const APP_NAV_MAIN: AppNavSection[] = [
       { id: "insights", label: "Insights", href: "/focus/insights" },
     ],
   },
+  */
   {
     id: "chat",
     label: "Chat",
@@ -326,18 +330,35 @@ export function pathMatchesHref(pathname: string, href: string): boolean {
   if (pathOnly === "/chat") {
     return pathname === "/chat" || pathname.startsWith("/chat/");
   }
-  if (pathOnly === "/focus") {
+  if (pathOnly === "/manifest/focus" || pathOnly === "/focus") {
     // Timer only — History / Insights are sibling links.
-    return pathname === "/focus" || pathname === "/focus/";
-  }
-  if (pathOnly === "/focus/history") {
     return (
-      pathname === "/focus/history" || pathname.startsWith("/focus/history/")
+      pathname === "/manifest/focus" ||
+      pathname === "/manifest/focus/" ||
+      pathname === "/focus" ||
+      pathname === "/focus/"
     );
   }
-  if (pathOnly === "/focus/insights") {
+  if (
+    pathOnly === "/manifest/focus/history" ||
+    pathOnly === "/focus/history"
+  ) {
     return (
-      pathname === "/focus/insights" || pathname.startsWith("/focus/insights/")
+      pathname === "/manifest/focus/history" ||
+      pathname.startsWith("/manifest/focus/history/") ||
+      pathname === "/focus/history" ||
+      pathname.startsWith("/focus/history/")
+    );
+  }
+  if (
+    pathOnly === "/manifest/focus/insights" ||
+    pathOnly === "/focus/insights"
+  ) {
+    return (
+      pathname === "/manifest/focus/insights" ||
+      pathname.startsWith("/manifest/focus/insights/") ||
+      pathname === "/focus/insights" ||
+      pathname.startsWith("/focus/insights/")
     );
   }
   if (pathOnly === "/admin") {
@@ -367,7 +388,8 @@ export function activeNavSectionId(pathname: string): string | null {
     return "ideate";
   }
   if (pathname.startsWith("/heal")) return "heal";
-  if (pathname.startsWith("/focus")) return "focus";
+  // Legacy top-level Focus URLs still highlight Manifest until they redirect.
+  if (pathname.startsWith("/focus")) return "ideate";
   if (pathname.startsWith("/admin")) return "admin";
   return null;
 }
@@ -932,6 +954,7 @@ export function buildAppBreadcrumbs(
       "guides",
       "vision-board",
       "tracker",
+      "focus",
       "insights",
       "words",
       "questions",
@@ -972,6 +995,32 @@ export function buildAppBreadcrumbs(
         { label: "Tracker", href: null },
       ];
     }
+    if (
+      pathname === "/manifest/focus/history" ||
+      pathname.startsWith("/manifest/focus/history/")
+    ) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Focus", href: "/manifest/focus" },
+        { label: "History", href: null },
+      ];
+    }
+    if (
+      pathname === "/manifest/focus/insights" ||
+      pathname.startsWith("/manifest/focus/insights/")
+    ) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Focus", href: "/manifest/focus" },
+        { label: "Insights", href: null },
+      ];
+    }
+    if (pathname === "/manifest/focus" || pathname.startsWith("/manifest/focus/")) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Focus", href: null },
+      ];
+    }
     if (pathname.startsWith("/manifest/vision-board")) {
       return [
         { label: "Manifest", href: "/manifest" },
@@ -1005,20 +1054,34 @@ export function buildAppBreadcrumbs(
     return [{ label: "Manifest", href: null }];
   }
 
-  if (pathname.startsWith("/focus")) {
-    if (pathname.startsWith("/focus/history")) {
+  if (
+    pathname.startsWith("/manifest/focus") ||
+    pathname.startsWith("/focus")
+  ) {
+    if (
+      pathname.startsWith("/manifest/focus/history") ||
+      pathname.startsWith("/focus/history")
+    ) {
       return [
-        { label: "Focus", href: "/focus" },
+        { label: "Manifest", href: "/manifest" },
+        { label: "Focus", href: "/manifest/focus" },
         { label: "History", href: null },
       ];
     }
-    if (pathname.startsWith("/focus/insights")) {
+    if (
+      pathname.startsWith("/manifest/focus/insights") ||
+      pathname.startsWith("/focus/insights")
+    ) {
       return [
-        { label: "Focus", href: "/focus" },
+        { label: "Manifest", href: "/manifest" },
+        { label: "Focus", href: "/manifest/focus" },
         { label: "Insights", href: null },
       ];
     }
-    return [{ label: "Focus", href: null }];
+    return [
+      { label: "Manifest", href: "/manifest" },
+      { label: "Focus", href: null },
+    ];
   }
   if (pathname.startsWith("/heal")) {
     return healBreadcrumbs(pathname);

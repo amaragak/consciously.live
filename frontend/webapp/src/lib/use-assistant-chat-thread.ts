@@ -100,7 +100,7 @@ export function useAssistantChatThread(opts: {
   const [hydrated, setHydrated] = useState(false);
 
   const inputDraftRef = useRef("");
-  const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const isAtBottomRef = useRef(true);
   const busyRef = useRef(false);
@@ -433,8 +433,8 @@ export function useAssistantChatThread(opts: {
     [loadThreadById, runSessionOpen],
   );
 
-  const send = useCallback(async () => {
-    const trimmed = (inputDraftRef.current || input).trim();
+  const send = useCallback(async (overrideText?: string) => {
+    const trimmed = (overrideText ?? inputDraftRef.current ?? input).trim();
     if (!trimmed || busyRef.current || opening) return;
 
     let id = activeIdRef.current;

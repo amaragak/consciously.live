@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
-import { ChevronRight, Focus, Plus } from "lucide-react";
+import { ChevronRight, Plus, Timer } from "lucide-react";
+/* Create meditation removed from overview life-area cards — MeditateIcon unused while commented.
 import { MeditateIcon } from "@/components/meditate-icon";
+*/
 const CARD_CLASS =
   "life-area-card group/card relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-[#1a1820] shadow-[0_2px_12px_rgb(15_27_45_/_0.06)] transition-[transform,box-shadow] duration-150 dark:shadow-[0_4px_14px_rgba(0,0,0,0.35)]";
 
@@ -84,7 +86,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
     goal,
     setGoalHref,
     onFocus,
-    onMeditate,
+    // onMeditate — Create meditation button commented out on overview cards.
     compact = false,
   } = props;
   const name = title.trim() || "Untitled";
@@ -185,25 +187,26 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
                   />
                 </Link>
               ) : (
-                <Link
-                  to={goal.chooseHref}
-                  className="relative z-10 text-[13px] font-semibold text-accent-link hover:underline"
-                >
-                  Choose what you're on
-                </Link>
+                <p className="relative z-10 text-[13px] text-white/55">
+                  Nothing in Doing. Pick something from the Tracker.
+                </p>
               )
             ) : null}
           </div>
 
           <div className="mt-auto flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onFocus}
-              className={`${PILL_CLASS} h-[30px] bg-white/14 px-[11px] text-xs`}
-            >
-              <Focus aria-hidden className="size-[13px]" strokeWidth={1.75} />
-              Focus
-            </button>
+            {goal.doing && onFocus ? (
+              <button
+                type="button"
+                onClick={onFocus}
+                className={`${PILL_CLASS} h-[30px] bg-white/14 px-[11px] text-xs`}
+              >
+                <Timer aria-hidden className="size-[13px]" strokeWidth={1.75} />
+                Focus
+              </button>
+            ) : null}
+            {/* Create meditation removed from overview life-area cards
+                (consciously-focus-into-manifest-chat-coach).
             <button
               type="button"
               onClick={onMeditate}
@@ -212,6 +215,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
               <MeditateIcon size={13} />
               Meditate
             </button>
+            */}
           </div>
         </>
       ) : compact ? (

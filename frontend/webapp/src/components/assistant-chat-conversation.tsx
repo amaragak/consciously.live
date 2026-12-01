@@ -1,15 +1,61 @@
-import { ChevronDown } from "lucide-react";
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { BookOpen, ChevronDown, Heart, Sparkles, X } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { AssistantChatActionResults } from "@/components/assistant-chat-action-results";
-import { DictationMicButton, appendSpokenText } from "@/components/dictation-mic-button";
+import { StreamingChatComposer } from "@/components/streaming-chat-composer";
 import {
   ChatThreadMessage,
   splitChatBubbles,
 } from "@/components/chat-thread-message";
 import { ASSISTANT_CHAT_PANEL_CLASSIC_STYLE } from "@/lib/assistant-chat-ui-flags";
+import {
+  buildCoachSuggestionOptions,
+  COACH_SUGGESTION_TYPES,
+  coachSuggestionTypeById,
+  type CoachSuggestionTypeId,
+} from "@/lib/assistant-chat-coach-suggestions";
 import type { AssistantChatUiMessage } from "@/lib/assistant-chat-storage";
 
 const SLOW_REPLY_MS = 7000;
+
+const EMPTY_HINT =
+  "Talk through anything. Chat knows what you've written and can do things across the app for you.";
+
+function MeditateIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="currentColor"
+      aria-hidden
+      className={className}
+    >
+      <circle cx="12" cy="6" r="2" />
+      <path d="M21 16v-2c-2.24 0-4.16-.96-5.6-2.68l-1.34-1.6A1.98 1.98 0 0 0 12.53 9h-1.05c-.59 0-1.15.26-1.53.72l-1.34 1.6C7.16 13.04 5.24 14 3 14v2c2.77 0 5.19-1.17 7-3.25V15l-3.88 1.55c-.67.27-1.12.93-1.12 1.66C5 19.2 5.8 20 6.79 20H9v-.5a2.5 2.5 0 0 1 2.5-2.5h3c.28 0 .5.22.5.5s-.22.5-.5.5h-3c-.83 0-1.5.67-1.5 1.5v.5h7.21c.99 0 1.79-.8 1.79-1.79 0-.73-.45-1.39-1.12-1.66L14 15v-2.25c1.81 2.08 4.23 3.25 7 3.25z" />
+    </svg>
+  );
+}
+
+function typeIcon(id: CoachSuggestionTypeId): ReactNode {
+  const cls = "size-3.5 shrink-0 text-accent";
+  switch (id) {
+    case "journal":
+      return <BookOpen className={cls} strokeWidth={2} aria-hidden />;
+    case "manifest":
+      return <Sparkles className={cls} strokeWidth={2} aria-hidden />;
+    case "heal":
+      return <Heart className={cls} strokeWidth={2} aria-hidden />;
+    case "meditate":
+      return <MeditateIcon className={cls} />;
+  }
+}
 
 function ChatTypingIndicator() {
   const [slow, setSlow] = useState(false);
@@ -38,32 +84,12 @@ function ChatTypingIndicator() {
   );
 }
 
-function IconPaperAirplane({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M22 2L11 13" />
-      <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-    </svg>
-  );
-}
-
 type Props = {
   messages: AssistantChatUiMessage[];
   input: string;
   setInput: (v: string) => void;
   inputDraftRef: RefObject<string>;
-  chatInputRef: RefObject<HTMLInputElement | null>;
+  chatInputRef: RefObject<HTMLTextAreaElement | null>;
   scrollRef: RefObject<HTMLDivElement | null>;
   messagesEndRef: RefObject<HTMLDivElement | null>;
   isAtBottomRef: RefObject<boolean>;
@@ -71,9 +97,11 @@ type Props = {
   opening: boolean;
   error: string | null;
   setError: (v: string | null) => void;
-  onSend: () => void;
+  onSend: (text?: string) => void;
   compact?: boolean;
   emptyHint?: string;
+  /** Suggestion chips send as the first message. */
+  onSuggestionSend?: (prompt: string) => void;
 };
 
 export function AssistantChatConversation({
@@ -91,18 +119,36 @@ export function AssistantChatConversation({
   setError,
   onSend,
   compact = false,
-  emptyHint =
-    "What would help right now? I can help you journal, note a gratitude, shape a goal, or start a meditation — or we can just talk something through.",
+  emptyHint = EMPTY_HINT,
+  onSuggestionSend,
 }: Props) {
-  /** FAB (`compact`) always classic; full panel follows the flag. */
-  const classicBubbles = compact || ASSISTANT_CHAT_PANEL_CLASSIC_STYLE;
+  /**
+   * Full Chat matches Story / Shape (modern): user bubbles only, assistant plain.
+   * FAB mini-chat keeps classic bubbles.
+   */
+  const classicBubbles = compact ? true : ASSISTANT_CHAT_PANEL_CLASSIC_STYLE;
   const showTyping =
     (opening && messages.length === 0) ||
     (busy && messages[messages.length - 1]?.role === "user");
   const showEmptyChrome = !opening && messages.length === 0 && !error;
   const [showNew, setShowNew] = useState(false);
+  const [selectedType, setSelectedType] = useState<CoachSuggestionTypeId | null>(
+    null,
+  );
 
-  // FAB remounts this pane without changing messages — force bottom on mount.
+  useEffect(() => {
+    if (!showEmptyChrome) setSelectedType(null);
+  }, [showEmptyChrome]);
+
+  const selectedMeta = coachSuggestionTypeById(selectedType);
+  const typeOptions = useMemo(
+    () =>
+      showEmptyChrome && onSuggestionSend && selectedType
+        ? buildCoachSuggestionOptions(selectedType)
+        : [],
+    [showEmptyChrome, onSuggestionSend, selectedType],
+  );
+
   useLayoutEffect(() => {
     isAtBottomRef.current = true;
     setShowNew(false);
@@ -122,6 +168,8 @@ export function AssistantChatConversation({
     if (!isAtBottomRef.current && messages.length > 0) setShowNew(true);
   }, [messages.length, busy, showTyping, isAtBottomRef]);
 
+  const composerPlaceholder = selectedMeta?.placeholder ?? "Type or talk…";
+
   return (
     <div className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <div
@@ -137,23 +185,35 @@ export function AssistantChatConversation({
           if (atBottom) setShowNew(false);
         }}
       >
-        {showEmptyChrome ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 sm:px-8">
+        {showEmptyChrome && !selectedType ? (
+          <div className="flex min-h-full flex-1 flex-col items-center justify-center px-2 py-6">
             <div className="w-full max-w-md text-center">
-              {!compact ? (
-                <p className="font-display text-2xl font-medium tracking-tight text-foreground sm:text-[1.75rem]">
-                  Chat
-                </p>
-              ) : null}
-              <p
-                className={`font-display text-[16px] font-normal leading-relaxed text-muted ${
-                  compact ? "" : "mt-3"
-                }`}
-              >
+              <p className="font-display text-[1.75rem] font-medium tracking-tight text-foreground sm:text-[2rem]">
+                What&apos;s on your mind?
+              </p>
+              <p className="mt-2 text-[14px] leading-relaxed text-muted">
                 {emptyHint}
               </p>
+              {onSuggestionSend ? (
+                <div className="mt-5 flex flex-col items-center gap-2">
+                  {COACH_SUGGESTION_TYPES.map((type) => (
+                    <button
+                      key={type.id}
+                      type="button"
+                      disabled={busy || opening}
+                      onClick={() => setSelectedType(type.id)}
+                      className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[13px] font-semibold text-foreground shadow-[0_1px_3px_rgb(15_27_45_/_0.04)] transition-colors hover:border-accent/40 disabled:opacity-50"
+                    >
+                      {typeIcon(type.id)}
+                      {type.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
+        ) : showEmptyChrome && selectedType ? (
+          <div className="min-h-full flex-1" aria-hidden />
         ) : (
           <div className="mt-auto flex w-full min-w-0 flex-col py-3">
             {messages.map((msg, i) => {
@@ -187,17 +247,58 @@ export function AssistantChatConversation({
         )}
       </div>
 
-      <form
-        className={`relative z-[1] flex shrink-0 flex-col gap-1 border-t border-border/60 pointer-events-auto ${
-          classicBubbles
-            ? "bg-background"
-            : "bg-transparent"
-        } ${compact ? "px-3 pb-2.5 pt-2" : "px-4 pb-3 pt-2 sm:px-5"}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSend();
-        }}
+      <div
+        className={`relative z-[1] shrink-0 pointer-events-auto ${
+          compact ? "px-3 pb-2.5 pt-2" : "px-4 pb-3 pt-2 sm:px-5"
+        }`}
       >
+        {showEmptyChrome && selectedMeta && onSuggestionSend ? (
+          <div className="mb-2.5 flex max-h-[min(42vh,22rem)] flex-col gap-2">
+            <div className="flex justify-center">
+              <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-accent/35 bg-card py-1.5 pl-3.5 pr-1.5 text-[13px] font-semibold text-foreground shadow-[0_1px_3px_rgb(15_27_45_/_0.04)]">
+                {typeIcon(selectedMeta.id)}
+                <span className="min-w-0 truncate">{selectedMeta.label}</span>
+                <button
+                  type="button"
+                  aria-label="Back to suggestions"
+                  onClick={() => setSelectedType(null)}
+                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-background hover:text-foreground"
+                >
+                  <X className="size-3.5" strokeWidth={2.25} aria-hidden />
+                </button>
+              </div>
+            </div>
+
+            {typeOptions.length === 0 ? (
+              <p className="px-1 py-2 text-center text-[13px] text-muted">
+                {selectedMeta.emptyMessage || "Nothing here yet"}
+              </p>
+            ) : (
+              <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+                {typeOptions.map((opt) => (
+                  <li key={opt.id}>
+                    <button
+                      type="button"
+                      disabled={busy || opening}
+                      onClick={() => onSuggestionSend(opt.prompt)}
+                      className="flex w-full items-baseline justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-card/80 disabled:opacity-50"
+                    >
+                      <span className="min-w-0 text-[13px] font-semibold text-foreground">
+                        {opt.label}
+                      </span>
+                      {opt.reason ? (
+                        <span className="max-w-[42%] shrink-0 truncate text-right text-[12px] text-muted">
+                          {opt.reason}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+
         {showNew ? (
           <button
             type="button"
@@ -213,50 +314,24 @@ export function AssistantChatConversation({
             New
           </button>
         ) : null}
-        <div className="flex items-center gap-2">
-          <input
-            ref={chatInputRef}
-            value={input}
-            onChange={(e) => {
-              setError(null);
-              setInput(e.target.value);
-            }}
-            disabled={busy || opening}
-            placeholder="Share what’s on your mind…"
-            className={`min-w-0 flex-1 rounded-xl border border-border bg-background px-3 outline-none ring-accent/30 focus:ring-2 ${
-              compact ? "py-2 text-base" : "py-2.5 text-base"
-            }`}
-          />
-          <DictationMicButton
-            disabled={busy || opening}
-            onTranscript={(spoken) => {
-              setInput(appendSpokenText(inputDraftRef.current || input, spoken));
-              chatInputRef.current?.focus();
-            }}
-          />
-          <button
-            type="submit"
-            aria-disabled={busy || opening}
-            aria-label={busy || opening ? "Sending…" : "Send message"}
-            className={`relative z-[200] flex shrink-0 cursor-pointer items-center justify-center rounded-xl accent-fill-gradient text-on-accent transition-opacity ${
-              compact ? "h-10 w-10" : "h-11 w-11"
-            } ${busy || opening ? "cursor-not-allowed opacity-60" : ""}`}
-          >
-            {busy || opening ? (
-              <span className="text-sm font-medium" aria-hidden>
-                …
-              </span>
-            ) : (
-              <IconPaperAirplane className="pointer-events-none -translate-y-px translate-x-px" />
-            )}
-          </button>
-        </div>
-        {error ? (
-          <p className="text-xs text-danger" role="status">
-            {error}
-          </p>
-        ) : null}
-      </form>
+        <StreamingChatComposer
+          value={input}
+          onChange={(text) => {
+            setError(null);
+            setInput(text);
+            inputDraftRef.current = text;
+          }}
+          onSend={(text) => {
+            setError(null);
+            onSend(text);
+          }}
+          busy={busy || opening}
+          placeholder={composerPlaceholder}
+          status={error}
+          statusTone={error ? "danger" : "muted"}
+          inputRef={chatInputRef}
+        />
+      </div>
     </div>
   );
 }

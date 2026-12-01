@@ -29,6 +29,7 @@ import { CreatePage } from "./pages/create-page";
 import { FocusPage } from "./pages/focus-page";
 import { FocusHistoryPage } from "./pages/focus-history-page";
 import { FocusInsightsPage } from "./pages/focus-insights-page";
+import { migrateLegacyFocusPath } from "./lib/focus-paths";
 import {
   HealHomePage,
   HealItemPage,
@@ -100,11 +101,11 @@ function LegacyChatMyRedirect() {
   return <Navigate to={`${to}${search}${hash}`} replace />;
 }
 
-/** `/focus/my…` → `/focus…` (keep query: autoStart, minutes, …) */
-function LegacyFocusMyRedirect() {
+/** Old `/focus…` → `/manifest/focus…` (keep query: autoStart, minutes, …). */
+function LegacyFocusRedirect() {
   const { pathname, search, hash } = useLocation();
-  const rest = pathname.replace(/^\/focus\/my\/?/, "");
-  const to = rest ? `/focus/${rest}` : "/focus";
+  const to =
+    migrateLegacyFocusPath(pathname) ?? "/manifest/focus";
   return <Navigate to={`${to}${search}${hash}`} replace />;
 }
 
@@ -120,11 +121,9 @@ export function App() {
         <Route path="heal/:itemSlug/letter" element={<HealLetterPage />} />
         <Route path="heal/:itemSlug/letter/:entrySlug" element={<HealLetterPage />} />
         <Route path="heal/:itemSlug" element={<HealItemPage />} />
-        <Route path="focus" element={<FocusPage />} />
-        <Route path="focus/history" element={<FocusHistoryPage />} />
-        <Route path="focus/insights" element={<FocusInsightsPage />} />
-        {/* Legacy `/focus/my` → `/focus` */}
-        <Route path="focus/my/*" element={<LegacyFocusMyRedirect />} />
+        {/* Legacy top-level Focus → Manifest › Focus */}
+        <Route path="focus/*" element={<LegacyFocusRedirect />} />
+        <Route path="focus" element={<LegacyFocusRedirect />} />
         <Route path="journal">
           <Route index element={<JournalOverviewPage />} />
           <Route path="guides" element={<JournalGuidesIndexPage />} />
@@ -161,6 +160,10 @@ export function App() {
           element={<ManifestVisionBoardPage />}
         />
         <Route path="manifest/tracker" element={<ManifestTrackerPage />} />
+        {/* Focus under Manifest — before `:areaSlug` so "focus" is not a life area. */}
+        <Route path="manifest/focus" element={<FocusPage />} />
+        <Route path="manifest/focus/history" element={<FocusHistoryPage />} />
+        <Route path="manifest/focus/insights" element={<FocusInsightsPage />} />
         <Route path="manifest/insights" element={<ManifestInsightsPage />} />
         <Route path="manifest/words" element={<ManifestWordsPage />} />
         <Route path="manifest/questions" element={<ManifestQuestionsPage />} />

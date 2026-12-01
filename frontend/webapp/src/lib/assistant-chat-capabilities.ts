@@ -464,9 +464,7 @@ export function assistantCapabilitiesByDomain(): Map<
   return map;
 }
 
+/** True only for Vite/dev builds — not native Capacitor (hostname is often localhost). */
 export function isAssistantChatDevHost(): boolean {
-  if (process.env.NODE_ENV !== "production") return true;
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return host === "localhost" || host === "127.0.0.1";
+  return process.env.NODE_ENV !== "production";
 }

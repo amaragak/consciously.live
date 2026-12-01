@@ -109,7 +109,11 @@ export function AppChrome({ children }: Props) {
           <MainShell layout="app">{children}</MainShell>
         </div>
         <AppMobileTabBar />
-        <AssistantChatFab />
+        {/* Mobile floating chat commented out — Chat is a bottom-tab now
+            (consciously-focus-into-manifest-chat-coach). Desktop FAB panel stays. */}
+        <div className="hidden md:contents">
+          <AssistantChatFab />
+        </div>
         <AppToastHost />
       </div>
     </AppPrimaryTabsProvider>

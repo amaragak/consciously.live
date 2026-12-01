@@ -73,5 +73,5 @@ export function consumeReturnToFocusAfterCreate(): boolean {
 }
 
 export function focusMyHrefFromIdeate(): string {
-  return `/focus?fromIdeate=${Date.now()}`;
+  return `/manifest/focus?fromIdeate=${Date.now()}`;
 }

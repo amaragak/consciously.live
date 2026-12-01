@@ -366,7 +366,7 @@ export function ManifestMobileNextStep() {
     const store = loadIdeateStore();
     const doing = doingItemsAcrossLifeAreas(store);
     if (doing.length === 0) {
-      router.push("/focus");
+      router.push("/manifest/focus");
       return;
     }
     router.push(
