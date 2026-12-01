@@ -22,9 +22,9 @@ export const BED_VOICE_INTRO_SECONDS = 1.5;
 
 /**
  * Default bed-only lead-in for meditation playback when the library row
- * omits `leadInSeconds`. Matches generate `FIXED_SESSION_LEAD_IN_SECONDS`.
+ * omits `leadInSeconds`. Short bed before voice; Create can still choose 0 or 20.
  */
-export const DEFAULT_MEDITATION_LEAD_IN_SECONDS = 20;
+export const DEFAULT_MEDITATION_LEAD_IN_SECONDS = 1;
 
 /**
  * After the voice stem ends: hold beds at level, then fade them out before

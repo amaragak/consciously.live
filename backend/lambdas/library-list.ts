@@ -728,7 +728,9 @@ function buildLibraryItems(params: {
       createdVoiceFxDial:
         optGain(row.createdVoiceFxDial) ?? optGain(row.voiceFxDial),
       leadInSeconds:
-        row.leadInSeconds === 0 || row.leadInSeconds === 20
+        row.leadInSeconds === 0 ||
+        row.leadInSeconds === 1 ||
+        row.leadInSeconds === 20
           ? row.leadInSeconds
           : null,
       fadeOut: typeof row.fadeOut === "boolean" ? row.fadeOut : null,

@@ -6,6 +6,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopBar } from "@/components/app-top-bar";
 import { AppMobileTabBar } from "@/components/app-mobile-tab-bar";
 import { AppPrimaryTabsProvider } from "@/components/app-primary-tabs";
+import { AppToastHost } from "@/components/app-toast";
 import { AssistantChatFab } from "@/components/assistant-chat-fab";
 import { MainShell } from "@/components/main-shell";
 import {
@@ -109,6 +110,7 @@ export function AppChrome({ children }: Props) {
         </div>
         <AppMobileTabBar />
         <AssistantChatFab />
+        <AppToastHost />
       </div>
     </AppPrimaryTabsProvider>
   );

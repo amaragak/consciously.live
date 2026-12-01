@@ -34,6 +34,8 @@ export const PREPROMPT_ID = {
   pauseRules: "time-based-pause-prompt-rules",
   openSitsOptionDescription: "open-sits-option-description",
   skeletonTask: "skeleton-script-task",
+  /** Manifest › Story: first-person draft / chat → third-person narration. */
+  storyThirdPerson: "story-third-person",
 } as const;
 
 export type PrepromptIdKey = keyof typeof PREPROMPT_ID;
@@ -146,6 +148,16 @@ export const PREPROMPT_REGISTRY: PrepromptRegistryEntry[] = [
     repoRelativePath: "preprompts/defaults/open-sits-option-description.txt",
     requiredPlaceholders: [...OPEN_SITS_PLACEHOLDERS],
     sortOrder: 50,
+  },
+  {
+    id: PREPROMPT_ID.storyThirdPerson,
+    name: "Story · third person",
+    description:
+      "Manifest › Story: rewrite chat / draft into third-person narration (grammar, person, definite wording — no ceiling raise).",
+    group: "preprompt",
+    repoRelativePath: "preprompts/defaults/story-third-person.txt",
+    requiredPlaceholders: ["{{name}}", "{{pronounCue}}"],
+    sortOrder: 60,
   },
   ...STYLE_GUIDES.map(
     ({ type, slug }, i): PrepromptRegistryEntry => ({

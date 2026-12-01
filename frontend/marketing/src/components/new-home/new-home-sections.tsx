@@ -1503,24 +1503,46 @@ function JournalBand() {
                 <p>
                   “<mark className="is-vision">I can picture the studio so clearly</mark>. But{" "}
                   <mark className="is-doubt">who am I to charge for this?</mark>{" "}
-                  <mark className="is-thanks">Grateful for a quiet morning</mark> to paint.”
+                  <mark className="is-thanks">Grateful for a quiet morning to paint</mark>.”
                 </p>
-                <ul>
-                  <li className="is-vision">Vision</li>
-                  <li className="is-doubt">Self-doubt</li>
-                  <li className="is-thanks">Gratitude</li>
+                <ul className="new-home-insight-legend" aria-label="Highlight key">
+                  <li className="is-vision">
+                    <i aria-hidden />
+                    Vision
+                  </li>
+                  <li className="is-doubt">
+                    <i aria-hidden />
+                    Self-doubt
+                  </li>
+                  <li className="is-thanks">
+                    <i aria-hidden />
+                    Gratitude
+                  </li>
                 </ul>
+                <hr className="new-home-insight-rule" />
                 <h4>Patterns this month</h4>
-                <div>
-                  <span>
-                    Vision <i style={{ width: "90%" }} /> 9
-                  </span>
-                  <span>
-                    Self-doubt <i style={{ width: "60%" }} /> 6
-                  </span>
-                  <span>
-                    Gratitude <i style={{ width: "40%" }} /> 4
-                  </span>
+                <div className="new-home-insight-bars">
+                  <div>
+                    <span>Vision</span>
+                    <span className="new-home-insight-track">
+                      <i style={{ width: "100%" }} />
+                    </span>
+                    <b>9</b>
+                  </div>
+                  <div>
+                    <span>Self-doubt</span>
+                    <span className="new-home-insight-track">
+                      <i style={{ width: "67%" }} />
+                    </span>
+                    <b>6</b>
+                  </div>
+                  <div>
+                    <span>Gratitude</span>
+                    <span className="new-home-insight-track">
+                      <i style={{ width: "44%" }} />
+                    </span>
+                    <b>4</b>
+                  </div>
                 </div>
               </article>
             </Row>

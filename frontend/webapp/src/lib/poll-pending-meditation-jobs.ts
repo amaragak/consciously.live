@@ -115,6 +115,16 @@ async function tickPendingJobs(): Promise<void> {
             title: nextP.title || "Your meditation",
           });
           if (routed === "notify") {
+            // Warm the voice stem so the first play click starts without a cold-CDN hitch.
+            if (audioUrl && typeof Audio !== "undefined") {
+              try {
+                const warm = new Audio();
+                warm.preload = "auto";
+                warm.src = audioUrl;
+              } catch {
+                /* ignore */
+              }
+            }
             notifyMeditationGenerationComplete({
               jobId: p.jobId,
               title: nextP.title || "Your meditation",

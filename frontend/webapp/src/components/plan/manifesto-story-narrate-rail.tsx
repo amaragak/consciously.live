@@ -380,10 +380,9 @@ export function ManifestoStoryNarrateRail({
   async function onNarrate() {
     if (pending) return;
     if (changedCount > 0) {
-      const n = changedCount;
       const updateFirst = window.confirm(
-        `${n} section${n === 1 ? "" : "s"} changed in your draft since you last prepared it.\n\n` +
-          `OK = Update first\nCancel = Narrate anyway`,
+        `Your input has changed since you last prepared this.\n\n` +
+          `OK = Prepare again first\nCancel = Narrate anyway`,
       );
       if (updateFirst) {
         await onUpdateFirst?.();

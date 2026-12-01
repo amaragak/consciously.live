@@ -207,7 +207,7 @@ export type SessionAroundScript = {
 };
 
 export const DEFAULT_SESSION_AROUND_SCRIPT: SessionAroundScript = {
-  leadInSeconds: 20,
+  leadInSeconds: 1,
   fadeOutSeconds: 20,
   titleLeadPauseSeconds: 1,
   titleTrailPauseSeconds: 3,

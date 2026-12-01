@@ -57,6 +57,7 @@ import {
   startVoiceNoteSession,
   type VoiceNoteSession,
 } from "@/lib/voice-note";
+import { createDictationLevelMeter } from "@/lib/dictation-level";
 import {
   transcribeJournalAudio,
   uploadJournalVoice,
@@ -221,6 +222,16 @@ export function JournalRichEditor({
   const voiceNoteSessionRef = useRef<VoiceNoteSession | null>(null);
   /** Live partial preview — React overlay only, never TipTap content. */
   const [livePreviewText, setLivePreviewText] = useState<string | null>(null);
+  const dictationLevelRef = useRef(
+    createDictationLevelMeter({ barCount: 48, pulseAfterMs: 500 }),
+  );
+
+  useEffect(() => {
+    return dictationLevelRef.current.subscribe((s) => {
+      setVoiceLevel(s.level);
+      setVoiceBars(s.bars);
+    });
+  }, []);
 
   const stopVoiceMetering = useCallback(() => {
     if (voiceTimerRef.current != null) {
@@ -231,8 +242,7 @@ export function JournalRichEditor({
       window.cancelAnimationFrame(voiceLevelRafRef.current);
       voiceLevelRafRef.current = null;
     }
-    setVoiceLevel(0);
-    setVoiceBars(Array.from({ length: 48 }, () => 0.12));
+    dictationLevelRef.current.disarm();
   }, []);
 
   const stopMediaRecorderAndCollectBlob = useCallback(async (): Promise<Blob | null> => {
@@ -280,7 +290,7 @@ export function JournalRichEditor({
 
   const pushVoiceNoteLevel = useCallback((level: number) => {
     const n = Math.max(0, Math.min(1, level));
-    setVoiceLevel(n);
+    dictationLevelRef.current.push(n);
     voicePeaksAccRef.current.push(n);
     if (voicePeaksAccRef.current.length > 240) {
       voicePeaksAccRef.current = voicePeaksAccRef.current.slice(-240);
@@ -292,11 +302,6 @@ export function JournalRichEditor({
       setSilenceNote("Stopped after a minute of silence");
       finishRecordingRef.current();
     }
-    setVoiceBars((prev) => {
-      const next = prev.slice(1);
-      next.push(0.12 + n * 0.88);
-      return next;
-    });
   }, []);
 
   const startVoiceRecording = useCallback(async () => {
@@ -311,14 +316,16 @@ export function JournalRichEditor({
     setServerFallbackMode(false);
     setVoicePaused(false);
     setVoiceSeconds(0);
-    setVoiceBars(Array.from({ length: 48 }, () => 0.12));
+    stopVoiceMetering();
 
     // v7: one VoiceNote capture feeds file + on-device speech + levels.
+    // Waveform uses shared dictation-level meter (VoiceNote `level` events).
     try {
       if (voiceNoteSessionRef.current) {
         await voiceNoteSessionRef.current.cancel();
         voiceNoteSessionRef.current = null;
       }
+      dictationLevelRef.current.arm();
       const session = await startVoiceNoteSession({
         onPartial: (text) => {
           setLivePreviewText(text.trim() || null);
@@ -326,7 +333,6 @@ export function JournalRichEditor({
         onLevel: pushVoiceNoteLevel,
       });
       voiceNoteSessionRef.current = session;
-      stopVoiceMetering();
       voiceTimerRef.current = window.setInterval(() => {
         setVoiceSeconds((s) => {
           const next = s + 1;
@@ -340,6 +346,7 @@ export function JournalRichEditor({
         "VoiceNote single-capture (v7)",
       );
     } catch (e) {
+      dictationLevelRef.current.disarm();
       const msg = e instanceof Error ? e.message : "Could not access microphone";
       setVoiceError(msg);
     }

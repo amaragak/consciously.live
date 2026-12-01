@@ -21,6 +21,7 @@ import {
 } from "@/lib/ideate-vision-media";
 import { generateVisionBoardScene } from "@/lib/medimade-api";
 import { streamPlanCoachReply } from "@/lib/plan-claude";
+import { pushAppToast } from "@/lib/app-toast";
 import { getMedimadeSessionJwt, isMedimadeSessionActive } from "@/lib/auth-session";
 
 const redrawing = new Set<string>();
@@ -144,6 +145,11 @@ export function pushVisionToast(
     ...(action ? { actionLabel: action.label, onAction: action.onAction } : {}),
   };
   toastListeners.forEach((listener) => listener(notice));
+  pushAppToast(text, {
+    ...(action
+      ? { action: { label: action.label, onClick: action.onAction } }
+      : {}),
+  });
 }
 
 export function subscribeVisionToast(listener: (notice: VisionToastNotice) => void): () => void {

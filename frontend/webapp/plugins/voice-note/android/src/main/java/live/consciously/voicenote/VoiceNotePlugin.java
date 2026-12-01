@@ -148,6 +148,7 @@ public class VoiceNotePlugin extends Plugin {
         call.resolve();
     }
 
+    /** ~20/s levels for web waveforms — must stay in sync with recognition audio. */
     private void startAmplitudePoll() {
         captureThread = new Thread(() -> {
             while (running.get() && fallbackRecorder != null) {

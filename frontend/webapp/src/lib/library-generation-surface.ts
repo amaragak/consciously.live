@@ -143,15 +143,22 @@ export function routeMeditationGenerationReady(params: {
   rememberHandled(jobId);
   const title = params.title.trim() || "Your meditation";
   const mine = wasMeditationJobCreatedInThisTab(jobId);
+  if (!mine) {
+    dispatchMeditationGenerationReady({
+      jobId,
+      audioKey,
+      title,
+      autoplay: false,
+    });
+    return "skipped";
+  }
+  const libraryOpen = isLibraryGenerationSurfaceActive();
   dispatchMeditationGenerationReady({
     jobId,
     audioKey,
     title,
-    autoplay: mine,
+    // Autoplay only when Library is open on the creating tab.
+    autoplay: libraryOpen,
   });
-  if (!mine) return "skipped";
-  if (isLibraryGenerationSurfaceActive()) {
-    return "autoplay";
-  }
-  return "notify";
+  return libraryOpen ? "autoplay" : "notify";
 }

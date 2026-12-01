@@ -185,7 +185,8 @@ export function defaultDeliveryProfiles(): DeliveryProfiles {
       sectionWordMin: FIXED_SECTION_WORD_MIN,
       maxSectionMinutes: FIXED_MAX_SECTION_MINUTES,
       planMinWords: 300,
-      sessionLeadInSeconds: FIXED_SESSION_LEAD_IN_SECONDS,
+      // Short default; FIXED_SESSION_LEAD_IN_SECONDS (20) is Create toggle-on only.
+      sessionLeadInSeconds: 1,
       sessionFadeOutSeconds: FIXED_SESSION_FADE_OUT_SECONDS,
       titleLeadPauseSeconds: FIXED_TITLE_LEAD_PAUSE_SECONDS,
       titleTrailPauseSeconds: FIXED_TITLE_TRAIL_PAUSE_SECONDS,
@@ -509,8 +510,10 @@ export function sessionAroundFromProfiles(
   _profiles: DeliveryProfiles,
 ): SessionAroundScript {
   // Previously read from profiles.shared.session* / title* — now fixed.
+  // Lead-in default is a short bed (1s). FIXED_SESSION_LEAD_IN_SECONDS (20)
+  // is only used when Create explicitly enables “20s music first”.
   return {
-    leadInSeconds: FIXED_SESSION_LEAD_IN_SECONDS,
+    leadInSeconds: 1,
     fadeOutSeconds: FIXED_SESSION_FADE_OUT_SECONDS,
     titleLeadPauseSeconds: FIXED_TITLE_LEAD_PAUSE_SECONDS,
     titleTrailPauseSeconds: FIXED_TITLE_TRAIL_PAUSE_SECONDS,

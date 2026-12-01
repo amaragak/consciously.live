@@ -13,8 +13,12 @@ import {
 import { countWords, listeningMinutes } from "@/lib/manifesto-story";
 import { buildStoryNarrationScript } from "@/lib/manifesto-story-settle-in";
 
-/** Bed-only seconds before voice (story is not a meditation settle-in). */
-export const STORY_LEAD_IN_SECONDS = 2;
+/**
+ * Bed-only seconds before voice (story is not a meditation settle-in).
+ * Short bed before voice. Library-list only persists 0|20; other values
+ * fall back to DEFAULT_MEDITATION_LEAD_IN_SECONDS (1) on playback.
+ */
+export const STORY_LEAD_IN_SECONDS = 1;
 
 export function storyLibraryTitle(firstName: string): string {
   const name = firstName.trim();

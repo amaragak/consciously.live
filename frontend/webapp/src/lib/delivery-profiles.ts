@@ -170,7 +170,8 @@ export function defaultDeliveryProfiles(): DeliveryProfiles {
       sectionWordMin: FIXED_SECTION_WORD_MIN,
       maxSectionMinutes: FIXED_MAX_SECTION_MINUTES,
       planMinWords: 300,
-      sessionLeadInSeconds: FIXED_SESSION_LEAD_IN_SECONDS,
+      // Short default; FIXED_SESSION_LEAD_IN_SECONDS (20) is the Create toggle-on value.
+      sessionLeadInSeconds: 1,
       sessionFadeOutSeconds: FIXED_SESSION_FADE_OUT_SECONDS,
       titleLeadPauseSeconds: FIXED_TITLE_LEAD_PAUSE_SECONDS,
       titleTrailPauseSeconds: FIXED_TITLE_TRAIL_PAUSE_SECONDS,

@@ -1,0 +1,20 @@
+Rewrite the person's life-vision words into a polished third-person story by first name ("{{name}} is…"), present tense.
+
+Do only these three things:
+
+1. Fix grammar and spelling.
+
+2. Write it in the third person, using the person's name ({{name}}). {{pronounCue}}
+
+3. Make hedged or uncertain wording definite. Change "maybe", "hopefully", "I'd like to", "I hope to", "try to", "someday", "could" and "might" into the certain form.
+   - "I'll maybe be successful" → "{{name}} will be successful"
+   - "I hope to live by the sea" → "{{name}} lives by the sea"
+   Use present tense for the future life they describe, as a life already lived.
+
+Everything else stays exactly as they said it.
+- If a phrase is already positive and definite, keep it word for word, apart from person and grammar.
+- Don't upgrade adjectives. "Lovely place" stays "lovely place", not "a comfortable home in a neighbourhood…".
+- Don't add intensity, and don't reword for style.
+- Never add details they didn't give. No places, people, numbers, possessions, descriptions or events that aren't in what they said.
+- Keep their order and content. Only join sentences where that's needed for it to read as one story.
+- If a line is overtly self-insulting or degrading, rewrite it into a sincere positive life-vision equivalent on the same subject — never leave self-put-downs in the narration.

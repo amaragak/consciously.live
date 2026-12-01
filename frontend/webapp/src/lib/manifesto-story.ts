@@ -56,6 +56,8 @@ export type StoryVersion = {
   preparedAt?: string;
   /** Structured rewrite; absent on older versions → treat as one Opening section. */
   sections?: StoryVersionSection[];
+  /** Fingerprint of the Input (user messages) this narration was prepared from. */
+  inputHash?: string;
   /** Whole-story AI summary (~150 words), editable. */
   summary?: string;
   /** Per-section summaries keyed by {@link storySectionKey}. */
@@ -123,6 +125,11 @@ export type StoryChatCoverageV1 = {
   questionId: string;
   note: string;
   coveredAt: string;
+  /**
+   * full (default) = specific enough to narrate.
+   * partial = something said, but needs a bit more (checklist half-fill).
+   */
+  status?: "full" | "partial";
 };
 
 /** Chat that builds the story before the editor — cleared by Start again. */
@@ -134,10 +141,21 @@ export type StoryChatIntakeV1 = {
   askingId: string | null;
   /** User chose “Ask me” — ask this next. */
   nextForcedId: string | null;
-  /** Already asked one thin-answer follow-up for this question. */
+  /** @deprecated Prefer followUpCounts — kept for older saved chats. */
   followUpUsedForId: string | null;
-  /** Stay in chat after a draft was written (Keep adding). */
+  /** How many clarifying follow-ups asked per question id (max 2). */
+  followUpCounts: Record<string, number>;
+  /**
+   * Last assistant asked “Did you mean …?” — confirm rewrites that user message.
+   */
+  pendingTranscription: {
+    messageId: string;
+    suggested: string;
+  } | null;
+  /** Stay in chat after cores are done (Go deeper / Keep adding). */
   keepAdding: boolean;
+  /** Ask uncovered deeper prompts one at a time. */
+  goDeeper: boolean;
   updatedAt: string;
 };
 
@@ -192,7 +210,10 @@ export function emptyStoryChatIntake(): StoryChatIntakeV1 {
     askingId: null,
     nextForcedId: null,
     followUpUsedForId: null,
+    followUpCounts: {},
+    pendingTranscription: null,
     keepAdding: false,
+    goDeeper: false,
     updatedAt: safeIso(),
   };
 }
@@ -478,6 +499,9 @@ function normalizeVersion(x: unknown): StoryVersion | null {
     createdAt: typeof o.createdAt === "string" ? o.createdAt : safeIso(),
     ...(typeof o.preparedAt === "string" ? { preparedAt: o.preparedAt } : {}),
     ...(sections && sections.length ? { sections } : {}),
+    ...(typeof o.inputHash === "string" && o.inputHash.trim()
+      ? { inputHash: o.inputHash.trim().slice(0, 64) }
+      : {}),
     ...(typeof o.summary === "string" && o.summary.trim()
       ? { summary: o.summary.trim().slice(0, 4000) }
       : {}),
@@ -756,11 +780,14 @@ function normalizeChatIntake(raw: unknown): StoryChatIntakeV1 | null {
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
         .map((c) => {
           if (typeof c.questionId !== "string" || typeof c.note !== "string") return null;
+          const status =
+            c.status === "partial" || c.status === "full" ? c.status : "full";
           return {
             questionId: c.questionId,
             note: c.note.slice(0, 600),
             coveredAt:
               typeof c.coveredAt === "string" ? c.coveredAt : safeIso(),
+            ...(status !== "full" ? { status } : {}),
           } satisfies StoryChatCoverageV1;
         })
         .filter((c): c is StoryChatCoverageV1 => Boolean(c))
@@ -769,15 +796,43 @@ function normalizeChatIntake(raw: unknown): StoryChatIntakeV1 | null {
   const skippedIds = Array.isArray(o.skippedIds)
     ? o.skippedIds.filter((id): id is string => typeof id === "string").slice(0, 40)
     : [];
+  const followUpUsedForId =
+    typeof o.followUpUsedForId === "string" ? o.followUpUsedForId : null;
+  const followUpCounts: Record<string, number> = {};
+  if (o.followUpCounts && typeof o.followUpCounts === "object") {
+    for (const [k, v] of Object.entries(
+      o.followUpCounts as Record<string, unknown>,
+    )) {
+      const n = typeof v === "number" ? v : Number(v);
+      if (k && Number.isFinite(n) && n > 0) followUpCounts[k] = Math.min(4, Math.floor(n));
+    }
+  } else if (followUpUsedForId) {
+    followUpCounts[followUpUsedForId] = 1;
+  }
+  const pendingRaw =
+    o.pendingTranscription && typeof o.pendingTranscription === "object"
+      ? (o.pendingTranscription as Record<string, unknown>)
+      : null;
+  const pendingTranscription =
+    pendingRaw &&
+    typeof pendingRaw.messageId === "string" &&
+    typeof pendingRaw.suggested === "string"
+      ? {
+          messageId: pendingRaw.messageId,
+          suggested: pendingRaw.suggested.slice(0, 500),
+        }
+      : null;
   return {
     messages,
     coverage,
     skippedIds,
     askingId: typeof o.askingId === "string" ? o.askingId : null,
     nextForcedId: typeof o.nextForcedId === "string" ? o.nextForcedId : null,
-    followUpUsedForId:
-      typeof o.followUpUsedForId === "string" ? o.followUpUsedForId : null,
+    followUpUsedForId,
+    followUpCounts,
+    pendingTranscription,
     keepAdding: o.keepAdding === true,
+    goDeeper: o.goDeeper === true,
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : safeIso(),
   };
 }
@@ -979,7 +1034,7 @@ export function addStoryVersion(
   store: ManifestoStoryStoreV1,
   thirdPersonText: string,
   sections?: StoryVersionSection[],
-  opts?: { draft?: string },
+  opts?: { draft?: string; inputHash?: string },
 ): ManifestoStoryStoreV1 {
   const text = thirdPersonText.trim();
   const number =
@@ -1014,6 +1069,7 @@ export function addStoryVersion(
     createdAt: now,
     preparedAt: now,
     ...(cleanSections.length ? { sections: cleanSections } : {}),
+    ...(opts?.inputHash ? { inputHash: opts.inputHash } : {}),
   };
   const firstPrepare = store.versions.length === 0;
   const storyOnPrint =
@@ -1296,6 +1352,62 @@ export function restoreStoryVersion(
     activeVersionId: versionId,
     updatedAt: safeIso(),
   };
+}
+
+/** One block on the Input view — a user chat message (or the migrated draft). */
+export type StoryInputBlock = {
+  id: string;
+  text: string;
+  createdAt: string;
+  /** True when this is the legacy draft shown because there are no chat messages. */
+  fromDraft?: boolean;
+};
+
+/** Id of the synthetic block that stands in for a legacy draft. */
+export const STORY_DRAFT_INPUT_ID = "draft";
+
+/**
+ * Input = user messages from the chat intake (source of truth).
+ * With none, a non-empty legacy draft stands in as a single block.
+ */
+export function storyInputBlocks(
+  store: ManifestoStoryStoreV1,
+): StoryInputBlock[] {
+  const fromChat = (store.chatIntake?.messages ?? [])
+    .filter((m) => m.role === "user")
+    .map((m) => ({ id: m.id, text: m.text, createdAt: m.createdAt }));
+  if (fromChat.length > 0) return fromChat;
+  const draftText = draftPlainText(store.draft).trim();
+  if (!draftText) return [];
+  return [
+    {
+      id: STORY_DRAFT_INPUT_ID,
+      text: draftText,
+      createdAt: store.updatedAt,
+      fromDraft: true,
+    },
+  ];
+}
+
+/** Stable fingerprint of Input (ids + text), for “changed since prepared”. */
+export function storyInputFingerprint(
+  blocks: readonly Pick<StoryInputBlock, "id" | "text">[],
+): string {
+  return hashStorySectionText(
+    blocks.map((b) => `${b.id}\u0001${b.text.trim()}`).join("\u0002"),
+  );
+}
+
+/**
+ * True when Input differs from what the version was prepared from.
+ * Versions prepared before Input existed have no fingerprint → not flagged.
+ */
+export function storyInputChangedSincePrepared(
+  store: ManifestoStoryStoreV1,
+  version: StoryVersion | null | undefined,
+): boolean {
+  if (!version?.inputHash) return false;
+  return storyInputFingerprint(storyInputBlocks(store)) !== version.inputHash;
 }
 
 export function versionChangedSinceNarrated(v: StoryVersion): boolean {

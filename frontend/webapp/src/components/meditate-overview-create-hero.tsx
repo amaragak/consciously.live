@@ -549,14 +549,8 @@ export function MeditateOverviewCreateHero() {
             />
             <DictationMicButton
               variant="round"
-              onTranscript={(text) =>
-                setState((p) => ({
-                  ...p,
-                  prompt: p.prompt.trim()
-                    ? `${p.prompt.trim()} ${text.trim()}`
-                    : text.trim(),
-                }))
-              }
+              value={state.prompt}
+              onChange={(prompt) => setState((p) => ({ ...p, prompt }))}
             />
             {/* Old round send arrow — kept for desktop; mobile uses Create meditation. */}
             <button
@@ -586,14 +580,8 @@ export function MeditateOverviewCreateHero() {
             <div className="absolute bottom-2 right-2">
               <DictationMicButton
                 variant="navy"
-                onTranscript={(text) =>
-                  setState((p) => ({
-                    ...p,
-                    prompt: p.prompt.trim()
-                      ? `${p.prompt.trim()} ${text.trim()}`
-                      : text.trim(),
-                  }))
-                }
+                value={state.prompt}
+                onChange={(prompt) => setState((p) => ({ ...p, prompt }))}
               />
             </div>
           </div>

@@ -73,15 +73,15 @@ import {
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
 import {
   ensureMedimadeSession,
-  getMedimadeSessionDisplayName,
-  getMedimadeSessionEmail,
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
 } from "@/lib/auth-session";
-import { firstNameFromAccount } from "@/lib/manifesto-print";
-import { resolveNarratedStoryPlacement } from "@/lib/manifesto-story-placement";
+import { loadManifestoStoryStore } from "@/lib/manifesto-story";
 import { ManifestoFocusCard } from "@/components/plan/manifesto-focus-card";
-import { StoryPlacementCard } from "@/components/plan/story-placement-card";
+import {
+  ManifestOverviewStoryCard,
+  resolveManifestStoryCardModel,
+} from "@/components/plan/manifest-overview-story-card";
 import {
   goalSummaryForLifeArea,
   lastActivityMs,
@@ -445,9 +445,26 @@ export function PlanHomeClient() {
   const ideateStore = loadIdeateStore();
   const resistanceThreads = globalResistanceThreads(ideateStore);
 
-  const storyPlacement = useMemo(
-    () => resolveNarratedStoryPlacement(libraryItems),
-    [libraryItems],
+  const [storyStoreTick, setStoryStoreTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setStoryStoreTick((n) => n + 1);
+    window.addEventListener("focus", bump);
+    window.addEventListener("storage", bump);
+    return () => {
+      window.removeEventListener("focus", bump);
+      window.removeEventListener("storage", bump);
+    };
+  }, []);
+  const storyCardModel = useMemo(() => {
+    void storyStoreTick;
+    void revision;
+    return resolveManifestStoryCardModel(
+      libraryItems,
+      loadManifestoStoryStore(),
+    );
+  }, [libraryItems, storyStoreTick, revision]);
+  const storyOverviewCard = (
+    <ManifestOverviewStoryCard model={storyCardModel} />
   );
 
   // Paint from memory/device cache immediately; cloudReady only gates first-ever empty load.
@@ -461,11 +478,6 @@ export function PlanHomeClient() {
   const dataReady = hydrated && (cloudReady || hasCachedPaint);
   const firstLoad = !dataReady;
   const statement = manifesto.trim();
-  const storyFirstName =
-    firstNameFromAccount(
-      getMedimadeSessionDisplayName(),
-      getMedimadeSessionEmail(),
-    ) || "Your";
 
   const monthStats = manifestMonthStats(ideateStore);
   const publishedManifestGuides = manifestGuides.filter(
@@ -559,6 +571,9 @@ export function PlanHomeClient() {
           onCancelEdit={cancelEditManifesto}
           onSaveEdit={saveEditManifesto}
         />
+        {!firstLoad ? storyOverviewCard : (
+          <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
+        )}
         <ManifestMobileVisionBoard
           items={firstLoad ? [] : visionItems}
           urls={firstLoad ? {} : visionTileUrls}
@@ -596,6 +611,13 @@ export function PlanHomeClient() {
         onAddImage={() => addImageInputRef.current?.click()}
         addBusy={addImageBusy}
         addError={addImageError}
+        storySlot={
+          !firstLoad ? (
+            storyOverviewCard
+          ) : (
+            <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
+          )
+        }
         onToggleFavourite={(id) => {
           const item = visionItems.find((entry) => entry.id === id);
           if (!item) return;
@@ -615,21 +637,7 @@ export function PlanHomeClient() {
         data-dash-reveal
         className="mx-auto max-w-6xl px-4 pt-6 sm:px-6"
       >
-        <div className="flex items-stretch gap-3.5">
-          {storyPlacement ? (
-            <div className="flex min-w-0 flex-1">
-              <StoryPlacementCard
-                placement={storyPlacement}
-                firstName={storyFirstName}
-                variant="manifest"
-                className="h-full"
-              />
-            </div>
-          ) : null}
-          <div className={storyPlacement ? "w-[380px] shrink-0" : "min-w-0 flex-1"}>
-            <ManifestoFocusCard />
-          </div>
-        </div>
+        <ManifestoFocusCard />
       </section>
       ) : null}
 

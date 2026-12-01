@@ -9,6 +9,10 @@ import Speech
  *  - SFSpeechAudioBufferRecognitionRequest (on-device)
  *  - level events (~20/s)
  * Restart recognition on silence gaps; keep a committed transcript.
+ *
+ * Web waveforms (Story chat, Journal, etc.) depend on these `level` events.
+ * Do not remove emitLevel / notifyListeners("level") without a replacement —
+ * Capgo-style recognition without levels freezes the bars while text streams.
  */
 @objc(VoiceNotePlugin)
 public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -249,6 +253,7 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
         write(buffer: buffer)
     }
 
+    /// RMS from the same input tap as the recogniser — required for live waveforms.
     private func emitLevel(from buffer: AVAudioPCMBuffer) {
         guard let channel = buffer.floatChannelData?[0] else { return }
         let frames = Int(buffer.frameLength)
@@ -267,7 +272,7 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         levelLock.unlock()
         let now = CACurrentMediaTime()
-        guard now - lastLevelEmit >= 0.05 else { return }
+        guard now - lastLevelEmit >= 0.05 else { return } // ~20/s
         lastLevelEmit = now
         notifyListeners("level", data: ["level": Double(level)])
     }

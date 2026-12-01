@@ -29,6 +29,7 @@ import {
   type VisionCrop,
   type VisionCropPreset,
 } from "@/lib/ideate-vision-board";
+import { pushAppToast } from "@/lib/app-toast";
 import { subscribeVisionRedrawing, visionRedrawingIds } from "@/lib/vision-image-jobs";
 
 export type MosaicArea = { id: string; title: string; visionText?: string };
@@ -214,6 +215,11 @@ export function VisionBoardMosaic({
       window.removeEventListener("resize", measure);
     };
   }, [hydrated]);
+
+  useEffect(() => {
+    if (!error?.includes("board is full") || cropFor) return;
+    pushAppToast(error);
+  }, [error, cropFor]);
 
   useEffect(() => {
     if (!arrange) return;
@@ -626,15 +632,6 @@ export function VisionBoardMosaic({
           </>
         )}
       </div>
-
-      {error?.includes("board is full") && !cropFor ? (
-        <p
-          role="status"
-          className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+76px)] left-1/2 z-40 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background sm:bottom-24"
-        >
-          {error}
-        </p>
-      ) : null}
 
       {cropItem ? (
         <CropDialog

@@ -432,9 +432,46 @@ export function buildShapeContextBlock(opts: {
   return lines.filter((l, i, arr) => !(l === "" && arr[i - 1] === "")).join("\n");
 }
 
+/**
+ * True when the typed brief has enough substance to shape a meditation.
+ * Single fluff words ("ya", "idk", "test") never count.
+ */
+export function briefIsSubstantial(prompt: string): boolean {
+  const t = prompt.trim().toLowerCase();
+  if (!t) return false;
+  const fluff = new Set([
+    "ya",
+    "yep",
+    "yeah",
+    "idk",
+    "test",
+    "testing",
+    "hi",
+    "hey",
+    "hello",
+    "ok",
+    "okay",
+    "yes",
+    "no",
+    "hmm",
+    "meh",
+    "sup",
+    "lol",
+    "nah",
+    "sure",
+    "fine",
+    "whatever",
+  ]);
+  if (fluff.has(t)) return false;
+  if (t.length < 8) return false;
+  // One short token with no spaces is rarely a usable brief.
+  if (!/\s/.test(t) && t.length < 16) return false;
+  return true;
+}
+
 export function hasShapeStartMaterial(state: CreateOneFlowState): boolean {
   return Boolean(
-    state.prompt.trim() ||
+    briefIsSubstantial(state.prompt) ||
       state.style ||
       state.program ||
       state.journals.length > 0 ||
@@ -446,7 +483,10 @@ export function hasShapeStartMaterial(state: CreateOneFlowState): boolean {
 /** True when Start carries brief/journal/goal the coach should scan before asking. */
 export function styleOpenHasUsableContext(state: CreateOneFlowState): boolean {
   return Boolean(
-    state.prompt.trim() || state.journals.length > 0 || state.goal || state.heal,
+    briefIsSubstantial(state.prompt) ||
+      state.journals.length > 0 ||
+      state.goal ||
+      state.heal,
   );
 }
 
@@ -489,6 +529,16 @@ function shapeOpenNowInstruction(state: CreateOneFlowState): string {
       "If you still need one concrete detail: two bubbles (confirm, then one question).",
       "If the material is enough for a general practice: one confirm-only bubble, optional invite for extras as statements, then [[READY]].",
       "FORBIDDEN: a blank-slate mood-intake opener.",
+    ].join(" ");
+  }
+  // Typed brief exists but is fluff ("ya", "idk", …) — treat as empty.
+  if (state.prompt.trim() && !briefIsSubstantial(state.prompt)) {
+    return [
+      "OPEN NOW (first reply): Their typed brief is too short or meaningless to build from (e.g. a single fluff word).",
+      "Do NOT comment that the brief is short. Do NOT invent a practice around that word. Do NOT emit [[READY]] or mention Sound.",
+      "Ask ONE short, specific question about what this session is for (situation, intention, or feeling wanted).",
+      "Example shape: \"What's this one for? Winding down, a big moment coming up, or something on your mind?\"",
+      "Keep it to two bubbles max: optional one-line warm ack (no question), then the question.",
     ].join(" ");
   }
   return [

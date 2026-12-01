@@ -1,8 +1,6 @@
-import { getMedimadeApiBase } from "@/lib/medimade-api";
-import {
-  appendSpokenText,
-  useWhisperDictation,
-} from "@/hooks/use-whisper-dictation";
+import { useEffect, useRef } from "react";
+import { useStoryChatDictation } from "@/hooks/use-story-chat-dictation";
+import { appendSpokenText } from "@/hooks/use-whisper-dictation";
 
 export { appendSpokenText };
 
@@ -45,7 +43,15 @@ function IconStop({ className }: { className?: string }) {
 
 type Props = {
   disabled?: boolean;
-  onTranscript: (text: string) => void;
+  /**
+   * Current field value. With `onChange`, text streams in live (Story-style).
+   * Omit both and pass `onTranscript` for stop-only append.
+   */
+  value?: string;
+  /** Full field text while recording and after stop/cancel. */
+  onChange?: (text: string) => void;
+  /** Final spoken segment only — caller appends. Used when `onChange` is omitted. */
+  onTranscript?: (text: string) => void;
   /**
    * `composer` matches the chat send button; `inset` sits on a textarea;
    * `round` is the overview desktop hero mic; `navy` is outlined on the
@@ -54,16 +60,34 @@ type Props = {
   variant?: "composer" | "inset" | "round" | "navy";
 };
 
+function spokenBeyondBase(base: string, finalText: string): string {
+  const b = base.trimEnd();
+  const t = finalText.trim();
+  if (!t) return "";
+  if (!b) return t;
+  if (t === b) return "";
+  if (t.startsWith(b)) return t.slice(b.length).trim();
+  return t;
+}
+
 export function DictationMicButton({
   disabled = false,
+  value,
+  onChange,
   onTranscript,
   variant = "composer",
 }: Props) {
-  const apiReady = Boolean(getMedimadeApiBase());
-  const { recording, busy, error, start, cancel, stopAndTranscribe } =
-    useWhisperDictation();
+  const dict = useStoryChatDictation();
+  const baseRef = useRef("");
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
-  if (!apiReady) return null;
+  // Stream full field text into the bound input (locked + tail).
+  useEffect(() => {
+    if (!onChangeRef.current) return;
+    if (!dict.recording && !dict.busy) return;
+    onChangeRef.current(dict.liveText);
+  }, [dict.liveText, dict.recording, dict.busy]);
 
   const size =
     variant === "round"
@@ -73,21 +97,35 @@ export function DictationMicButton({
         : "h-11 w-11";
 
   const onMicClick = async () => {
-    if (disabled || busy) return;
-    if (recording) {
-      const text = await stopAndTranscribe();
-      if (text) onTranscript(text);
+    if (disabled || dict.busy) return;
+    if (dict.recording) {
+      const text = await dict.stop();
+      if (onChange) {
+        onChange(text);
+      } else if (onTranscript) {
+        const spoken = spokenBeyondBase(baseRef.current, text);
+        if (spoken) onTranscript(spoken);
+      }
       return;
     }
-    await start();
+    // Live-bound fields keep existing text as the dictation base.
+    // Stop-only callers append the spoken segment themselves.
+    const base = onChange ? (value ?? "") : "";
+    baseRef.current = base;
+    await dict.start(base);
+  };
+
+  const onCancelClick = async () => {
+    const restored = await dict.cancel();
+    if (onChange) onChange(restored);
   };
 
   return (
     <div className="relative flex shrink-0 items-center gap-1">
-      {recording ? (
+      {dict.recording ? (
         <button
           type="button"
-          onClick={() => void cancel()}
+          onClick={() => void onCancelClick()}
           aria-label="Cancel dictation"
           title="Cancel"
           className={`${size} flex cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-muted shadow-sm transition-colors hover:bg-accent-soft/40 hover:text-foreground`}
@@ -100,24 +138,24 @@ export function DictationMicButton({
       <button
         type="button"
         onClick={() => void onMicClick()}
-        disabled={disabled || busy}
+        disabled={disabled || dict.busy}
         aria-label={
-          busy
+          dict.busy
             ? "Transcribing…"
-            : recording
+            : dict.recording
               ? "Stop dictation"
               : "Dictate with microphone"
         }
-        aria-pressed={recording}
+        aria-pressed={dict.recording}
         title={
-          busy
+          dict.busy
             ? "Transcribing…"
-            : recording
-              ? "Stop and transcribe"
+            : dict.recording
+              ? "Stop"
               : "Dictate"
         }
         className={`${size} flex cursor-pointer items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-          recording
+          dict.recording
             ? "animate-pulse border-transparent accent-fill-gradient text-on-accent hover:opacity-90"
             : variant === "navy"
               ? "border-[rgb(243_237_226_/_0.35)] bg-transparent text-[#F3EDE2] hover:bg-[rgb(243_237_226_/_0.1)]"
@@ -126,22 +164,22 @@ export function DictationMicButton({
                 : "border-border bg-transparent text-foreground hover:bg-accent-soft/40"
         }`}
       >
-        {busy ? (
+        {dict.busy ? (
           <span className="text-sm font-medium" aria-hidden>
             …
           </span>
-        ) : recording ? (
+        ) : dict.recording ? (
           <IconStop />
         ) : (
           <IconMic />
         )}
       </button>
-      {error ? (
+      {dict.hint ? (
         <p
           className="absolute top-full right-0 z-10 mt-1 max-w-[14rem] text-right text-xs text-danger"
           role="status"
         >
-          {error}
+          {dict.hint}
         </p>
       ) : null}
     </div>

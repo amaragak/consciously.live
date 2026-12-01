@@ -645,7 +645,7 @@ export const CreateSoundStep = forwardRef<
   const [speakerModelId, setSpeakerModelId] = useState("");
   const [voiceFxDial, setVoiceFxDial] = useState(VOICE_FX_DIAL_DEFAULT);
   const [musicLevel, setMusicLevel] = useState(SOUND_VOLUME_RECOMMENDED);
-  const [leadInSeconds, setLeadInSeconds] = useState<0 | 20>(20);
+  const [leadInSeconds, setLeadInSeconds] = useState<0 | 20>(0);
   const [fadeOut, setFadeOut] = useState(true);
   const [delivery, setDelivery] = useState<MeditationDelivery>(() =>
     readMeditationDeliveryPref("guided"),

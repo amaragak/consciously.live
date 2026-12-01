@@ -180,6 +180,11 @@ export class VoiceNoteWeb extends WebPlugin implements VoiceNotePlugin {
       rec.interimResults = true;
       rec.lang = language || navigator.language || "en-US";
       let finalAcc = "";
+      let danglingInterim = "";
+      const publish = () => {
+        this.transcript = `${finalAcc} ${danglingInterim}`.trim();
+        void this.notifyListeners("partial", { text: this.transcript });
+      };
       rec.onresult = (ev) => {
         let interim = "";
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -188,14 +193,25 @@ export class VoiceNoteWeb extends WebPlugin implements VoiceNotePlugin {
           if (r?.isFinal) finalAcc = `${finalAcc} ${piece}`.trim();
           else interim += piece;
         }
-        this.transcript = `${finalAcc} ${interim}`.trim();
-        void this.notifyListeners("partial", { text: this.transcript });
+        danglingInterim = interim;
+        publish();
       };
       rec.onerror = () => {
         this.reason = this.reason || "browser-speech-error";
       };
       rec.onend = () => {
-        /* keep last */
+        // Promote interim before the engine drops the segment (multi-sentence).
+        if (danglingInterim.trim()) {
+          finalAcc = `${finalAcc} ${danglingInterim}`.trim();
+          danglingInterim = "";
+          publish();
+        }
+        if (!this.recorder || this.recorder.state === "inactive") return;
+        try {
+          rec.start();
+        } catch {
+          /* session ending */
+        }
       };
       rec.start();
       this.speech = rec;

@@ -1242,13 +1242,14 @@ function parseComposeSectionsOut(
     if (!row || typeof row !== "object") continue;
     const o = row as Record<string, unknown>;
     if (typeof o.text !== "string" || !o.text.trim()) continue;
+    const rawId =
+      typeof o.promptId === "string"
+        ? o.promptId
+        : typeof o.id === "string"
+          ? o.id
+          : null;
     out.push({
-      promptId:
-        o.promptId === null || o.promptId === undefined
-          ? null
-          : typeof o.promptId === "string"
-            ? o.promptId
-            : null,
+      promptId: !rawId || rawId === "opening" ? null : rawId,
       heading:
         typeof o.heading === "string" && o.heading.trim()
           ? o.heading.trim()
@@ -1313,25 +1314,28 @@ export async function composeStoryThirdPerson(opts: {
       return `### section ${i + 1} [id=${id}]${roleTag}${cue}\n${s.text}`;
     })
     .join("\n\n");
+  // Old ceiling-raising polish (superseded by Story · third person rules):
+  // const quality =
+  //   `Fix grammar and smooth flow into complete present-tense sentences. ` +
+  //   `Keep their ambition and specifics. Don't invent unrelated facts. ` +
+  //   `If a section is overtly self-insulting, degrading, or full of slurs, rewrite it into a sincere ` +
+  //   `positive life-vision equivalent on the same subject — never leave self-put-downs in the narration. ` +
+  //   `Do not copy a distinctive detail from one section into another…`;
   const quality =
-    `Fix grammar and smooth flow into complete present-tense sentences. ` +
-    `Keep their ambition and specifics. Don't invent unrelated facts. ` +
-    `If a section is overtly self-insulting, degrading, or full of slurs, rewrite it into a sincere ` +
-    `positive life-vision equivalent on the same subject — never leave self-put-downs in the narration. ` +
-    `Do not copy a distinctive detail from one section into another. If the same highly specific flourish ` +
-    `(brand, signature luxury image) already appears twice in the source, keep it once where it fits best ` +
-    `and vary or drop the echo in the other section. `;
+    `Fix grammar and spelling. Write third person by first name ("${name} is…"), present tense. ` +
+    `${pronounCue} ` +
+    `Make hedged wording definite (maybe, hopefully, I'd like to, I hope to, try to, someday, could, might). ` +
+    `Keep their wording otherwise — do not upgrade adjectives or add details they didn't give. ` +
+    `If a section is overtly self-insulting, rewrite into a sincere positive equivalent on the same subject. `;
   const prompt = rewriteOnly
-    ? `Rewrite ONLY the sections marked [REWRITE] into the third person by first name ("${name} is…"), present tense. ` +
+    ? `Rewrite ONLY the sections marked [REWRITE]. ` +
       `Sections marked [CONTEXT] are for narrative flow only — do not rewrite them and do not include them in the reply. ` +
-      `${pronounCue} ` +
       quality +
       `For each rewritten section, invent a short print heading of 1–4 plain words (never the prompt question). ` +
       `Opening (id=opening) heading must be "Opening". Return only the rewritten ids.\n` +
       `Reply with ONLY JSON: {"sections":[{"id":"opening|promptId","heading":"…","text":"…"}]}\n\n` +
       `SECTIONS:\n${(listed || text).slice(0, 14000)}`
-    : `Rewrite each first-person section into the third person by first name ("${name} is…"), present tense. ` +
-      `${pronounCue} ` +
+    : `Rewrite each first-person section. ` +
       quality +
       `For each section, invent a short print heading of 1–4 plain words (never the prompt question). ` +
       `Opening (id=opening) heading must be "Opening". Return the same ids in order.\n` +
@@ -1433,13 +1437,23 @@ export async function goBiggerQuestion(recentText: string): Promise<string> {
   return "Good. What happens when it’s bigger than you ever pictured?";
 }
 
+export type StoryIntakeCoveredRow = {
+  id: string;
+  note: string;
+  status: "full" | "partial";
+};
+
 export type StoryIntakeTurnResult = {
   ack: string;
-  newlyCovered: Array<{ id: string; note: string }>;
+  newlyCovered: StoryIntakeCoveredRow[];
+  partlyCovered: StoryIntakeCoveredRow[];
   nextQuestionId: string | null;
   nextQuestion: string | null;
   allCoreCovered: boolean;
   usedFollowUp: boolean;
+  transcriptionCheck: string | null;
+  /** Full corrected latest user message when a slip was flagged. */
+  transcriptionSuggested: string | null;
 };
 
 export async function runStoryIntakeTurn(opts: {
@@ -1448,7 +1462,9 @@ export async function runStoryIntakeTurn(opts: {
     id: string;
     label: string;
     askHint: string;
+    wording?: string;
     core: boolean;
+    parentId?: string | null;
   }>;
   coveredIds: string[];
   coverageNotes: Array<{ id: string; note: string }>;
@@ -1456,6 +1472,10 @@ export async function runStoryIntakeTurn(opts: {
   askingId: string | null;
   nextForcedId: string | null;
   followUpUsedForId: string | null;
+  followUpCounts?: Record<string, number>;
+  goDeeper?: boolean;
+  /** Full prior conversation (user + assistant), excluding the latest user message. */
+  conversation?: Array<{ role: "user" | "assistant"; text: string }>;
 }): Promise<StoryIntakeTurnResult> {
   const remote = await postStoryJson("/manifest/story/intake", { ...opts }, 45_000);
   if (remote) {
@@ -1463,43 +1483,65 @@ export async function runStoryIntakeTurn(opts: {
   }
   // Fallback: Haiku via stream chat
   const qList = opts.questions
-    .map(
-      (q) =>
-        `- ${q.id} [${q.core ? "core" : "extra"}] "${q.label}" (${q.askHint})`,
-    )
+    .map((q) => {
+      const kind = q.core ? "core" : `deeper→${q.parentId ?? "?"}`;
+      return `- ${q.id} [${kind}] "${q.label}" (${q.wording || q.askHint})`;
+    })
     .join("\n");
-  const prompt = `You help someone describe the life they want. Return JSON only:
-{"ack":"...","newlyCovered":[{"id":"...","note":"..."}],"nextQuestionId":"...|null","nextQuestion":"text with **bold** key part|null","allCoreCovered":false,"usedFollowUp":false}
-One message can cover several questions. Next = highest-priority uncovered core (list order), skip skippedIds, forced next if set. One short question. No therapy-speak.
+  const history = (opts.conversation ?? [])
+    .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`)
+    .join("\n\n");
+  const prompt = `You help someone describe the life they want. Re-evaluate coverage over the WHOLE conversation. A core is fully covered only if concrete enough to narrate (at least two of: what / where-or-whom / how a moment feels / a concrete detail). Vague answers are partly covered — ask one short follow-up (max 2 per question) before moving on. Ack = few words, never paraphrase. Return JSON only:
+{"ack":"Got it.","newlyCovered":[{"id":"...","note":"...","status":"full"}],"partlyCovered":[{"id":"...","note":"...","status":"partial"}],"followUp":"...|null","nextQuestionId":"...|null","nextQuestion":"text with **bold**|null","allCoreCovered":false,"usedFollowUp":false}
+Never ask "Did you mean", never correct their wording.
 Questions:\n${qList}
 Covered: ${JSON.stringify(opts.coveredIds)}
 Notes: ${JSON.stringify(opts.coverageNotes)}
 Skipped: ${JSON.stringify(opts.skippedIds)}
 Asking: ${opts.askingId}
 Forced: ${opts.nextForcedId}
-Follow-up used for: ${opts.followUpUsedForId}
+Follow-up counts: ${JSON.stringify(opts.followUpCounts ?? {})}
+Go deeper: ${opts.goDeeper === true}
+Conversation:\n${history || "(none)"}
 User:\n"""${opts.message.slice(0, 6000)}"""`;
   const parsed = (await askJson(prompt)) as Record<string, unknown>;
   return normalizeIntakeTurn(parsed);
 }
 
+function normalizeCoveredRows(
+  raw: unknown,
+  fallback: "full" | "partial",
+): StoryIntakeCoveredRow[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+    .map((r) => ({
+      id: typeof r.id === "string" ? r.id : "",
+      note: typeof r.note === "string" ? r.note.trim() : "",
+      status:
+        r.status === "partial" || r.status === "full"
+          ? r.status
+          : fallback,
+    }))
+    .filter((r) => r.id)
+    .slice(0, 12);
+}
+
 function normalizeIntakeTurn(raw: Record<string, unknown>): StoryIntakeTurnResult {
-  const newlyCovered = Array.isArray(raw.newlyCovered)
-    ? raw.newlyCovered
-        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
-        .map((r) => ({
-          id: typeof r.id === "string" ? r.id : "",
-          note: typeof r.note === "string" ? r.note.trim() : "",
-        }))
-        .filter((r) => r.id)
-        .slice(0, 12)
-    : [];
+  const newlyCovered = normalizeCoveredRows(raw.newlyCovered, "full").map((r) => ({
+    ...r,
+    status: "full" as const,
+  }));
+  const partlyCovered = normalizeCoveredRows(raw.partlyCovered, "partial").filter(
+    (r) => !newlyCovered.some((n) => n.id === r.id),
+  );
   return {
     ack:
       typeof raw.ack === "string" && raw.ack.trim()
         ? raw.ack.trim()
         : "Got it.",
     newlyCovered,
+    partlyCovered,
     nextQuestionId:
       typeof raw.nextQuestionId === "string" ? raw.nextQuestionId : null,
     nextQuestion:
@@ -1508,26 +1550,243 @@ function normalizeIntakeTurn(raw: Record<string, unknown>): StoryIntakeTurnResul
         : null,
     allCoreCovered: raw.allCoreCovered === true,
     usedFollowUp: raw.usedFollowUp === true,
+    transcriptionCheck:
+      typeof raw.transcriptionCheck === "string" && raw.transcriptionCheck.trim()
+        ? raw.transcriptionCheck.trim()
+        : null,
+    transcriptionSuggested:
+      typeof raw.transcriptionSuggested === "string" &&
+      raw.transcriptionSuggested.trim()
+        ? raw.transcriptionSuggested.trim()
+        : null,
   };
 }
 
+export type IntakeWriteResult = {
+  text: string;
+  sections: ComposeStoryResult["sections"];
+};
+
 export async function writeStoryFromIntake(opts: {
-  coverage: Array<{ label: string; note: string }>;
+  coverage: Array<{ id?: string; label: string; note: string }>;
   userMessages: string[];
-}): Promise<string> {
+  firstName: string;
+  pronouns?: AccountPronouns | null;
+}): Promise<IntakeWriteResult> {
+  const name = opts.firstName.trim() || "They";
+  const pronouns = opts.pronouns ?? "they_them";
   const remote = await postStoryJson(
     "/manifest/story/intake-write",
-    opts,
+    {
+      coverage: opts.coverage,
+      userMessages: opts.userMessages,
+      firstName: name,
+      pronouns,
+    },
     60_000,
   );
-  if (remote && typeof remote.story === "string" && remote.story.trim()) {
-    return remote.story.trim();
+  if (remote && Array.isArray(remote.sections) && remote.sections.length > 0) {
+    const sections = parseComposeSectionsOut(
+      remote.sections,
+      typeof remote.story === "string" ? remote.story : "",
+    );
+    const text =
+      (typeof remote.story === "string" && remote.story.trim()) ||
+      sections.map((s) => s.text).join("\n\n").trim();
+    if (text) return { text, sections };
   }
-  const prompt = `Write a first-person life-vision story from ONLY what they said. Keep their wording. One continuous story. No invented facts. JSON: {"story":"..."}\n\nCoverage: ${JSON.stringify(opts.coverage)}\n\nWords:\n${opts.userMessages.map((t, i) => `${i + 1}. ${t}`).join("\n\n")}`;
+  if (remote && typeof remote.story === "string" && remote.story.trim()) {
+    return {
+      text: remote.story.trim(),
+      sections: [
+        { promptId: null, heading: "Opening", text: remote.story.trim() },
+      ],
+    };
+  }
+  const pronounCue = storyPronounComposeCue(name, pronouns);
+  // Fallback when the API is unreachable — same rules as Story · third person.
+  const prompt =
+    `Rewrite their life-vision words into third person by first name ("${name} is…"), present tense. ` +
+    `${pronounCue} ` +
+    `Fix grammar and spelling. Make hedged wording definite (maybe/hopefully/I'd like to/could/might → certain present). ` +
+    `Keep their wording otherwise. Do not upgrade adjectives or add details they didn't give. ` +
+    `Split into sections matching coverage themes (not one Opening). ` +
+    `JSON: {"sections":[{"id":"…","heading":"…","text":"…"}]}\n\n` +
+    `Coverage: ${JSON.stringify(opts.coverage)}\n\nWords:\n${opts.userMessages.map((t, i) => `${i + 1}. ${t}`).join("\n\n")}`;
   const parsed = (await askJson(prompt)) as Record<string, unknown>;
-  const story = typeof parsed.story === "string" ? parsed.story.trim() : "";
-  if (!story) throw new Error("Could not write your story");
-  return story;
+  const sections = parseComposeSectionsOut(
+    parsed.sections,
+    typeof parsed.story === "string" ? parsed.story : "",
+  );
+  const text = sections.map((s) => s.text).join("\n\n").trim();
+  if (!text) throw new Error("Could not write your story");
+  return { text, sections };
+}
+
+export type PrepareFromInputResult = {
+  text: string;
+  sections: ComposeStoryResult["sections"];
+  /** Input block id → section keys (`promptId` or `"opening"`) that used it. */
+  mapping: Record<string, string[]>;
+};
+
+type InputBlockIn = { id: string; text: string };
+
+const PREPARE_CORE_ORDER = [
+  "live",
+  "work",
+  "money",
+  "people",
+  "body",
+  "day",
+  "feel",
+  "become",
+] as const;
+
+async function prepareFromInputOnce(opts: {
+  blocks: InputBlockIn[];
+  firstName: string;
+  pronouns: AccountPronouns;
+  retry: boolean;
+}): Promise<PrepareFromInputResult> {
+  const name = opts.firstName.trim() || "They";
+  const remote = await postStoryJson(
+    "/manifest/story/intake-write",
+    {
+      inputBlocks: opts.blocks,
+      firstName: name,
+      pronouns: opts.pronouns,
+      ...(opts.retry ? { retry: true } : {}),
+    },
+    75_000,
+  );
+  let rawSections: unknown = null;
+  let rawMapping: unknown = null;
+  let fallbackText = "";
+  if (remote && Array.isArray(remote.sections) && remote.sections.length > 0) {
+    rawSections = remote.sections;
+    rawMapping = remote.mapping;
+    fallbackText = typeof remote.story === "string" ? remote.story : "";
+  } else {
+    // API unreachable — same rules as Story · third person, via the chat stream.
+    const pronounCue = storyPronounComposeCue(name, opts.pronouns);
+    const prompt =
+      `Turn their life-vision words into third person by first name ("${name} is…"), present tense. ` +
+      `${pronounCue} Fix grammar and spelling. Make hedged wording definite. ` +
+      `Keep their wording otherwise; do not upgrade adjectives or add details they didn't give. ` +
+      `Group by these topic ids in order: ${PREPARE_CORE_ORDER.join(", ")} (only topics with content; ` +
+      `anything else → id "opening"). Flow each section as prose. KEEP EVERYTHING — drop no detail. ` +
+      `List in each section "blocks": the input block ids it uses.\n` +
+      `JSON: {"sections":[{"id":"live","heading":"1–4 words","text":"…","blocks":["id"]}]}\n\n` +
+      opts.blocks.map((b) => `### block [${b.id}]\n${b.text}`).join("\n\n");
+    const parsed = (await askJson(prompt)) as Record<string, unknown>;
+    rawSections = parsed.sections;
+    fallbackText = typeof parsed.story === "string" ? parsed.story : "";
+  }
+
+  const sections = parseComposeSectionsOut(rawSections, fallbackText);
+  const mapping: Record<string, string[]> = {};
+  const addMap = (blockId: string, key: string) => {
+    const list = (mapping[blockId] ??= []);
+    if (!list.includes(key)) list.push(key);
+  };
+  if (rawMapping && typeof rawMapping === "object") {
+    for (const [bid, keys] of Object.entries(rawMapping as Record<string, unknown>)) {
+      if (!Array.isArray(keys)) continue;
+      for (const k of keys) if (typeof k === "string") addMap(bid, k);
+    }
+  }
+  if (Array.isArray(rawSections)) {
+    for (const row of rawSections) {
+      if (!row || typeof row !== "object") continue;
+      const o = row as Record<string, unknown>;
+      const rawId = typeof o.id === "string" ? o.id : "opening";
+      const key = !rawId || rawId === "opening" ? "opening" : rawId;
+      if (!Array.isArray(o.blocks)) continue;
+      for (const b of o.blocks) if (typeof b === "string") addMap(b, key);
+    }
+  }
+  const valid = new Set(opts.blocks.map((b) => b.id));
+  for (const bid of Object.keys(mapping)) {
+    if (!valid.has(bid)) delete mapping[bid];
+  }
+  return {
+    text: sections.map((s) => s.text).join("\n\n").trim(),
+    sections,
+    mapping,
+  };
+}
+
+/** Merge extra sections (from a retry) into an existing result, by section key. */
+function mergePrepareResults(
+  base: PrepareFromInputResult,
+  extra: PrepareFromInputResult,
+): PrepareFromInputResult {
+  const sections = base.sections.map((s) => ({ ...s }));
+  for (const s of extra.sections) {
+    const hit = sections.find((x) => x.promptId === s.promptId);
+    if (hit) hit.text = `${hit.text}\n\n${s.text}`;
+    else sections.push({ ...s });
+  }
+  const rank = (id: string | null) => {
+    if (id === null) return -1;
+    const i = (PREPARE_CORE_ORDER as readonly string[]).indexOf(id);
+    return i < 0 ? 99 : i;
+  };
+  sections.sort((a, b) => rank(a.promptId) - rank(b.promptId));
+  const mapping: Record<string, string[]> = { ...base.mapping };
+  for (const [bid, keys] of Object.entries(extra.mapping)) {
+    const list = (mapping[bid] ??= []);
+    for (const k of keys) if (!list.includes(k)) list.push(k);
+  }
+  return {
+    text: sections.map((s) => s.text).join("\n\n").trim(),
+    sections,
+    mapping,
+  };
+}
+
+/**
+ * Prepare for narration: group the user's Input blocks by the 8 core topics into
+ * third-person sections. Every block must be used — one retry with any missing.
+ */
+export async function prepareStoryFromInput(opts: {
+  blocks: InputBlockIn[];
+  firstName: string;
+  pronouns?: AccountPronouns | null;
+}): Promise<PrepareFromInputResult> {
+  const blocks = opts.blocks
+    .map((b) => ({ id: b.id, text: b.text.trim() }))
+    .filter((b) => b.id && b.text);
+  if (blocks.length === 0) throw new Error("Add something to Input first");
+  const pronouns = opts.pronouns ?? "they_them";
+  const missingOf = (r: PrepareFromInputResult) =>
+    blocks.filter((b) => (r.mapping[b.id]?.length ?? 0) === 0);
+
+  let result = await prepareFromInputOnce({
+    blocks,
+    firstName: opts.firstName,
+    pronouns,
+    retry: false,
+  });
+  let missing = missingOf(result);
+  if (missing.length > 0 && result.sections.length > 0) {
+    const extra = await prepareFromInputOnce({
+      blocks: missing,
+      firstName: opts.firstName,
+      pronouns,
+      retry: true,
+    });
+    result = mergePrepareResults(result, extra);
+    missing = missingOf(result);
+  }
+  if (!result.text) throw new Error("Could not prepare your story");
+  if (missing.length > 0) {
+    throw new Error(
+      "Couldn’t include everything you said. Please try preparing again.",
+    );
+  }
+  return result;
 }
 
 function clamp01(n: number): number {

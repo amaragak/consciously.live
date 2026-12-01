@@ -86,6 +86,7 @@ export function MainShell({
       }
       data-page-kind={isHeroPage ? "hero" : "standard"}
       data-app-layout={layout === "app" ? "signed-in" : undefined}
+      data-app-scroll-root=""
     >
       {patternTileActive && tileHeightPx > 0 ? (
         <div

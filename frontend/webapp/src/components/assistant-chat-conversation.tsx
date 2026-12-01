@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { AssistantChatActionResults } from "@/components/assistant-chat-action-results";
 import { DictationMicButton, appendSpokenText } from "@/components/dictation-mic-button";
@@ -99,10 +100,12 @@ export function AssistantChatConversation({
     (opening && messages.length === 0) ||
     (busy && messages[messages.length - 1]?.role === "user");
   const showEmptyChrome = !opening && messages.length === 0 && !error;
+  const [showNew, setShowNew] = useState(false);
 
   // FAB remounts this pane without changing messages — force bottom on mount.
   useLayoutEffect(() => {
     isAtBottomRef.current = true;
+    setShowNew(false);
     const run = () => {
       const el = scrollRef.current;
       if (el) {
@@ -115,6 +118,10 @@ export function AssistantChatConversation({
     });
   }, [isAtBottomRef, scrollRef]);
 
+  useEffect(() => {
+    if (!isAtBottomRef.current && messages.length > 0) setShowNew(true);
+  }, [messages.length, busy, showTyping, isAtBottomRef]);
+
   return (
     <div className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
       <div
@@ -125,7 +132,9 @@ export function AssistantChatConversation({
         onScroll={(e) => {
           const el = e.currentTarget;
           const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-          isAtBottomRef.current = dist < 50;
+          const atBottom = dist < 50;
+          isAtBottomRef.current = atBottom;
+          if (atBottom) setShowNew(false);
         }}
       >
         {showEmptyChrome ? (
@@ -189,6 +198,21 @@ export function AssistantChatConversation({
           onSend();
         }}
       >
+        {showNew ? (
+          <button
+            type="button"
+            onClick={() => {
+              const el = scrollRef.current;
+              if (el) el.scrollTop = el.scrollHeight;
+              isAtBottomRef.current = true;
+              setShowNew(false);
+            }}
+            className="absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-md"
+          >
+            <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+            New
+          </button>
+        ) : null}
         <div className="flex items-center gap-2">
           <input
             ref={chatInputRef}

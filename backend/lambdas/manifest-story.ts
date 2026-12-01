@@ -3,7 +3,8 @@
  * POST /manifest/story/raise  — find safe phrasing + suggestions
  * POST /manifest/story/compose — first person → third person by name
  * POST /manifest/story/intake  — chat turn: coverage + next question
- * POST /manifest/story/intake-write — first-person story from chat notes
+ * POST /manifest/story/intake-write — chat notes → third-person story
+ *   (with `inputBlocks`: Input blocks → Narration sections by core topic + block→section mapping)
  */
 
 import type {
@@ -19,6 +20,11 @@ import {
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import {
+  fillPrepromptPlaceholders,
+  PREPROMPT_ID,
+} from "./_shared/preprompts/preprompt-registry";
+import { loadLivePrepromptText } from "./_shared/preprompts/preprompt-store";
 
 const secrets = new SecretsManagerClient({});
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -474,14 +480,28 @@ function parseComposeSections(raw: unknown): ComposeSectionIn[] {
   return out;
 }
 
-type StoryPronouns = "she_her" | "he_him" | "they_them";
+type StoryPronouns = "she_her" | "he_him" | "they_them" | "by_name";
 
 function parseStoryPronouns(raw: unknown): StoryPronouns {
-  if (raw === "she_her" || raw === "he_him" || raw === "they_them") return raw;
+  if (
+    raw === "she_her" ||
+    raw === "he_him" ||
+    raw === "they_them" ||
+    raw === "by_name"
+  ) {
+    return raw;
+  }
   return "they_them";
 }
 
 function pronounComposeCue(name: string, pronouns: StoryPronouns): string {
+  if (pronouns === "by_name") {
+    return [
+      `PRONOUNS (required): Refer to ${name} by name only — repeat “${name}” rather than she/he/they.`,
+      `Example: “${name} wakes each morning… ${name} feels… friends describe ${name} as…”.`,
+      "Never guess gender from the name. Never introduce she/he/they.",
+    ].join(" ");
+  }
   const map = {
     she_her: {
       label: "she/her",
@@ -516,6 +536,14 @@ function pronounComposeCue(name: string, pronouns: StoryPronouns): string {
     `Example: “${name} wakes each morning… ${p.subject} feels… friends describe ${p.object} as…”.`,
     "Never guess gender from the name. Never switch to other gendered pronouns.",
   ].join(" ");
+}
+
+async function storyThirdPersonRules(
+  name: string,
+  pronounCue: string,
+): Promise<string> {
+  const live = await loadLivePrepromptText(PREPROMPT_ID.storyThirdPerson);
+  return fillPrepromptPlaceholders(live.text, { name, pronounCue });
 }
 
 async function handleCompose(
@@ -562,24 +590,25 @@ async function handleCompose(
     })
     .join("\n\n");
 
-  const quality = [
-    "Fix grammar and smooth flow into complete present-tense sentences.",
-    "Keep their ambition and specifics. Don't invent unrelated facts.",
-    "If a section is overtly self-insulting, degrading, or full of slurs, rewrite it into a sincere",
-    "positive life-vision equivalent on the same subject — never leave self-put-downs in the narration.",
-    "Do not copy a distinctive detail from one section into another. If the same highly specific flourish",
-    "(brand, signature luxury image) already appears twice in the source, keep it once where it fits best",
-    "and vary or drop the echo in the other section.",
-  ];
+  // Old ceiling-raising / polish quality (superseded by Story · third person):
+  // const quality = [
+  //   "Fix grammar and smooth flow into complete present-tense sentences.",
+  //   "Keep their ambition and specifics. Don't invent unrelated facts.",
+  //   "If a section is overtly self-insulting, degrading, or full of slurs, rewrite it into a sincere",
+  //   "positive life-vision equivalent on the same subject — never leave self-put-downs in the narration.",
+  //   "Do not copy a distinctive detail from one section into another. If the same highly specific flourish",
+  //   "(brand, signature luxury image) already appears twice in the source, keep it once where it fits best",
+  //   "and vary or drop the echo in the other section.",
+  // ];
 
+  const rules = await storyThirdPersonRules(name, pronounCue);
   const system =
     "You rewrite life visions into polished third person, preserving section structure. Return ONLY valid JSON.";
   const user = rewriteOnly
     ? [
-        `Rewrite ONLY the sections marked [REWRITE] into the third person by first name ("${name} is…"), present tense.`,
+        "Rewrite ONLY the sections marked [REWRITE].",
         "Sections marked [CONTEXT] are for narrative flow only — do not rewrite them and do not include them in the reply.",
-        pronounCue,
-        ...quality,
+        rules,
         "For each rewritten section, invent a short print heading of 1–4 plain words (nouns/phrases), never the prompt question.",
         'Opening (id=opening) heading must be "Opening" when the section has no prompt.',
         "Return only the rewritten sections, with matching id values.",
@@ -589,9 +618,8 @@ async function handleCompose(
         listed,
       ].join("\n")
     : [
-        `Rewrite each first-person section into the third person by first name ("${name} is…"), present tense.`,
-        pronounCue,
-        ...quality,
+        "Rewrite each first-person section.",
+        rules,
         "For each section, invent a short print heading of 1–4 plain words (nouns/phrases), never the prompt question.",
         'Opening (id=opening) heading must be "Opening" when the section has no prompt.',
         "Return the same number of sections, in the same order, with matching id values.",
@@ -842,6 +870,43 @@ type IntakeQuestion = {
   core: boolean;
 };
 
+/** Drop model meta (“this is null”, “reads fine”) from user-visible strings. */
+function cleanUserFacing(
+  raw: string | null | undefined,
+  maxLen: number,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => {
+      if (!line) return false;
+      const lower = line.toLowerCase();
+      if (lower === "null" || lower === "undefined") return false;
+      if (/\bthis is null\b/i.test(line)) return false;
+      if (/\breads fine\b/i.test(line)) return false;
+      if (/\bso this is null\b/i.test(line)) return false;
+      if (/^transcription(check|suggested)?\b/i.test(line)) return false;
+      if (/^did you mean\b/i.test(line)) return false;
+      return true;
+    })
+    .join("\n\n")
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.slice(0, maxLen);
+}
+
+/** Only a real “Did you mean …?” — never reasoning or the word null. */
+function cleanTranscriptionCheck(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const t = raw.trim();
+  if (!t || /^null$/i.test(t)) return null;
+  if (!/^did you mean\b/i.test(t)) return null;
+  if (/\bnull\b/i.test(t) || /\breads fine\b/i.test(t)) return null;
+  if (t.length > 160) return null;
+  return t;
+}
+
 async function handleIntakeTurn(
   body: Record<string, unknown>,
 ): Promise<APIGatewayProxyStructuredResultV2> {
@@ -855,7 +920,9 @@ async function handleIntakeTurn(
           id: typeof q.id === "string" ? q.id : "",
           label: typeof q.label === "string" ? q.label : "",
           askHint: typeof q.askHint === "string" ? q.askHint : "",
+          wording: typeof q.wording === "string" ? q.wording : "",
           core: q.core === true,
+          parentId: typeof q.parentId === "string" ? q.parentId : null,
         }))
         .filter((q) => q.id && q.label)
     : [];
@@ -874,6 +941,21 @@ async function handleIntakeTurn(
     typeof body.nextForcedId === "string" ? body.nextForcedId : null;
   const followUpUsedForId =
     typeof body.followUpUsedForId === "string" ? body.followUpUsedForId : null;
+  const followUpCountsRaw =
+    body.followUpCounts && typeof body.followUpCounts === "object"
+      ? (body.followUpCounts as Record<string, unknown>)
+      : {};
+  const followUpCounts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(followUpCountsRaw)) {
+    const n = typeof v === "number" ? v : Number(v);
+    if (k && Number.isFinite(n) && n > 0) {
+      followUpCounts[k] = Math.min(4, Math.floor(n));
+    }
+  }
+  if (followUpUsedForId && followUpCounts[followUpUsedForId] == null) {
+    followUpCounts[followUpUsedForId] = 1;
+  }
+  const goDeeper = body.goDeeper === true;
   const coverageNotes = Array.isArray(body.coverageNotes)
     ? body.coverageNotes
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
@@ -883,105 +965,327 @@ async function handleIntakeTurn(
         }))
         .filter((c) => c.id)
     : [];
+  const priorTurns = Array.isArray(body.conversation)
+    ? body.conversation
+        .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === "object"))
+        .map((m) => ({
+          role: m.role === "assistant" ? "assistant" : "user",
+          text: typeof m.text === "string" ? m.text.slice(0, 4000) : "",
+        }))
+        .filter((m) => m.text)
+        .slice(-40)
+    : [];
 
   const qList = questions
-    .map(
-      (q) =>
-        `- ${q.id} [${q.core ? "core" : "extra"}] "${q.label}" (${q.askHint})`,
-    )
+    .map((q) => {
+      const kind = q.core
+        ? "core"
+        : `deeper→${q.parentId ?? "?"}`;
+      const ask = q.wording || q.askHint || q.label;
+      return `- ${q.id} [${kind}] "${q.label}" ask: ${ask}`;
+    })
     .join("\n");
 
-  const system = `You help someone describe the life they want for a first-person life-vision story.
-After each user message, return JSON only:
+  const followUpsUsedForAsking = askingId
+    ? followUpCounts[askingId] ?? 0
+    : 0;
+
+  const system = `You help someone describe the life they want.
+After each user message, re-evaluate coverage over the WHOLE conversation (not only the latest message), then return JSON only:
 {
-  "ack": "one short plain acknowledgement (no therapy-speak, don't echo their words at length)",
-  "newlyCovered": [{"id":"questionId","note":"short note of what they said for this question"}],
-  "thinAnswer": true|false,
-  "followUp": "optional one short follow-up on the SAME question if thinAnswer and allowed, else null",
-  "nextQuestionId": "id of next uncovered question to ask, or null if all core covered",
-  "nextQuestion": "the next question text, with the key part wrapped in **bold** markdown; null if done",
+  "ack": "few words only — e.g. Got it. / Lovely. / Nice. Never paraphrase their answer back",
+  "newlyCovered": [{"id":"questionId","note":"short note of what they said","status":"full"}],
+  "partlyCovered": [{"id":"questionId","note":"what they said so far","status":"partial"}],
+  "followUp": "one short specific follow-up on the SAME core question, or null",
+  "nextQuestionId": "id of next uncovered FULLY covered-needed question, or null",
+  "nextQuestion": "the next question text, key part in **bold**; null if done",
   "allCoreCovered": true|false
 }
 
-Rules:
-- Map what they said onto question ids. One message can cover several.
+Coverage bar (judge from the WHOLE conversation):
+- A core is FULLY covered only when the answer is concrete enough to narrate as a scene — at least TWO of: what (the actual thing), where/with whom, how a moment looks or feels, a concrete detail (name, object, number, place).
+- Abstract / hedged answers are PARTLY covered, not full: e.g. "creative and spiritually fulfilling", "a nice place", "good health", "be happy", "make money from my creations" without saying what is made.
+- Put fully covered ids in newlyCovered (status full). Put partials in partlyCovered — do NOT put the same id in newlyCovered.
+- Never mark askingId fully covered while you are also asking a followUp on it.
+
+Follow-ups (users answer the question; they do not tap chips):
+- When askingId is partly covered and followUpsAlreadyAskedForCurrent < 2, set followUp to ONE short specific question that builds on what they said and draws on that question's deeper "ask" prompts. Set nextQuestionId to askingId. Do not move to the next core yet.
+- Example (vague work): "What do you actually make? Music, art, something else? And what does a working day look like?"
+- After 2 follow-ups, or if they say "that's all" / "not sure" / similar, mark it fully covered with what there is and move on.
+- followUp is the main question in the reply (not an optional chip).
+
+Other rules:
+- Coverage is cumulative. One message can cover several cores and deeper prompts.
+- Never re-ask something already in coveredIds or newlyCovered (full).
 - Only include ids from the provided list. Prefer evidence over guessing.
-- If thinAnswer (a few vague words) AND askingId is set AND followUpUsedForId !== askingId, set followUp to one short clarifying question on that topic and set nextQuestionId to that same askingId. Otherwise followUp null.
-- Otherwise pick nextQuestionId: forcedId if uncovered, else highest-priority uncovered core (list order), skipping skippedIds; after all non-skipped cores, revisit skipped. Extras only if forced.
-- Phrase nextQuestion to follow naturally from what they just said. One question. Short. Plain.
-- If all core ids are covered (including newlyCovered this turn), allCoreCovered true and nextQuestion null.
-- Do not invent facts.`;
+- Otherwise pick nextQuestionId: forcedId if still uncovered; else if goDeeper: next uncovered deeper; else next uncovered core (list order), skipping skippedIds.
+- Phrase nextQuestion naturally. One question. Short. Plain.
+- ack: a few words only. Do not restate their answer.
+- nextQuestion / followUp: user-facing text only. Never include JSON, "null", or your reasoning.
+- Never ask "Did you mean …?", never correct or polish the user's wording, never confirm transcription. Keep their words as they wrote/spoke them.
+- allCoreCovered when every core id is fully covered (including newlyCovered this turn).`;
+
+  const historyBlock =
+    priorTurns.length > 0
+      ? priorTurns
+          .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`)
+          .join("\n\n")
+      : "(none yet)";
 
   const user = `Questions:
 ${qList}
 
-Already covered: ${JSON.stringify(coveredIds)}
+Already fully covered: ${JSON.stringify(coveredIds)}
 Coverage notes: ${JSON.stringify(coverageNotes)}
 Skipped: ${JSON.stringify(skippedIds)}
 Currently asking: ${askingId ?? "null"}
 Forced next: ${forcedId ?? "null"}
-Follow-up already used for: ${followUpUsedForId ?? "null"}
+Follow-up counts by question: ${JSON.stringify(followUpCounts)}
+Follow-ups already asked for current: ${followUpsUsedForAsking}
+Go deeper mode: ${goDeeper ? "true" : "false"}
 
-User message:
+Full conversation so far:
+${historyBlock}
+
+Latest user message:
 """
 ${message.slice(0, 6000)}
 """`;
 
-  const parsed = (await haikuJson(system, user, 1200)) as Record<
+  const parsed = (await haikuJson(system, user, 1400)) as Record<
     string,
     unknown
   >;
-  const newlyCovered = Array.isArray(parsed.newlyCovered)
-    ? parsed.newlyCovered
-        .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
-        .map((r) => ({
-          id: typeof r.id === "string" ? r.id : "",
-          note: typeof r.note === "string" ? r.note.trim().slice(0, 400) : "",
-        }))
-        .filter((r) => r.id && questions.some((q) => q.id === r.id))
-        .slice(0, 12)
-    : [];
+  const mapCovered = (raw: unknown, forceStatus: "full" | "partial") =>
+    Array.isArray(raw)
+      ? raw
+          .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+          .map((r) => ({
+            id: typeof r.id === "string" ? r.id : "",
+            note: typeof r.note === "string" ? r.note.trim().slice(0, 400) : "",
+            status:
+              r.status === "partial" || r.status === "full"
+                ? (r.status as "full" | "partial")
+                : forceStatus,
+          }))
+          .filter((r) => r.id && questions.some((q) => q.id === r.id))
+          .slice(0, 12)
+      : [];
+
+  let newlyCovered = mapCovered(parsed.newlyCovered, "full").map((r) => ({
+    ...r,
+    status: "full" as const,
+  }));
+  let partlyCovered = mapCovered(parsed.partlyCovered, "partial").filter(
+    (r) => !newlyCovered.some((n) => n.id === r.id),
+  );
 
   const ack =
     typeof parsed.ack === "string" && parsed.ack.trim()
-      ? parsed.ack.trim().slice(0, 280)
+      ? parsed.ack.trim().slice(0, 80)
       : "Got it.";
-  const followUp =
-    typeof parsed.followUp === "string" && parsed.followUp.trim()
-      ? parsed.followUp.trim().slice(0, 280)
-      : null;
+  // Transcription confirmations removed — keep the user's words as-is.
+  const transcriptionCheck = null;
+  const transcriptionSuggested = null;
+  let followUp = cleanUserFacing(
+    typeof parsed.followUp === "string" ? parsed.followUp : null,
+    280,
+  );
+  // Cap: at most 2 follow-ups per asking id.
+  if (followUp && askingId && followUpsUsedForAsking >= 2) {
+    followUp = null;
+    if (
+      askingId &&
+      !newlyCovered.some((c) => c.id === askingId) &&
+      questions.some((q) => q.id === askingId)
+    ) {
+      const note =
+        partlyCovered.find((p) => p.id === askingId)?.note ||
+        message.slice(0, 200);
+      newlyCovered = [
+        ...newlyCovered,
+        { id: askingId, note, status: "full" },
+      ];
+      partlyCovered = partlyCovered.filter((p) => p.id !== askingId);
+    }
+  }
+  // While following up, askingId must not be marked fully covered.
+  if (followUp && askingId) {
+    newlyCovered = newlyCovered.filter((c) => c.id !== askingId);
+    if (!partlyCovered.some((p) => p.id === askingId)) {
+      partlyCovered = [
+        ...partlyCovered,
+        {
+          id: askingId,
+          note: message.slice(0, 200),
+          status: "partial",
+        },
+      ];
+    }
+  }
+
   let nextQuestionId =
     typeof parsed.nextQuestionId === "string" ? parsed.nextQuestionId : null;
   if (nextQuestionId && !questions.some((q) => q.id === nextQuestionId)) {
     nextQuestionId = null;
   }
-  let nextQuestion =
-    typeof parsed.nextQuestion === "string" && parsed.nextQuestion.trim()
-      ? parsed.nextQuestion.trim().slice(0, 400)
-      : null;
+  let nextQuestion = cleanUserFacing(
+    typeof parsed.nextQuestion === "string" ? parsed.nextQuestion : null,
+    400,
+  );
   if (followUp) {
-    nextQuestion = followUp;
+    nextQuestion = transcriptionCheck
+      ? `${transcriptionCheck}\n\n${followUp}`
+      : followUp;
     nextQuestionId = askingId;
+  } else if (transcriptionCheck) {
+    nextQuestion = nextQuestion
+      ? `${transcriptionCheck}\n\n${nextQuestion}`
+      : transcriptionCheck;
+    if (!nextQuestionId && askingId) nextQuestionId = askingId;
   }
-  const allCoreCovered = parsed.allCoreCovered === true || !nextQuestionId;
+  const coreIds = new Set(questions.filter((q) => q.core).map((q) => q.id));
+  const coveredNow = new Set([
+    ...coveredIds,
+    ...newlyCovered.map((c) => c.id),
+  ]);
+  const allCoreCovered =
+    parsed.allCoreCovered === true ||
+    [...coreIds].every((id) => coveredNow.has(id));
+
+  const nextIsDeeper =
+    Boolean(nextQuestionId) &&
+    questions.some((q) => q.id === nextQuestionId && !q.core);
+  const suppressNext =
+    allCoreCovered &&
+    !followUp &&
+    !transcriptionCheck &&
+    !goDeeper &&
+    !forcedId &&
+    !nextIsDeeper;
 
   return json(200, {
     ack,
     newlyCovered,
-    nextQuestionId: allCoreCovered && !followUp ? null : nextQuestionId,
-    nextQuestion: allCoreCovered && !followUp ? null : nextQuestion,
+    partlyCovered,
+    nextQuestionId: suppressNext ? null : nextQuestionId,
+    nextQuestion: suppressNext ? null : nextQuestion,
     allCoreCovered: allCoreCovered && !followUp,
     usedFollowUp: Boolean(followUp),
+    transcriptionCheck,
+    transcriptionSuggested,
   });
+}
+
+/** Core topics (same ids as the chat intake) — Narration sections follow this order. */
+const PREPARE_CORE_TOPICS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: "live", label: "Where you live" },
+  { id: "work", label: "Your work" },
+  { id: "money", label: "Money and freedom" },
+  { id: "people", label: "The people around you" },
+  { id: "body", label: "Your health and body" },
+  { id: "day", label: "How a normal day goes" },
+  { id: "feel", label: "How you feel" },
+  { id: "become", label: "Who you've become" },
+];
+
+/**
+ * Input (user's own words, one block per message) → Narration sections grouped by
+ * the 8 core topics. Returns sections plus `mapping` (input block id → section ids).
+ */
+async function handlePrepareFromInput(
+  body: Record<string, unknown>,
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const blocks = (Array.isArray(body.inputBlocks) ? body.inputBlocks : [])
+    .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
+    .map((b) => ({
+      id: typeof b.id === "string" ? b.id.trim().slice(0, 80) : "",
+      text: typeof b.text === "string" ? b.text.trim().slice(0, 6000) : "",
+    }))
+    .filter((b) => b.id && b.text)
+    .slice(0, 80);
+  if (blocks.length === 0) {
+    return json(400, { error: "inputBlocks required" });
+  }
+  const name =
+    typeof body.firstName === "string" && body.firstName.trim()
+      ? body.firstName.trim()
+      : "They";
+  const pronouns = parseStoryPronouns(body.pronouns);
+  const pronounCue = pronounComposeCue(name, pronouns);
+  const rules = await storyThirdPersonRules(name, pronounCue);
+  const isRetry = body.retry === true;
+
+  const system =
+    "You turn someone's own life-vision words into third-person story sections. Return ONLY valid JSON.";
+  const user = [
+    rules,
+    "Group what they said by these 8 core topics, in this order (use these ids exactly):",
+    PREPARE_CORE_TOPICS.map((t) => `- ${t.id}: ${t.label}`).join("\n"),
+    "Only emit a section for a topic that has content. If something fits none of the topics, put it in a section with id \"opening\" (heading \"Opening\"), placed first.",
+    "Flow each section as continuous prose. Merge pieces about the same topic from different blocks into one section.",
+    "KEEP EVERYTHING: every detail, name, number and image from every block must appear. Do not summarise or drop anything.",
+    "A block that speaks to several topics may feed several sections.",
+    "For each section give a short print heading of 1–4 plain words (never a question).",
+    isRetry
+      ? "These are blocks that were missed in an earlier pass. Write sections for them only."
+      : "",
+    'In each section list "blocks": the ids of the input blocks whose content it uses.',
+    'JSON shape: {"sections":[{"id":"live","heading":"…","text":"…","blocks":["block-id"]}]}',
+    "",
+    "INPUT BLOCKS:",
+    blocks.map((b) => `### block [${b.id}]\n${b.text}`).join("\n\n"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const parsed = (await haikuJson(system, user, 7000)) as Record<string, unknown>;
+  const rawOut = Array.isArray(parsed.sections) ? parsed.sections : [];
+  const validBlockIds = new Set(blocks.map((b) => b.id));
+  const topicOrder = new Map(PREPARE_CORE_TOPICS.map((t, i) => [t.id, i + 1]));
+  const sections: Array<{ id: string; heading: string; text: string }> = [];
+  const mapping: Record<string, string[]> = {};
+  for (const row of rawOut) {
+    if (!row || typeof row !== "object") continue;
+    const o = row as Record<string, unknown>;
+    const text = typeof o.text === "string" ? o.text.trim() : "";
+    if (!text) continue;
+    const rawId = typeof o.id === "string" ? o.id.trim() : "";
+    const id = rawId || "opening";
+    const heading =
+      id === "opening"
+        ? "Opening"
+        : typeof o.heading === "string" && o.heading.trim()
+          ? o.heading.trim().slice(0, 48)
+          : (PREPARE_CORE_TOPICS.find((t) => t.id === id)?.label ?? "Chapter");
+    sections.push({ id: id.slice(0, 80), heading, text: text.slice(0, 12000) });
+    const used = Array.isArray(o.blocks) ? o.blocks : [];
+    for (const bid of used) {
+      if (typeof bid !== "string" || !validBlockIds.has(bid)) continue;
+      const list = (mapping[bid] ??= []);
+      if (!list.includes(id)) list.push(id);
+    }
+    if (sections.length >= 40) break;
+  }
+  sections.sort(
+    (a, b) =>
+      (a.id === "opening" ? 0 : (topicOrder.get(a.id) ?? 99)) -
+      (b.id === "opening" ? 0 : (topicOrder.get(b.id) ?? 99)),
+  );
+  if (sections.length === 0) return json(502, { error: "No story returned" });
+  const story = sections.map((s) => s.text).join("\n\n").trim();
+  return json(200, { story, sections, mapping });
 }
 
 async function handleIntakeWrite(
   body: Record<string, unknown>,
 ): Promise<APIGatewayProxyStructuredResultV2> {
+  if (Array.isArray(body.inputBlocks)) return handlePrepareFromInput(body);
   const coverage = Array.isArray(body.coverage)
     ? body.coverage
         .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
         .map((c) => ({
+          id: typeof c.id === "string" ? c.id.trim().slice(0, 80) : "",
           label: typeof c.label === "string" ? c.label : "",
           note: typeof c.note === "string" ? c.note : "",
         }))
@@ -998,26 +1302,78 @@ async function handleIntakeWrite(
     return json(400, { error: "Need coverage notes or user messages" });
   }
 
-  const system = `Write a first-person life-vision story from only what the person said.
-Rules:
-- First person ("I").
-- Keep their wording and details as far as possible.
-- Organise so it reads as one continuous story (a few short paragraphs).
-- Do NOT add facts they didn't give. No coaching tone. No therapy-speak.
-- Return JSON: {"story":"..."} only.`;
+  const name =
+    typeof body.firstName === "string" && body.firstName.trim()
+      ? body.firstName.trim()
+      : "They";
+  const pronouns = parseStoryPronouns(body.pronouns);
+  const pronounCue = pronounComposeCue(name, pronouns);
+  const rules = await storyThirdPersonRules(name, pronounCue);
 
-  const user = `Coverage notes:
-${JSON.stringify(coverage, null, 2)}
+  // Old first-person intake-write (superseded — chat Prepare goes straight to third person):
+  // const system = `Write a first-person life-vision story… Return JSON: {"story":"..."} only.`;
 
-Their words:
-${transcript.map((t, i) => `${i + 1}. ${t.slice(0, 2000)}`).join("\n\n")}`;
+  const system =
+    "You rewrite life-vision words into third-person story sections. Return ONLY valid JSON.";
+  const user = [
+    rules,
+    "Split the story into sections that match the coverage themes (one section per coverage note when possible).",
+    "Use the person's full words, not only the short notes — notes are themes/labels.",
+    "For each section invent a short print heading of 1–4 plain words (never a question).",
+    "If coverage lists ids, use those as section id values; otherwise use short slug ids.",
+    'JSON shape: {"sections":[{"id":"…","heading":"…","text":"…"}]}',
+    "Do not collapse everything into a single Opening section when there are multiple themes.",
+    "",
+    "Coverage notes:",
+    JSON.stringify(
+      coverage.map((c, i) => ({
+        id: c.id || `theme-${i + 1}`,
+        label: c.label,
+        note: c.note,
+      })),
+      null,
+      2,
+    ),
+    "",
+    "Their words:",
+    transcript.map((t, i) => `${i + 1}. ${t.slice(0, 2000)}`).join("\n\n"),
+  ].join("\n");
 
   const parsed = (await haikuJson(system, user, 3500)) as Record<
     string,
     unknown
   >;
-  const story =
-    typeof parsed.story === "string" ? parsed.story.trim().slice(0, 12000) : "";
-  if (!story) return json(500, { error: "No story returned" });
-  return json(200, { story });
+  const rawOut = Array.isArray(parsed.sections) ? parsed.sections : [];
+  const sections: Array<{
+    promptId: string | null;
+    heading: string;
+    text: string;
+  }> = [];
+  for (let i = 0; i < rawOut.length; i++) {
+    const row = rawOut[i];
+    if (!row || typeof row !== "object") continue;
+    const o = row as Record<string, unknown>;
+    const text = typeof o.text === "string" ? o.text.trim() : "";
+    if (!text) continue;
+    const id = typeof o.id === "string" ? o.id.trim() : "";
+    const heading =
+      typeof o.heading === "string" && o.heading.trim()
+        ? o.heading.trim().slice(0, 48)
+        : "Chapter";
+    sections.push({
+      promptId: !id || id === "opening" ? null : id.slice(0, 80),
+      heading,
+      text: text.slice(0, 8000),
+    });
+    if (sections.length >= 40) break;
+  }
+  // Fallback: single story blob if the model ignored sections.
+  if (sections.length === 0) {
+    const story =
+      typeof parsed.story === "string" ? parsed.story.trim().slice(0, 12000) : "";
+    if (!story) return json(500, { error: "No story returned" });
+    sections.push({ promptId: null, heading: "Opening", text: story });
+  }
+  const story = sections.map((s) => s.text).join("\n\n").trim();
+  return json(200, { story, sections });
 }

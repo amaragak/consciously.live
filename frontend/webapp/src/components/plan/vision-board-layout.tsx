@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { LIGHT_ACCENT_BORDER } from "@/components/plan/manifesto-section";
 import { VisionBoardAreas } from "@/components/plan/vision-board-areas";
-import { subscribeVisionToast, type VisionToastNotice } from "@/lib/vision-image-jobs";
 import type { VisionImageStyle } from "@/lib/ideate-vision-board";
 import {
   boardVisionItems,
@@ -127,7 +126,6 @@ export function VisionBoardLayout({
   const [draftAreaName, setDraftAreaName] = useState("");
   const [search, setSearch] = useSearchParams();
   const launchedCreate = useRef(false);
-  const [toast, setToast] = useState<VisionToastNotice | null>(null);
   const [take, setTake] = useState<{
     itemId: string;
     phase: "making" | "ready";
@@ -142,19 +140,6 @@ export function VisionBoardLayout({
     next.delete("refs");
     setSearch(next, { replace: true });
   }, [search, setSearch]);
-
-  useEffect(() => {
-    let timer = 0;
-    const unsubscribe = subscribeVisionToast((notice) => {
-      setToast(notice);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setToast(null), notice.onAction ? 8000 : 3200);
-    });
-    return () => {
-      unsubscribe();
-      window.clearTimeout(timer);
-    };
-  }, []);
 
   const openCreate = (area: VisionArea | null, prefill: boolean) => {
     setCreateArea(area?.id ?? null);
@@ -213,26 +198,6 @@ export function VisionBoardLayout({
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pb-10 sm:pt-6">
-      {toast ? (
-        <div
-          role="status"
-          className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+76px)] left-1/2 z-40 flex -translate-x-1/2 items-center rounded-full bg-foreground px-4 py-2 text-sm text-background sm:bottom-24"
-        >
-          {toast.text}
-          {toast.onAction ? (
-            <button
-              type="button"
-              className="ml-2 cursor-pointer font-semibold underline"
-              onClick={() => {
-                toast.onAction?.();
-                setToast(null);
-              }}
-            >
-              {toast.actionLabel}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       <VisionBoardAreas
         items={items}
         tileUrls={tileUrls}

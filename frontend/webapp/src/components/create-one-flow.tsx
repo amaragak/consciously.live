@@ -6,11 +6,13 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { IconRefresh } from "@tabler/icons-react";
 import { CircleHelp } from "lucide-react";
@@ -30,11 +32,14 @@ import {
 } from "@/components/mobile-header-sub-pill";
 import { CreateProgramPicker } from "@/components/create-program-picker";
 import { DictationMicButton } from "@/components/dictation-mic-button";
+import { StreamingChatComposer } from "@/components/streaming-chat-composer";
 import { JournalReflectPicker } from "@/components/journal-reflect-picker";
 import { ManifestGoalPicker } from "@/components/manifest-goal-picker";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { MeditationLengthSelect } from "@/components/meditation-length-select";
 import { CreateProgramSessionControl } from "@/components/create-program-session-control";
+import { useChatStickToBottom } from "@/hooks/use-chat-stick-to-bottom";
+import { useComposerDockBottom } from "@/hooks/use-composer-dock-bottom";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { applyMobilePickerTap } from "@/lib/mobile-picker-tap";
 import {
@@ -168,7 +173,17 @@ const EMPTY_SESSION_OVERRIDE_META: CreateSoundSessionOverrideMeta = {
   soundDiffers: false,
 };
 
-type PickerKind = "style" | "program" | "journal" | "goal" | "heal" | null;
+type PickerKind =
+  | "style"
+  | "program"
+  | "journal"
+  | "goal"
+  | "heal"
+  | "add-menu"
+  | "format-menu"
+  | "context-menu"
+  | "added-brief"
+  | null;
 
 function healFocusFromReply(text: string): CreateFlowHealAttachment["focus"] {
   const t = text.trim().toLowerCase();
@@ -488,6 +503,8 @@ export function CreateOneFlow({
   const [draftHealId, setDraftHealId] = useState<string | null>(null);
   const [healStore] = useHealStore();
   const mdUp = useMinWidth(768);
+  const shapeMobile = step === "shape" && !mdUp;
+  const shapeDockBottom = useComposerDockBottom(shapeMobile);
   const mobileTapTimerRef = useRef<number | null>(null);
   const draftStyleRef = useRef(draftStyle);
   const draftProgramIdRef = useRef(draftProgramId);
@@ -545,6 +562,8 @@ export function CreateOneFlow({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const briefTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const threadScrollRef = useRef<HTMLDivElement | null>(null);
+  const shapeComposerRef = useRef<HTMLDivElement | null>(null);
+  const [shapeComposerH, setShapeComposerH] = useState(72);
   const threadStickToBottomRef = useRef(true);
   const soundStepRef = useRef<CreateSoundStepHandle | null>(null);
   useEffect(() => {
@@ -893,6 +912,8 @@ export function CreateOneFlow({
     const el = briefTextareaRef.current;
     if (!el) return;
     el.focus();
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [briefEditing, briefDraft]);
@@ -904,12 +925,33 @@ export function CreateOneFlow({
     el.scrollTop = el.scrollHeight;
   }, []);
 
+  const shapeStick = useChatStickToBottom(threadScrollRef, [
+    visibleChat,
+    state.chat,
+    shapeBusy,
+    step,
+    shapeComposerH,
+  ]);
+
   useEffect(() => {
     if (step !== "shape") return;
+    // Desktop card thread: keep the simple pin. Mobile uses shapeStick.
+    if (!mdUp) return;
     scrollShapeThreadToBottom();
     const id = window.requestAnimationFrame(() => scrollShapeThreadToBottom());
     return () => window.cancelAnimationFrame(id);
-  }, [visibleChat, state.chat, shapeBusy, step, scrollShapeThreadToBottom]);
+  }, [visibleChat, state.chat, shapeBusy, step, mdUp, scrollShapeThreadToBottom]);
+
+  useLayoutEffect(() => {
+    if (!shapeMobile) return;
+    const el = shapeComposerRef.current;
+    if (!el) return;
+    const measure = () => setShapeComposerH(el.offsetHeight || 72);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [shapeMobile, shapeInput, shapeBusy]);
 
   /** Add chips on Shape — format + context (thin header & cards). */
   const shapeAddOptions: Array<{
@@ -1645,12 +1687,19 @@ export function CreateOneFlow({
   }
 
   function beginBriefEdit() {
+    if (step === "sound") return;
     setBriefDraft(state.prompt);
     setBriefEditing(true);
   }
 
   function commitBriefEdit() {
     const next = briefDraft.trim();
+    // Cleared completely → keep the previous text.
+    if (!next) {
+      setBriefDraft(state.prompt);
+      setBriefEditing(false);
+      return;
+    }
     setState((p) => ({ ...p, prompt: next }));
     setBriefEditing(false);
   }
@@ -1714,8 +1763,10 @@ export function CreateOneFlow({
       setShapeBusy(false);
     }
     setProgramHeaderOpen(false);
+    setBriefEditing(false);
     setShapeInput("");
     scrollShapeThreadToBottom();
+    shapeStick.jumpToLatest();
     const prev = stateRef.current;
     const chat = [...prev.chat, { role: "user" as const, text: trimmed }];
     const focusFromReply = healFocusFromReply(trimmed);
@@ -2359,7 +2410,10 @@ export function CreateOneFlow({
    */
   const mobileStepBar = (_sticky: boolean) => (
     <MobileHeaderSubPillPortal>
-      <MobileHeaderSubPillShell aria-label="Steps" className="px-2 py-1.5">
+      <MobileHeaderSubPillShell
+        aria-label="Steps"
+        className="!px-2 !pt-1.5 !pb-1"
+      >
         <CreateOneFlowStepper
           step={step}
           shapeSkipped={shapeSkipped}
@@ -2388,136 +2442,272 @@ export function CreateOneFlow({
       ))}
     </>
   );
-  const shapeAddChips = renderShapeAddChips(shapeAddOptions);
   const shapeFormatAddChips = renderShapeAddChips(shapeFormatAddOptions);
   const shapeContextAddChips = renderShapeAddChips(shapeContextAddOptions);
 
-  const shapeHasFormat = Boolean(state.style || state.program);
-  const shapeHasContext =
-    state.journals.length > 0 || Boolean(state.goal) || Boolean(state.heal);
   /**
-   * Shape / Sound brief card. Length chip lives here on every step past Start
-   * (Start keeps it in the composer). On Sound the brief/context are locked —
-   * chat may already have reshaped the brief; only length stays editable.
+   * Shape / Sound brief card — always two rows (text+pen+length, then tags+Add).
+   * On Sound the brief/context are locked; only length stays editable.
    */
   const briefLocked = step === "sound";
+  const briefText = state.prompt.trim();
+
+  type BriefKindTag = {
+    key: string;
+    label: string;
+    picker: Exclude<
+      PickerKind,
+      null | "add-menu" | "format-menu" | "context-menu" | "added-brief"
+    >;
+  };
+  const briefKindTags: BriefKindTag[] = [];
+  if (state.style) {
+    briefKindTags.push({
+      key: "style",
+      label: state.style.id,
+      picker: "style",
+    });
+  } else if (state.program) {
+    briefKindTags.push({
+      key: "program",
+      label: "Program",
+      picker: "program",
+    });
+  }
+  if (state.journals.length === 1) {
+    briefKindTags.push({
+      key: "journal",
+      label: "Journal",
+      picker: "journal",
+    });
+  } else if (state.journals.length > 1) {
+    briefKindTags.push({
+      key: "journal",
+      label: `Journal ${state.journals.length}`,
+      picker: "journal",
+    });
+  }
+  if (state.goal) {
+    briefKindTags.push({ key: "goal", label: "Goal", picker: "goal" });
+  }
+  if (state.heal) {
+    briefKindTags.push({ key: "heal", label: "Heal", picker: "heal" });
+  }
+
+  type AddedBriefRow = {
+    key: string;
+    kind: string;
+    detail: string;
+    picker: Exclude<
+      PickerKind,
+      null | "add-menu" | "format-menu" | "context-menu" | "added-brief"
+    >;
+    onRemove: () => void;
+  };
+  const addedBriefRows: AddedBriefRow[] = [];
+  if (state.style) {
+    const id = state.style.id;
+    addedBriefRows.push({
+      key: "style",
+      kind: "Style",
+      detail: id,
+      picker: "style",
+      onRemove: () =>
+        removeShapeAttachment({
+          contextKind: "style",
+          label: id,
+          apply: (p) => ({ ...p, style: null, answers: {} }),
+        }),
+    });
+  }
+  if (state.program) {
+    const title = state.program.title;
+    const detail =
+      state.program.mode === "one"
+        ? "One meditation"
+        : `${state.program.sessionIds.length} sessions`;
+    addedBriefRows.push({
+      key: "program",
+      kind: "Program",
+      detail: title,
+      picker: "program",
+      onRemove: () =>
+        removeShapeAttachment({
+          contextKind: "program",
+          label: title,
+          detail,
+          apply: (p) => ({ ...p, program: null }),
+        }),
+    });
+  }
+  for (const j of state.journals) {
+    addedBriefRows.push({
+      key: `journal-${j.id}`,
+      kind: j.id === MANIFESTO_CONTEXT_ID ? "Manifesto" : "Journal",
+      detail: j.title,
+      picker: "journal",
+      onRemove: () =>
+        removeShapeAttachment({
+          contextKind: "journal",
+          label: j.title,
+          apply: (p) => ({
+            ...p,
+            journals: p.journals.filter((x) => x.id !== j.id),
+          }),
+        }),
+    });
+  }
+  if (state.goal) {
+    const area = state.goal.lifeAreaTitle;
+    const goalTitle = state.goal.goalTitle;
+    addedBriefRows.push({
+      key: "goal",
+      kind: "Goal",
+      detail: goalTitle || area,
+      picker: "goal",
+      onRemove: () =>
+        removeShapeAttachment({
+          contextKind: "goal",
+          label: area,
+          detail: goalTitle,
+          apply: (p) => ({ ...p, goal: null }),
+        }),
+    });
+  }
+  if (state.heal) {
+    const title = state.heal.title;
+    addedBriefRows.push({
+      key: "heal",
+      kind: "Heal",
+      detail: title,
+      picker: "heal",
+      onRemove: () =>
+        removeShapeAttachment({
+          contextKind: "heal",
+          label: title,
+          apply: (p) => ({ ...p, heal: null }),
+        }),
+    });
+  }
+
+  const talkThroughBtn =
+    shapeSkipped && step === "sound" ? (
+      <button
+        type="button"
+        onClick={() => enterShape(true)}
+        className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[12px] font-semibold text-foreground"
+      >
+        Talk it through
+      </button>
+    ) : null;
+
   const yourBriefCard = (
-    <div className="flex shrink-0 flex-col gap-2.5 rounded-[14px] border border-border bg-card px-4 py-3.5 shadow-[0_4px_18px_rgb(0_0_0_/_0.08)]">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
-          Your brief
-        </span>
-        <div className="flex shrink-0 items-center gap-2">
-          {renderLengthChip(briefLocked ? "compact" : "default")}
+    <div
+      className="flex shrink-0 flex-col gap-2 rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-[0_4px_18px_rgb(0_0_0_/_0.08)]"
+      onBlur={(e) => {
+        if (!briefEditing) return;
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        commitBriefEdit();
+      }}
+    >
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          {briefEditing ? (
+            <textarea
+              ref={briefTextareaRef}
+              value={briefDraft}
+              onChange={(e) => setBriefDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  commitBriefEdit();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelBriefEdit();
+                }
+              }}
+              rows={1}
+              className="min-h-[1.35em] w-full min-w-0 resize-none border-0 bg-transparent font-sans text-[15px] leading-[1.4] text-foreground outline-none md:text-[16px]"
+            />
+          ) : (
+            <span className="inline-flex max-w-full min-w-0 items-center gap-0.5">
+              <button
+                type="button"
+                title={briefText || undefined}
+                disabled={briefLocked}
+                onClick={() => {
+                  if (briefLocked) return;
+                  beginBriefEdit();
+                }}
+                className={`min-w-0 truncate text-left font-sans text-[15px] leading-[1.4] text-foreground md:text-[16px] ${
+                  briefLocked ? "cursor-default" : "cursor-pointer"
+                } ${briefText ? "" : "italic text-muted"}`}
+              >
+                {briefText || "Add a line about what this is for"}
+              </button>
+              {!briefLocked ? (
+                <button
+                  type="button"
+                  aria-label="Edit brief"
+                  onClick={() => beginBriefEdit()}
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-accent-link hover:bg-accent-soft/50"
+                >
+                  <IconPencil className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </span>
+          )}
+        </div>
+        <div className="shrink-0 pt-0.5">
+          {briefEditing ? (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commitBriefEdit()}
+              className="cursor-pointer text-[13px] font-semibold text-accent-link"
+            >
+              Done
+            </button>
+          ) : (
+            renderLengthChip("compact")
+          )}
+        </div>
+      </div>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto">
+          {briefKindTags.map((t) =>
+            briefLocked ? (
+              <span
+                key={t.key}
+                className="inline-flex h-7 shrink-0 items-center rounded-full border border-border bg-background px-2.5 text-[12px] font-semibold text-muted"
+              >
+                {t.label}
+              </span>
+            ) : (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setPicker("added-brief")}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border border-border bg-background px-2.5 text-[12px] font-semibold text-muted hover:border-accent/40 hover:text-foreground"
+              >
+                {t.label}
+              </button>
+            ),
+          )}
           {!briefLocked ? (
             <button
               type="button"
-              onClick={() => goStep("start")}
-              className="cursor-pointer text-[13px] font-semibold text-accent-link underline-offset-2 hover:underline"
+              onClick={() => setPicker("add-menu")}
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-[10px] border border-dashed border-accent/40 px-2 text-[12px] font-semibold text-accent-link"
             >
-              Edit
+              <IconPlus className="h-3.5 w-3.5" /> Add
             </button>
           ) : null}
+          {talkThroughBtn}
         </div>
-      </div>
-      <p className="font-sans text-[15px] leading-[1.4] text-foreground md:text-[16px]">
-        {state.prompt.trim() || "No brief yet"}
-      </p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {tokens(!briefLocked, { kindLabels: true })}
-        {!briefLocked && !shapeHasFormat ? (
-          <button
-            type="button"
-            onClick={() => openPicker("style")}
-            className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[10px] border border-dashed border-accent/40 px-2.5 text-[13px] text-accent-link"
-          >
-            <IconPlus className="h-3.5 w-3.5" /> Format
-          </button>
-        ) : null}
-        {!briefLocked && !shapeHasContext ? (
-          <button
-            type="button"
-            onClick={() => openPicker("journal")}
-            className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-[10px] border border-dashed border-accent/40 px-2.5 text-[13px] text-accent-link"
-          >
-            <IconPlus className="h-3.5 w-3.5" /> Context
-          </button>
-        ) : null}
-        {!briefLocked && shapeHasContext ? shapeContextAddChips : null}
-        {!briefLocked && shapeHasFormat ? shapeFormatAddChips : null}
-        {shapeSkipped && step === "sound" ? (
-          <button
-            type="button"
-            onClick={() => enterShape(true)}
-            className="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-card px-2.5 text-[13px] font-semibold text-foreground"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.85"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            Talk it through
-          </button>
-        ) : null}
       </div>
     </div>
   );
-
-  const shapeBriefBody = (clamp: "none" | "one" | "two") => {
-    const textClass =
-      clamp === "none"
-        ? "w-full text-left font-display text-[17px] leading-[1.4] text-foreground"
-        : clamp === "one"
-          ? "min-w-0 flex-1 cursor-pointer truncate text-left font-display text-[18px] leading-[1.35] text-foreground"
-          : "min-w-0 flex-1 cursor-pointer text-left font-display text-[16px] leading-[1.35] text-foreground line-clamp-2 md:truncate md:text-[18px]";
-    if (briefEditing) {
-      return (
-        <textarea
-          ref={briefTextareaRef}
-          value={briefDraft}
-          onChange={(e) => setBriefDraft(e.target.value)}
-          onBlur={() => commitBriefEdit()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              commitBriefEdit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              cancelBriefEdit();
-            }
-          }}
-          rows={clamp === "none" ? 3 : 1}
-          className={`min-h-[1.35em] min-w-0 resize-none border-0 bg-transparent font-display leading-[1.4] text-foreground outline-none ${
-            clamp === "none" ? "w-full text-[17px]" : "flex-1 text-[16px] md:text-[18px]"
-          }`}
-        />
-      );
-    }
-    if (state.prompt.trim()) {
-      return (
-        <button
-          type="button"
-          title={state.prompt.trim()}
-          onClick={beginBriefEdit}
-          className={textClass}
-        >
-          {state.prompt.trim()}
-        </button>
-      );
-    }
-    return (
-      <button type="button" onClick={beginBriefEdit} className={`${textClass} italic text-muted`}>
-        Add a line about what this is for
-      </button>
-    );
-  };
 
   function setProgramMode(mode: "one" | "perSession") {
     setState((p) =>
@@ -2675,6 +2865,44 @@ export function CreateOneFlow({
     );
   });
 
+  const shapeHealFocusChips =
+    state.heal &&
+    !state.heal.focus &&
+    state.chat.at(-1)?.role === "assistant" &&
+    state.chat.at(-1)?.text.includes("good-day view") ? (
+      <div className="flex flex-wrap gap-2 px-1 pb-1">
+        {(
+          [
+            ["Sit with it", "sit_with_it"],
+            ["Move towards my good-day view", "move_towards"],
+            ["Both", "both"],
+          ] as const
+        ).map(([label]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => sendShapeMessage(label)}
+            className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  const shapeComposer = (
+    <StreamingChatComposer
+      value={shapeInput}
+      onChange={setShapeInput}
+      onSend={(t) => sendShapeMessage(t)}
+      busy={shapeBusy}
+      above={shapeHealFocusChips}
+      onDictatingChange={(dictating) => {
+        if (dictating) setBriefEditing(false);
+      }}
+    />
+  );
+
   const shapeThread = (
     <div
       ref={threadScrollRef}
@@ -2682,9 +2910,25 @@ export function CreateOneFlow({
         const el = e.currentTarget;
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
         threadStickToBottomRef.current = dist < 48;
+        shapeStick.onScroll();
       }}
-      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-3 py-3.5 md:gap-3 md:px-6 md:py-5"
+      className={`flex min-h-0 flex-1 flex-col gap-2.5 overscroll-contain ${
+        mdUp
+          ? "overflow-y-auto px-3 py-3.5 md:gap-3 md:px-6 md:py-5"
+          : "overflow-y-auto px-1 py-2"
+      }`}
     >
+      {!mdUp && visibleChat.some((m) => m.role === "user" || (m.role === "assistant" && m.text.trim())) ? (
+        <div className="flex justify-end pb-1">
+          <button
+            type="button"
+            onClick={resetShape}
+            className="cursor-pointer text-[12px] font-semibold text-muted underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Reset chat
+          </button>
+        </div>
+      ) : null}
       {visibleChat.map((m, i) =>
         m.role === "assistant" && !m.text.trim() ? null :
         m.kind === "context" || m.kind === "context-removed" ? (
@@ -2819,6 +3063,7 @@ export function CreateOneFlow({
           </CreateFlowNavPill>
         </div>
       ) : null}
+      <div ref={shapeStick.bottomSentinelRef} className="h-px w-full shrink-0" />
     </div>
   );
 
@@ -2893,7 +3138,7 @@ export function CreateOneFlow({
                     }
                     placeholder="e.g. Can't switch off after work"
                     rows={3}
-                    className="min-h-[56px] w-full resize-none border-0 bg-transparent font-sans text-base leading-[1.45] text-foreground outline-none placeholder:truncate placeholder:font-sans placeholder:text-base placeholder:text-muted md:min-h-[84px] md:font-display md:text-xl md:placeholder:font-display md:placeholder:text-xl"
+                    className="min-h-[56px] w-full resize-none border-0 bg-transparent font-sans text-base leading-[1.45] text-foreground outline-none placeholder:truncate placeholder:font-sans placeholder:text-base placeholder:text-muted md:min-h-[84px] md:text-xl md:placeholder:text-xl"
                   />
                 </div>
                 <div className="flex flex-col gap-2 border-t border-border pt-2 md:flex-row md:items-end md:justify-between md:gap-2 md:pt-1">
@@ -3205,6 +3450,9 @@ export function CreateOneFlow({
                       })
                     : null
                 }
+                // Portal above the floating Create pill (z-120) so "Use …"
+                // isn't trapped under "Create meditation" on mobile.
+                pickerHost="viewport"
                 onPreviewMixPlayingChange={setSoundPreviewPlaying}
                 onCreditEstimateChange={setSoundCreditEstimate}
                 programId={soundSessionIds ? (state.program?.id ?? null) : null}
@@ -3223,10 +3471,26 @@ export function CreateOneFlow({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {desktopStepper}
           {mobileStepBar(false)}
-          <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 px-3 pt-0 md:gap-3 md:px-6 md:pt-6">
+          <div
+            className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-3 px-3 pt-0 md:gap-3 md:px-6 md:pt-6"
+            style={
+              shapeMobile
+                ? { paddingBottom: shapeComposerH + shapeDockBottom + 12 }
+                : undefined
+            }
+          >
           {yourBriefCard}
           <div className="flex min-h-[280px] w-full flex-1 flex-col pb-4 md:min-h-[360px] xl:min-h-0 xl:flex-row xl:items-stretch xl:gap-5 xl:pb-4">
-            <div className="flex min-h-0 min-w-0 w-full max-w-[760px] flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_4px_18px_rgb(0_0_0_/_0.08)] md:rounded-[18px] xl:self-stretch">
+            {/* Mobile: conversation on page background (Story-like). Desktop: CHAT card. */}
+            <div
+              className={`relative flex min-h-0 min-w-0 w-full max-w-[760px] flex-1 flex-col overflow-hidden xl:self-stretch ${
+                mdUp
+                  ? "rounded-2xl border border-border bg-card shadow-[0_4px_18px_rgb(0_0_0_/_0.08)] md:rounded-[18px]"
+                  : ""
+              }`}
+            >
+              {/* Desktop CHAT header + Reset. Mobile: Reset lives in the thread. */}
+              {mdUp ? (
               <div className="flex shrink-0 flex-col border-b border-border">
                 <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 md:px-5 md:py-3">
                   <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
@@ -3241,91 +3505,12 @@ export function CreateOneFlow({
                     Reset
                   </button>
                 </div>
-                <div className="flex flex-col gap-2.5 px-3.5 pb-3 md:px-5 md:pb-4 xl:hidden">
-                  {state.program ? (
-                    <div className="flex items-center gap-3 rounded-xl bg-background px-3 py-2.5">
-                      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-accent-soft">
-                        {state.program.coverImageUrl ? (
-                          <img
-                            src={state.program.coverImageUrl}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        ) : null}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-display text-[15px] leading-[1.25] text-foreground md:text-[16px]">
-                          {state.program.title}
-                        </p>
-                        <p className="text-[12px] text-muted">
-                          {programSelectedCount} of {programTotalCount} sessions
-                          {" · "}
-                          {state.program.mode === "one"
-                            ? "One meditation"
-                            : "One per session"}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setProgramHeaderOpen((v) => !v)}
-                        className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-3 text-[13px] font-semibold text-foreground"
-                      >
-                        {programHeaderOpen ? "Done" : "Edit"}
-                        <SelectChevron open={programHeaderOpen} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Remove program"
-                        onClick={removeProgram}
-                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted hover:text-foreground"
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          className="h-3.5 w-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path
-                            d="M6 6l12 12M18 6L6 18"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  ) : null}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto md:flex-wrap md:overflow-visible">
-                      {tokens(true, { includeProgram: false })}
-                      {shapeAddChips}
-                    </div>
-                    {state.style && !state.program ? (
-                      <div className="ml-auto hidden shrink-0 items-center gap-2 md:flex">
-                        <div className="flex items-center gap-1">
-                          {styleQuestions.map((_, i) => (
-                            <span
-                              key={i}
-                              className={`h-1.5 w-3.5 rounded-full ${
-                                styleQuestionStatuses[i] ||
-                                styleQuestionCurrentIndex === i
-                                  ? "header-gold-sunlit-fill"
-                                  : "bg-border"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                        <span className="text-[12px] text-muted">
-                          {styleQuestionProgressLabel}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
               </div>
+              ) : null}
 
               <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-                {state.program && programHeaderOpen ? (
-                  <div className="absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto border-b border-border bg-background px-3.5 py-3 shadow-[0_8px_24px_rgb(0_0_0_/_0.12)] md:px-5 xl:hidden">
+                {state.program && programHeaderOpen && mdUp ? (
+                  <div className="absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto border-b border-border bg-background px-3.5 py-3 shadow-[0_8px_24px_rgb(0_0_0_/_0.12)] md:px-5">
                     <div className="flex flex-col gap-2.5">
                       {shapeProgramSessionsBlock}
                       <button
@@ -3339,63 +3524,46 @@ export function CreateOneFlow({
                   </div>
                 ) : null}
                 {shapeThread}
-              </div>
-
-              <div className="relative z-20 flex shrink-0 flex-col gap-2 border-t border-border bg-card px-3 py-2.5 md:px-5 md:py-3.5 md:pb-3">
-                {state.heal &&
-                !state.heal.focus &&
-                state.chat.at(-1)?.role === "assistant" &&
-                state.chat.at(-1)?.text.includes("good-day view") ? (
-                  <div className="flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["Sit with it", "sit_with_it"],
-                        ["Move towards my good-day view", "move_towards"],
-                        ["Both", "both"],
-                      ] as const
-                    ).map(([label]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => sendShapeMessage(label)}
-                        className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="flex items-center gap-2 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5">
-                  <input
-                    value={shapeInput}
-                    onChange={(e) => setShapeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        sendShapeMessage(shapeInput);
-                      }
-                    }}
-                    placeholder="Type or tap an answer"
-                    className="min-w-0 flex-1 border-0 bg-transparent text-[16px] leading-[1.45] outline-none placeholder:text-[16px]"
-                  />
-                  <DictationMicButton
-                    variant="composer"
-                    onTranscript={(t) =>
-                      setShapeInput((v) => (v ? `${v} ${t}` : t))
-                    }
-                  />
+                {!mdUp && shapeStick.showNew ? (
                   <button
                     type="button"
-                    disabled={!shapeInput.trim()}
-                    onClick={() => sendShapeMessage(shapeInput)}
-                    style={PRIMARY_ACCENT_FILL_STYLE}
-                    className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full accent-fill-gradient text-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => shapeStick.jumpToLatest()}
+                    className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-md"
                   >
-                    <IconArrowRight className="h-4 w-4" />
+                    ↓ New
                   </button>
-                </div>
+                ) : null}
               </div>
+
+              {/* Desktop: composer inside the card. Mobile: fixed dock below. */}
+              {mdUp ? (
+              <div
+                ref={shapeComposerRef}
+                className="relative z-20 flex shrink-0 flex-col gap-2 border-t border-border bg-card px-3 py-2.5 md:px-5 md:py-3.5 md:pb-3"
+              >
+                {shapeComposer}
+              </div>
+              ) : null}
             </div>
+
+            {/* Mobile composer: portal to body (Story-like). Nested
+                pointer-events-none + fixed-inside-overflow broke focus in
+                the iOS WebView. z-[110] sits above page chrome, under the
+                Create footer pill (z-120) and pickers (z-140). */}
+            {!mdUp && typeof document !== "undefined"
+              ? createPortal(
+                  <div
+                    ref={shapeComposerRef}
+                    className="fixed inset-x-0 z-[110] px-3"
+                    style={{ bottom: shapeDockBottom }}
+                  >
+                    <div className="mx-auto w-full max-w-6xl">
+                      {shapeComposer}
+                    </div>
+                  </div>,
+                  document.body,
+                )
+              : null}
 
             <aside
               aria-label="This meditation"
@@ -3803,6 +3971,232 @@ export function CreateOneFlow({
           </div>
         </div>
       </CreateFlowFooterBar>
+
+      <CreateOneFlowPickerShell
+        open={picker === "added-brief"}
+        host="viewport"
+        eyebrow="Brief"
+        title="Added to your brief"
+        confirmLabel="Close"
+        confirmDisabled={false}
+        onClose={() => setPicker(null)}
+        onConfirm={() => setPicker(null)}
+      >
+        <ul className="flex flex-col">
+          {addedBriefRows.map((row) => (
+            <li
+              key={row.key}
+              className="flex items-center gap-2 border-b border-border py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
+                  {row.kind}
+                </span>
+                <span className="block truncate font-sans text-[15px] text-foreground">
+                  {row.detail}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => openPicker(row.picker)}
+                className="shrink-0 cursor-pointer text-[13px] font-semibold text-accent-link"
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${row.kind}`}
+                onClick={() => {
+                  row.onRemove();
+                  if (addedBriefRows.length <= 1) setPicker(null);
+                }}
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-background hover:text-foreground"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden
+                >
+                  <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={() => setPicker("add-menu")}
+          className="mt-3 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border border-dashed border-accent/40 text-[14px] font-semibold text-accent-link"
+        >
+          <IconPlus className="h-4 w-4" /> Add more
+        </button>
+      </CreateOneFlowPickerShell>
+
+      <CreateOneFlowPickerShell
+        open={picker === "add-menu"}
+        host="viewport"
+        eyebrow="Add"
+        title="Add to your brief"
+        confirmLabel="Close"
+        confirmDisabled={false}
+        onClose={() => setPicker(null)}
+        onConfirm={() => setPicker(null)}
+      >
+        <ul className="flex flex-col">
+          {(
+            [
+              {
+                kind: "format-menu" as const,
+                title: "Format",
+                line: "Style or program for this meditation",
+              },
+              {
+                kind: "context-menu" as const,
+                title: "Context",
+                line: "Journal, goal, or something from Heal",
+              },
+              {
+                kind: "style" as const,
+                title: "Style",
+                line: "Visualization, body scan, sleep…",
+              },
+              {
+                kind: "program" as const,
+                title: "Program",
+                line: "Start from a guided course",
+              },
+              {
+                kind: "journal" as const,
+                title: "Journal",
+                line: "Meditate on something you wrote",
+              },
+              {
+                kind: "goal" as const,
+                title: "Goal",
+                line: "A life area or goal from Manifest",
+              },
+            ] as const
+          ).map((item) => (
+            <li key={`${item.title}-${item.kind}`}>
+              <button
+                type="button"
+                onClick={() => openPicker(item.kind)}
+                className="flex w-full cursor-pointer items-center gap-3 border-b border-border px-1 py-3.5 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-[17px] text-foreground">
+                    {item.title}
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    {item.line}
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </CreateOneFlowPickerShell>
+
+      <CreateOneFlowPickerShell
+        open={picker === "format-menu"}
+        host="viewport"
+        eyebrow="Add · Format"
+        title="Choose a format"
+        confirmLabel="Close"
+        confirmDisabled={false}
+        onClose={() => setPicker(null)}
+        onConfirm={() => setPicker(null)}
+      >
+        <ul className="flex flex-col">
+          {(
+            [
+              {
+                kind: "style" as const,
+                title: "Style",
+                line: "Visualization, body scan, sleep…",
+              },
+              {
+                kind: "program" as const,
+                title: "Program",
+                line: "Start from a guided course",
+              },
+            ] as const
+          ).map((item) => (
+            <li key={item.kind}>
+              <button
+                type="button"
+                onClick={() => openPicker(item.kind)}
+                className="flex w-full cursor-pointer items-center gap-3 border-b border-border px-1 py-3.5 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-[17px] text-foreground">
+                    {item.title}
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    {item.line}
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </CreateOneFlowPickerShell>
+
+      <CreateOneFlowPickerShell
+        open={picker === "context-menu"}
+        host="viewport"
+        eyebrow="Add · Context"
+        title="Add context"
+        confirmLabel="Close"
+        confirmDisabled={false}
+        onClose={() => setPicker(null)}
+        onConfirm={() => setPicker(null)}
+      >
+        <ul className="flex flex-col">
+          {(
+            [
+              {
+                kind: "journal" as const,
+                title: "Journal",
+                line: "Meditate on something you wrote",
+              },
+              {
+                kind: "goal" as const,
+                title: "Goal",
+                line: "A life area or goal from Manifest",
+              },
+              {
+                kind: "heal" as const,
+                title: "Heal",
+                line: "Something you're carrying",
+              },
+            ] as const
+          ).map((item) => (
+            <li key={item.kind}>
+              <button
+                type="button"
+                onClick={() => openPicker(item.kind)}
+                className="flex w-full cursor-pointer items-center gap-3 border-b border-border px-1 py-3.5 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-[17px] text-foreground">
+                    {item.title}
+                  </span>
+                  <span className="block text-[13px] text-muted">
+                    {item.line}
+                  </span>
+                </span>
+                <IconChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </CreateOneFlowPickerShell>
 
       <CreateOneFlowPickerShell
         open={picker === "style"}

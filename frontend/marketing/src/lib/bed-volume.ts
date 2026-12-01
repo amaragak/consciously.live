@@ -19,8 +19,8 @@ export const SPEECH_ELEMENT_VOLUME = 1;
  */
 export const BED_VOICE_INTRO_SECONDS = 1.5;
 
-/** Default meditation bed lead-in when `leadInSeconds` is omitted (matches generate). */
-export const DEFAULT_MEDITATION_LEAD_IN_SECONDS = 20;
+/** Default meditation bed lead-in when `leadInSeconds` is omitted — short bed before voice. */
+export const DEFAULT_MEDITATION_LEAD_IN_SECONDS = 1;
 
 export function bedElementVolume(gain: number): number {
   const g = Math.min(100, Math.max(0, Number.isFinite(gain) ? gain : 0));

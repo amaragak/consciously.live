@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   Plus,
   Sparkles,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
@@ -26,7 +27,8 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { pushAppToast } from "@/lib/app-toast";
 import { appendSpokenText, useWhisperDictation } from "@/hooks/use-whisper-dictation";
 import { useMinWidth } from "@/hooks/use-min-width";
 import {
@@ -45,16 +47,22 @@ import {
   draftIsEmpty,
   draftPlainText,
   emptyManifestoStoryStore,
+  emptyStoryChatIntake,
   listeningFillPercent,
   listeningMinutes,
   loadManifestoStoryStore,
   patchVersionSectionText,
   saveManifestoStoryStore,
   saveManifestoStoryStoreLocal,
+  storyInputBlocks,
+  storyInputChangedSincePrepared,
+  storyInputFingerprint,
   storyNarrationDrift,
   storySectionKey,
   versionSections,
   type ManifestoStoryStoreV1,
+  type StoryChatMessageV1,
+  type StoryInputBlock,
   type StoryVersionSection,
 } from "@/lib/manifesto-story";
 import {
@@ -89,6 +97,7 @@ import {
 } from "@/components/plan/raise-ceiling-panel";
 import {
   composeStoryThirdPerson,
+  prepareStoryFromInput,
   lockedSentenceRanges,
   pruneRaiseLocks,
   raiseLockFromAcceptedSpan,
@@ -142,7 +151,7 @@ import {
   SunFace,
 } from "@/components/plan/raise-level-dial";
 import {
-  ManifestoStoryPrepareCheck,
+  // ManifestoStoryPrepareCheck, // Story no-ceiling: Before you narrate gated off
   type PrepareCheckDecision,
 } from "@/components/plan/manifesto-story-prepare-check";
 import { ManifestoStoryChatIntake } from "@/components/plan/manifesto-story-chat-intake";
@@ -160,6 +169,8 @@ const SERIF_DISPLAY: CSSProperties = { fontVariationSettings: "'opsz' 144" };
 const SERIF_TEXT: CSSProperties = { fontVariationSettings: "'opsz' 24" };
 const MIN_WORDS_TO_COMPOSE = 150;
 const AUTOSAVE_MS = 1000;
+/** Old free-text draft editor on the Input tab (mobile branch kept, off). */
+const SHOW_LEGACY_DRAFT_EDITOR = false;
 
 const CARD =
   "rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]";
@@ -911,8 +922,8 @@ const GUIDE_ITEMS: readonly { title: string; body: string }[] = [
     body: `About ${STORY_LISTEN_GOAL_WORDS.toLocaleString()} words makes ten minutes of listening. Use the mic if typing slows you down.`,
   },
   {
-    title: "First person is fine.",
-    body: "Write “I”. We’ll turn it into the third person, by name, when you prepare it for narration.",
+    title: "Say it your way.",
+    body: "However it comes out. We’ll turn it into the third person, by name, when you prepare it for narration.",
   },
 ];
 
@@ -2214,6 +2225,131 @@ function NarrationSectionEditor({
   );
 }
 
+function formatInputDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
+/** One Input block — a user message, editable on its own, with its date. */
+function InputBlockEditor({
+  block,
+  wide,
+  onChange,
+  onDelete,
+}: {
+  block: StoryInputBlock;
+  wide: boolean;
+  onChange: (text: string) => void;
+  onDelete: () => void;
+}) {
+  const when = formatInputDate(block.createdAt);
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-border pb-5 last:border-b-0 last:pb-0">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-ui text-xs font-semibold tracking-[0.2px] text-accent-link">
+          {block.fromDraft ? "Your earlier draft" : when}
+        </span>
+        <button
+          type="button"
+          aria-label="Delete this note"
+          onClick={() => {
+            if (
+              block.text.trim() &&
+              !window.confirm("Delete this from your input?")
+            ) {
+              return;
+            }
+            onDelete();
+          }}
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-background hover:text-danger"
+        >
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      <div
+        onBlur={(e) => {
+          // An emptied block is just removed.
+          if (e.target instanceof HTMLTextAreaElement && !e.target.value.trim()) {
+            onDelete();
+          }
+        }}
+      >
+        <GrowTextarea
+          wide={wide}
+          value={block.text}
+          onChange={onChange}
+          ariaLabel={`Your input${when ? `, ${when}` : ""}`}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Narration is behind Input: prepared from an older version of what you said. */
+function NarrationInputChangedBanner({
+  editedByHand,
+  busyLabel,
+  onPrepare,
+  wide,
+}: {
+  editedByHand: boolean;
+  busyLabel: string | null;
+  onPrepare: () => void;
+  wide: boolean;
+}) {
+  const busy = Boolean(busyLabel);
+  return (
+    <div
+      className={`flex gap-3 rounded-xl border border-accent/25 bg-accent-soft/40 px-3.5 py-3 ${
+        wide ? "items-center" : "flex-col"
+      }`}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Clock
+          className="mt-0.5 h-4 w-4 shrink-0 text-accent-link"
+          aria-hidden
+        />
+        <div className="min-w-0 flex flex-col gap-0.5">
+          <p className="text-sm font-semibold text-foreground">
+            Your input has changed since this was prepared
+          </p>
+          <p className="text-[13px] text-foreground/80">
+            {editedByHand
+              ? "You’ve edited this narration by hand — preparing again will replace those edits."
+              : "Prepare again to bring it up to date, or keep this version as it is."}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onPrepare}
+        disabled={busy}
+        className={`${BTN_PRIMARY} h-[34px] shrink-0 px-4 text-[13px] ${
+          wide ? "" : "w-full"
+        }`}
+      >
+        {busy ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+        ) : (
+          <Wand2 className="h-3.5 w-3.5" aria-hidden />
+        )}
+        {busy ? busyLabel : "Prepare again"}
+      </button>
+    </div>
+  );
+}
+
 type StoryViewTab = "draft" | "narration";
 
 const STORY_TAB_TRACK =
@@ -2227,6 +2363,7 @@ const STORY_TAB_IDLE =
 
 export function ManifestoStoryView() {
   const wide = useMinWidth(768);
+  const navigate = useNavigate();
   const firstName = useSessionFirstName();
   const dict = useWhisperDictation();
   const { ready: cloudReady, revision } = useIdeateCloud();
@@ -2400,7 +2537,6 @@ export function ManifestoStoryView() {
   const [startAgainOpen, setStartAgainOpen] = useState(false);
   const [startAgainBusy, setStartAgainBusy] = useState(false);
   const startAgainBusyRef = useRef(false);
-  const [storyToast, setStoryToast] = useState<string | null>(null);
   const sectionEls = useRef(new Map<string, HTMLElement>());
 
   /* ----- store + autosave */
@@ -2471,8 +2607,8 @@ export function ManifestoStoryView() {
     null;
   const hasVersions = store.versions.length > 0;
   const urlTab = searchParams.get("tab");
-  const storyTab: StoryViewTab =
-    urlTab === "narration" && hasVersions ? "narration" : "draft";
+  // "draft" is the Input tab (id kept so existing ?tab links keep working).
+  const storyTab: StoryViewTab = urlTab === "narration" ? "narration" : "draft";
   const setStoryTab = useCallback(
     (tab: StoryViewTab) => {
       setSearchParams(
@@ -2495,10 +2631,18 @@ export function ManifestoStoryView() {
     () => storyNarrationDrift(store.draft, activeVersion),
     [store.draft, activeVersion],
   );
+  const inputBlocks = storyInputBlocks(store);
+  const inputWords = countWords(inputBlocks.map((b) => b.text).join(" "));
+  const hasInput = inputBlocks.some((b) => b.text.trim().length > 0);
+  /** Input changed since the active narration was prepared. */
+  const inputStale = storyInputChangedSincePrepared(store, activeVersion);
+  const narrationEditedByHand = activeVersion
+    ? versionSections(activeVersion).some((sec) => sec.editedByUser)
+    : false;
   const meterWords =
     storyTab === "narration" && activeVersion
       ? activeVersion.wordCount
-      : draftWords;
+      : inputWords;
   const empty = draftIsEmpty(store.draft);
   /** Empty (or Keep adding) → chat intake; existing draft/versions → editor. */
   const showChatIntake =
@@ -2506,12 +2650,6 @@ export function ManifestoStoryView() {
     !started &&
     (empty || Boolean(store.chatIntake?.keepAdding));
   const canStartAgain = storyExistsForStartAgain(store);
-
-  useEffect(() => {
-    if (!storyToast) return;
-    const t = window.setTimeout(() => setStoryToast(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [storyToast]);
 
   const confirmStartAgain = useCallback(async () => {
     if (startAgainBusyRef.current) return;
@@ -2542,10 +2680,13 @@ export function ManifestoStoryView() {
     setStartAgainOpen(false);
     startAgainBusyRef.current = false;
     setStartAgainBusy(false);
-    setStoryToast(
-      "Story cleared. Your previous audio is still in your Library.",
-    );
-  }, [firstName, setStoryTab]);
+    pushAppToast("Story cleared. Your old audio is in your Library.", {
+      action: {
+        label: "View",
+        onClick: () => navigate("/meditate/library/creations"),
+      },
+    });
+  }, [firstName, navigate, setStoryTab]);
 
   const promptLibrary = useMemo(
     () =>
@@ -3205,7 +3346,8 @@ export function ManifestoStoryView() {
 
   const wordsOk = draftWords >= MIN_WORDS_TO_COMPOSE;
   const wordsToCompose = Math.max(0, MIN_WORDS_TO_COMPOSE - draftWords);
-  const changedCount = activeVersion ? drift.changedCount : 0;
+  // Input-based now: 1 when Input changed since this narration was prepared.
+  const changedCount = inputStale ? 1 : 0;
 
   const afterPrepareSuccess = (updatedKeys: string[]) => {
     setStoryTab("narration");
@@ -3407,35 +3549,150 @@ export function ManifestoStoryView() {
       return;
     }
 
-    setComposePhase("checking");
+    // Story no-ceiling: skip "Before you narrate" / raise-check gate.
+    // Went straight to third-person compose. Old gate:
+    // setComposePhase("checking");
+    // const check = await performRaiseCheck();
+    // … setPrepareGate({ ambition, findings, onlyKeys }) …
+    setComposePhase("preparing");
     setComposeError(null);
     try {
-      const check = await performRaiseCheck();
-      const nodes = currentNodes();
-      const scoped = filterFindingsToSectionKeys(
-        check?.findings ?? [],
-        nodes,
-        isUpdate ? keys : null,
-      );
-      if (scoped.length > 0) {
-        setPrepareGate({
-          ambition: check?.ambition ?? 0.4,
-          findings: scoped,
-          onlyKeys: isUpdate ? keys : null,
-        });
-        setPrepareDecisions({});
-        setComposePhase("idle");
-        return;
-      }
-      setComposePhase("preparing");
       await executePrepareOrUpdate(isUpdate ? keys : null);
     } catch {
       setComposeError("Couldn’t prepare your story just now. Try again.");
-      setComposePhase("idle");
     } finally {
-      setComposePhase((p) =>
-        p === "checking" || p === "preparing" ? "idle" : p,
+      setComposePhase("idle");
+    }
+  };
+
+  /* ----- Input (user messages) → Narration */
+
+  const newInputMsgId = () =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? `m_${crypto.randomUUID()}`
+      : `m_${Date.now().toString(16)}`;
+
+  /** Legacy draft shown as one block → real user messages (source of truth). */
+  const legacyAsMessages = (s: ManifestoStoryStoreV1): StoryChatMessageV1[] =>
+    storyInputBlocks(s)
+      .filter((b) => b.fromDraft)
+      .map((b) => ({
+        id: newInputMsgId(),
+        role: "user" as const,
+        text: b.text,
+        createdAt: b.createdAt,
+      }));
+
+  const editInputBlock = (block: StoryInputBlock, text: string) => {
+    update((s) => {
+      const now = new Date().toISOString();
+      const intake = s.chatIntake ?? emptyStoryChatIntake();
+      if (block.fromDraft) {
+        return {
+          ...s,
+          chatIntake: {
+            ...intake,
+            messages: [
+              ...intake.messages,
+              {
+                id: newInputMsgId(),
+                role: "user" as const,
+                text,
+                createdAt: block.createdAt,
+              },
+            ],
+            updatedAt: now,
+          },
+        };
+      }
+      return {
+        ...s,
+        chatIntake: {
+          ...intake,
+          messages: intake.messages.map((m) =>
+            m.id === block.id && m.role === "user" ? { ...m, text } : m,
+          ),
+          updatedAt: now,
+        },
+      };
+    });
+  };
+
+  const deleteInputBlock = (block: StoryInputBlock) => {
+    update((s) => {
+      const now = new Date().toISOString();
+      const intake = s.chatIntake ?? emptyStoryChatIntake();
+      const messages = block.fromDraft
+        ? intake.messages
+        : intake.messages.filter((m) => m.id !== block.id);
+      const anyUser = messages.some((m) => m.role === "user");
+      return {
+        ...s,
+        // No user messages left → drop the draft too so it can't resurface as Input.
+        draft: anyUser ? s.draft : "",
+        chatIntake: { ...intake, messages, updatedAt: now },
+      };
+    });
+  };
+
+  const addInputBlock = () => {
+    update((s) => {
+      const now = new Date().toISOString();
+      const intake = s.chatIntake ?? emptyStoryChatIntake();
+      return {
+        ...s,
+        chatIntake: {
+          ...intake,
+          messages: [
+            ...intake.messages,
+            ...legacyAsMessages(s),
+            {
+              id: newInputMsgId(),
+              role: "user" as const,
+              text: "",
+              createdAt: now,
+            },
+          ],
+          updatedAt: now,
+        },
+      };
+    });
+  };
+
+  /** Prepare for narration: Input → third-person sections grouped by core topic. */
+  const runPrepareFromInput = async () => {
+    if (composing) return;
+    const blocks = storyInputBlocks(storeRef.current)
+      .map((b) => ({ id: b.id, text: b.text.trim() }))
+      .filter((b) => b.text);
+    if (blocks.length === 0) return;
+    if (
+      activeVersion &&
+      versionSections(activeVersion).some((sec) => sec.editedByUser) &&
+      !window.confirm(
+        "You’ve edited the narration by hand. Preparing again will replace those edits.",
+      )
+    ) {
+      return;
+    }
+    setComposePhase("preparing");
+    setComposeError(null);
+    try {
+      const pronouns = await resolveStoryPronouns();
+      const result = await prepareStoryFromInput({ blocks, firstName, pronouns });
+      const inputHash = storyInputFingerprint(blocks);
+      update((s) =>
+        addStoryVersion(s, result.text, result.sections, { inputHash }),
       );
+      afterPrepareSuccess(result.sections.map((sec) => sec.promptId ?? "opening"));
+    } catch (e) {
+      setComposeError(
+        e instanceof Error && e.message
+          ? e.message
+          : "Couldn’t prepare your story just now. Try again.",
+      );
+    } finally {
+      setComposePhase("idle");
     }
   };
 
@@ -3483,7 +3740,9 @@ export function ManifestoStoryView() {
 
   const talkOnClick = () => void toggleDictation(false);
 
-  const floatingTools =
+  // Input view has no free-text editor, so the floating Raise / Talk tools are off.
+  const floatingTools = null;
+  const floatingToolsEditor =
     storyTab === "draft" ? (
       <FloatingEditorTools
         wide={wide}
@@ -3553,18 +3812,17 @@ export function ManifestoStoryView() {
       selectedClassName={STORY_TAB_SELECTED}
       idleClassName={STORY_TAB_IDLE}
       options={[
-        { id: "draft", label: "My draft" },
+        { id: "draft", label: "Input" },
         {
           id: "narration",
-          disabled: !hasVersions,
           label: (
             <span className="inline-flex items-center gap-1.5">
-              For narration
+              Narration
               {changedCount > 0 ? (
                 <span
                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                  title="Your draft has changes the narration doesn't have yet"
-                  aria-label="Your draft has changes the narration doesn't have yet"
+                  title="Your input has changed since this was prepared"
+                  aria-label="Your input has changed since this was prepared"
                 />
               ) : null}
             </span>
@@ -3574,14 +3832,15 @@ export function ManifestoStoryView() {
     />
   );
 
-  const prepareHint =
-    !hasVersions && wordsToCompose > 0
-      ? `Prepare for narration unlocks at ${MIN_WORDS_TO_COMPOSE} words · ${wordsToCompose} to go`
-      : !hasVersions
-        ? "Third person, tidied, ready to record"
-        : changedCount > 0
-          ? `${changedCount} section${changedCount === 1 ? "" : "s"} changed`
-          : null;
+  const prepareHint = !hasInput
+    ? "Add something to your input first"
+    : !hasVersions
+      ? "Third person, grouped by topic, ready to record"
+      : changedCount > 0
+        ? "Input changed since this was prepared"
+        : null;
+  const prepareLabel = composeBusyLabel ??
+    (!hasVersions ? "Prepare for narration" : "Prepare again");
 
   const prepareToolbarRight = (() => {
     if (storyTab === "narration" && activeVersion) {
@@ -3604,13 +3863,12 @@ export function ManifestoStoryView() {
       }
       return (
         <span className="text-[13px] text-muted">
-          Prepared {when} · edits here don’t change your draft
+          Prepared {when} · edits here don’t change your input
         </span>
       );
     }
-    const label =
-      composeBusyLabel ??
-      (!hasVersions ? "Prepare for narration" : "Update narration text");
+    if (storyTab === "narration") return null;
+    const label = prepareLabel;
     return (
       <div className="flex flex-wrap items-center gap-[10px]">
         {prepareHint ? (
@@ -3620,12 +3878,8 @@ export function ManifestoStoryView() {
         ) : null}
         <button
           type="button"
-          onClick={() => void runPrepareOrUpdate()}
-          disabled={
-            composing ||
-            Boolean(prepareGate) ||
-            (!hasVersions && !wordsOk)
-          }
+          onClick={() => void runPrepareFromInput()}
+          disabled={composing || Boolean(prepareGate) || !hasInput}
           aria-describedby={prepareHint ? "story-prepare-hint" : undefined}
           className={`${BTN_PRIMARY} h-11`}
         >
@@ -3653,12 +3907,8 @@ export function ManifestoStoryView() {
         ) : null}
         <button
           type="button"
-          onClick={() => void runPrepareOrUpdate()}
-          disabled={
-            composing ||
-            Boolean(prepareGate) ||
-            (!hasVersions && !wordsOk)
-          }
+          onClick={() => void runPrepareFromInput()}
+          disabled={composing || Boolean(prepareGate) || !hasInput}
           className={`${BTN_PRIMARY} h-11 w-full`}
         >
           {composing ? (
@@ -3666,10 +3916,7 @@ export function ManifestoStoryView() {
           ) : (
             <Wand2 className="h-4 w-4" aria-hidden />
           )}
-          {composeBusyLabel ??
-            (!hasVersions
-              ? "Prepare for narration"
-              : "Update narration text")}
+          {prepareLabel}
         </button>
       </div>
     ) : activeVersion ? (
@@ -3687,7 +3934,7 @@ export function ManifestoStoryView() {
           {formatPreparedAt(
             activeVersion.preparedAt ?? activeVersion.createdAt,
           ) || "recently"}{" "}
-          · edits here don’t change your draft
+          · edits here don’t change your input
         </span>
       )
     ) : null;
@@ -3767,7 +4014,7 @@ export function ManifestoStoryView() {
       open={startAgainOpen}
       title="Start your story again?"
       description="This clears the story you wrote and its narrated version, so you can write a new one. Any audio already made from it stays in your Library."
-      confirmLabel={startAgainBusy ? "Starting…" : "Start again"}
+      confirmLabel={startAgainBusy ? "Clearing…" : "Start again"}
       onCancel={() => {
         if (startAgainBusy) return;
         setStartAgainOpen(false);
@@ -3779,15 +4026,6 @@ export function ManifestoStoryView() {
     />
   );
 
-  const storyToastEl = storyToast ? (
-    <div
-      role="status"
-      className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+76px)] left-1/2 z-[300] flex -translate-x-1/2 items-center rounded-full bg-foreground px-4 py-2 text-sm text-background sm:bottom-24"
-    >
-      {storyToast}
-    </div>
-  ) : null;
-
   /* ----- empty story: chat intake */
 
   if (showChatIntake) {
@@ -3797,14 +4035,16 @@ export function ManifestoStoryView() {
           store={store}
           onStoreChange={update}
           overflowMenu={storyOverflow}
+          firstName={firstName}
+          pronouns={storyPronouns}
           onWritten={() => {
             persistStoryPronounsIfNeeded(storyPronouns ?? "by_name");
             setStarted(true);
             setShowGuides(false);
+            setStoryTab("narration");
           }}
         />
         {startAgainDialog}
-        {storyToastEl}
       </>
     );
   }
@@ -3826,21 +4066,100 @@ export function ManifestoStoryView() {
     return section.heading.trim() || "Opening";
   };
 
-  const paperDraft = (
-    <Paper wide={wide} title="My life vision" hideHeader cardRef={writingCardRef}>
-      <div className="relative">{editor}</div>
-      {sectionBreakButton}
+  // Old free-text draft editor (superseded by Input blocks):
+  // const paperDraft = (
+  //   <Paper wide={wide} title="My life vision" hideHeader cardRef={writingCardRef}>
+  //     <div className="relative">{editor}</div>
+  //     {sectionBreakButton}
+  //   </Paper>
+  // );
+
+  const paperInput = (
+    <Paper
+      wide={wide}
+      title="Your input"
+      variant="version"
+      cardRef={writingCardRef}
+      headerRight={
+        wide
+          ? `${inputBlocks.length} note${inputBlocks.length === 1 ? "" : "s"} · ${inputWords.toLocaleString()} words`
+          : (
+              <span className="text-xs text-muted">
+                {inputBlocks.length} note{inputBlocks.length === 1 ? "" : "s"} ·{" "}
+                {inputWords.toLocaleString()} words
+              </span>
+            )
+      }
+    >
+      <div className="relative flex flex-col gap-5">
+        <p className="text-[13px] text-muted">
+          Your own words, as you said them. Narration is prepared from this.
+        </p>
+        {inputBlocks.length === 0 ? (
+          <p className="text-sm text-foreground/80">Nothing here yet.</p>
+        ) : null}
+        {inputBlocks.map((block, i) => (
+          <InputBlockEditor
+            key={`input-${i}`}
+            block={block}
+            wide={wide}
+            onChange={(text) => editInputBlock(block, text)}
+            onDelete={() => deleteInputBlock(block)}
+          />
+        ))}
+        <button
+          type="button"
+          onClick={addInputBlock}
+          className="relative inline-flex h-7 w-fit cursor-pointer items-center gap-1.5 rounded-full border border-dashed px-3 text-xs font-semibold text-accent-link transition-opacity hover:opacity-80"
+          style={{ borderColor: LIGHT }}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden />
+          Add more
+        </button>
+      </div>
+    </Paper>
+  );
+
+  const paperNarrationEmpty = (
+    <Paper wide={wide} variant="version" title="Narration">
+      <div className="flex flex-col items-start gap-3">
+        <p className="font-display text-xl text-foreground" style={SERIF_DISPLAY}>
+          Not prepared yet
+        </p>
+        <p className="max-w-md text-[15px] text-foreground/80">
+          We’ll turn your input into a third-person story, grouped by topic,
+          keeping everything you said.
+        </p>
+        <button
+          type="button"
+          onClick={() => void runPrepareFromInput()}
+          disabled={composing || !hasInput}
+          className={`${BTN_PRIMARY} h-11`}
+        >
+          {composing ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+          ) : (
+            <Wand2 className="h-4 w-4" aria-hidden />
+          )}
+          {composeBusyLabel ?? "Prepare for narration"}
+        </button>
+        {!hasInput ? (
+          <p className="text-[13px] text-muted">
+            Add something to your input first.
+          </p>
+        ) : null}
+      </div>
     </Paper>
   );
 
   const paperNarration =
     activeVersion ? (
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {!wide && changedCount > 0 ? (
-          <NarrationOutOfDateBanner
-            changedCount={changedCount}
+        {!wide && inputStale ? (
+          <NarrationInputChangedBanner
+            editedByHand={narrationEditedByHand}
             busyLabel={composeBusyLabel}
-            onUpdate={() => void runPrepareOrUpdate()}
+            onPrepare={() => void runPrepareFromInput()}
             wide={false}
           />
         ) : null}
@@ -3860,11 +4179,11 @@ export function ManifestoStoryView() {
           }
         >
           <div className="relative flex flex-col gap-5">
-            {wide && changedCount > 0 ? (
-              <NarrationOutOfDateBanner
-                changedCount={changedCount}
+            {wide && inputStale ? (
+              <NarrationInputChangedBanner
+                editedByHand={narrationEditedByHand}
                 busyLabel={composeBusyLabel}
-                onUpdate={() => void runPrepareOrUpdate()}
+                onPrepare={() => void runPrepareFromInput()}
                 wide
               />
             ) : null}
@@ -3875,7 +4194,7 @@ export function ManifestoStoryView() {
                   key={key}
                   section={section}
                   promptLabel={promptLabelForSection(section)}
-                  outOfDate={changedKeySet.has(key)}
+                  outOfDate={false}
                   highlighted={highlightKeys.includes(key)}
                   wide={wide}
                   composing={composing}
@@ -3889,7 +4208,7 @@ export function ManifestoStoryView() {
                       ),
                     )
                   }
-                  onUpdateSection={() => void runPrepareOrUpdate([key])}
+                  onUpdateSection={() => undefined}
                   sectionRef={(el) => {
                     if (el) sectionEls.current.set(key, el);
                     else sectionEls.current.delete(key);
@@ -3910,20 +4229,21 @@ export function ManifestoStoryView() {
         firstName={firstName}
         onStoreChange={update}
         changedCount={changedCount}
-        onUpdateFirst={() => runPrepareOrUpdate()}
+        onUpdateFirst={() => runPrepareFromInput()}
         onCardStateChange={setNarrationCardState}
       />
-    ) : (
-      <aside className="flex w-full flex-col gap-[14px] md:w-[320px] md:shrink-0">
-        {raiseCard ?? promptsCardFor(false)}
-      </aside>
-    );
+    ) : null;
+  // Old Input-side column (prompts / Raise cards) — no free-text editor any more:
+  // <aside className="flex w-full flex-col gap-[14px] md:w-[320px] md:shrink-0">
+  //   {raiseCard ?? promptsCardFor(false)}
+  // </aside>
 
   const writingToolbar = (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="flex flex-wrap items-center gap-3">
         {storyTabControl(false)}
-        {storyTab === "draft" ? howToButton("text-[13px]", "h-4 w-4") : null}
+        {/* How to write it — Input view is no longer the editor:
+        {storyTab === "draft" ? howToButton("text-[13px]", "h-4 w-4") : null} */}
       </div>
       {prepareToolbarRight}
     </div>
@@ -3953,29 +4273,31 @@ export function ManifestoStoryView() {
     }
   };
 
-  const prepareCheckDialog = (
-    <ManifestoStoryPrepareCheck
-      open={Boolean(prepareGate)}
-      wide={wide}
-      level={raiseLevel}
-      onLevel={changeRaiseLevel}
-      ambition={prepareGate?.ambition ?? 0.4}
-      findings={prepareGate?.findings ?? []}
-      decisions={prepareDecisions}
-      anotherBusyId={prepareAnotherBusyId}
-      onClose={() => {
-        setPrepareGate(null);
-        setPrepareDecisions({});
-      }}
-      onDecide={(id, d) =>
-        setPrepareDecisions((prev) => ({ ...prev, [id]: d }))
-      }
-      onLineLevel={setFindingLevel}
-      onAnother={(id) => void onPrepareGateAnother(id)}
-      onPrepareAsIs={() => void finishPrepareGate("leave")}
-      onPrepareWithChanges={() => void finishPrepareGate("apply")}
-    />
-  );
+  // Story no-ceiling: Before you narrate review commented out (kept for restore).
+  const prepareCheckDialog = null;
+  // const prepareCheckDialog = (
+  //   <ManifestoStoryPrepareCheck
+  //     open={Boolean(prepareGate)}
+  //     wide={wide}
+  //     level={raiseLevel}
+  //     onLevel={changeRaiseLevel}
+  //     ambition={prepareGate?.ambition ?? 0.4}
+  //     findings={prepareGate?.findings ?? []}
+  //     decisions={prepareDecisions}
+  //     anotherBusyId={prepareAnotherBusyId}
+  //     onClose={() => {
+  //       setPrepareGate(null);
+  //       setPrepareDecisions({});
+  //     }}
+  //     onDecide={(id, d) =>
+  //       setPrepareDecisions((prev) => ({ ...prev, [id]: d }))
+  //     }
+  //     onLineLevel={setFindingLevel}
+  //     onAnother={(id) => void onPrepareGateAnother(id)}
+  //     onPrepareAsIs={() => void finishPrepareGate("leave")}
+  //     onPrepareWithChanges={() => void finishPrepareGate("apply")}
+  //   />
+  // );
 
   if (wide) {
     return (
@@ -3989,14 +4311,15 @@ export function ManifestoStoryView() {
         />
         {inlineErrors}
         <div className="flex items-start gap-5">
-          {storyTab === "narration" ? paperNarration : paperDraft}
+          {storyTab === "narration"
+            ? (paperNarration ?? paperNarrationEmpty)
+            : paperInput}
           {sideColumn}
         </div>
         {floatingTools}
         {guidelinesModal}
         {prepareCheckDialog}
         {startAgainDialog}
-        {storyToastEl}
       </div>
     );
   }
@@ -4009,15 +4332,18 @@ export function ManifestoStoryView() {
         words={meterWords}
         wide={false}
         holdBackSubline={storyTab === "draft"}
-        mobileTitleRight={
-          storyTab === "draft" ? howToButton("text-xs", "h-3.5 w-3.5") : null
-        }
+        mobileTitleRight={null}
         overflowMenu={storyOverflow}
         mobileTabs={storyTabControl(true)}
         mobileFooter={prepareMobileFooter}
       />
 
-      {storyTab === "draft" ? (
+      {storyTab === "draft" && !SHOW_LEGACY_DRAFT_EDITOR ? (
+        <>
+          {paperInput}
+          {inlineErrors}
+        </>
+      ) : storyTab === "draft" ? (
         <>
           <div className={`${CARD} flex flex-col gap-2 px-4 py-3`}>
             <div className="flex items-center justify-between gap-3">
@@ -4102,7 +4428,7 @@ export function ManifestoStoryView() {
             )}
           </div>
 
-          {paperDraft}
+          {/* {paperDraft} — old editor card, replaced by paperInput */}
           {inlineErrors}
           {raise && !raiseSheet ? (
             <button
@@ -4171,14 +4497,13 @@ export function ManifestoStoryView() {
       ) : (
         <>
           {inlineErrors}
-          {paperNarration}
+          {paperNarration ?? paperNarrationEmpty}
           <div className="flex flex-col gap-3">{sideColumn}</div>
         </>
       )}
       {guidelinesModal}
       {prepareCheckDialog}
       {startAgainDialog}
-      {storyToastEl}
     </div>
   );
 }

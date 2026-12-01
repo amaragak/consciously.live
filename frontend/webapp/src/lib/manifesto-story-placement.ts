@@ -12,6 +12,7 @@ import {
   draftIsEmpty,
   loadManifestoStoryStore,
   storyListeningStreak,
+  storyInputChangedSincePrepared,
   storyNarrationDrift,
   type ManifestoStoryStoreV1,
   type StoryVersion,
@@ -178,7 +179,10 @@ export function resolveNarratedStoryPlacement(
           (m.id != null && m.id === audioId),
       ) ?? null;
     if (!libraryItem || !libraryItem.audioUrl) continue;
-    const drift = storyNarrationDrift(store.draft, version);
+    // Input-prepared versions compare Input; older ones still compare the draft.
+    const drift = version.inputHash
+      ? { changedCount: storyInputChangedSincePrepared(store, version) ? 1 : 0 }
+      : storyNarrationDrift(store.draft, version);
     return {
       store,
       version,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { SettingsRow, SettingsSegmented } from "@/components/settings/settings-primitives";
 import {
@@ -13,7 +13,6 @@ import {
   redrawVisionItems,
   saveVisionImageStyle,
   setPendingStyleRedraw,
-  subscribeVisionToast,
 } from "@/lib/vision-image-jobs";
 
 export const VISION_STYLE_HELP =
@@ -166,59 +165,35 @@ export function VisionBoardImagesSetting() {
   const [style, setStyle] = useState<VisionImageStyle>(() =>
     visionImageStyleOf(loadIdeateVisionBoardStore().imageStyle),
   );
-  const [toast, setToast] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    let timer = 0;
-    const unsubscribe = subscribeVisionToast((notice) => {
-      setToast(notice.text);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setToast(null), 3200);
-    });
-    return () => {
-      unsubscribe();
-      window.clearTimeout(timer);
-    };
-  }, []);
-
   return (
-    <>
-      <SettingsRow
-        title="Vision board images"
-        helper={VISION_STYLE_HELP}
-        showMarker={false}
-        control={
-          <VisionStyleControl
-            value={style}
-            showHelp={false}
-            onAddPhoto={() => {
-              navigate("/manifest/vision-board?refs=1");
-            }}
-            onCommit={(next, redraw, skipLikeness) => {
-              void (async () => {
-                await saveVisionImageStyle(next);
-                setStyle(next);
-                if (!redraw) return;
-                const n = await redrawVisionItems(next, { skipLikeness });
-                pushVisionToast(
-                  n === 1
-                    ? `Redrawn as ${next === "illustrated" ? "an illustration" : "a realistic image"}`
-                    : `Redrawn ${n} images`,
-                );
-              })();
-            }}
-          />
-        }
-      />
-      {toast ? (
-        <p
-          role="status"
-          className="fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background"
-        >
-          {toast}
-        </p>
-      ) : null}
-    </>
+    <SettingsRow
+      title="Vision board images"
+      helper={VISION_STYLE_HELP}
+      showMarker={false}
+      control={
+        <VisionStyleControl
+          value={style}
+          showHelp={false}
+          onAddPhoto={() => {
+            navigate("/manifest/vision-board?refs=1");
+          }}
+          onCommit={(next, redraw, skipLikeness) => {
+            void (async () => {
+              await saveVisionImageStyle(next);
+              setStyle(next);
+              if (!redraw) return;
+              const n = await redrawVisionItems(next, { skipLikeness });
+              pushVisionToast(
+                n === 1
+                  ? `Redrawn as ${next === "illustrated" ? "an illustration" : "a realistic image"}`
+                  : `Redrawn ${n} images`,
+              );
+            })();
+          }}
+        />
+      }
+    />
   );
 }

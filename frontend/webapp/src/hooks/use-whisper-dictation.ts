@@ -5,6 +5,11 @@ import {
   type OnDeviceSpeechHandle,
 } from "@/lib/journal-on-device-speech";
 import { transcribeJournalAudio } from "@/lib/medimade-api";
+import {
+  attachMediaStreamLevelTap,
+  createDictationLevelMeter,
+  type DictationLevelMode,
+} from "@/lib/dictation-level";
 
 function pickRecorderMime(): string {
   if (typeof MediaRecorder === "undefined") return "";
@@ -44,71 +49,42 @@ export function useWhisperDictation() {
   const [error, setError] = useState<string | null>(null);
   /** Smoothed 0–1 input level while recording (for waveforms). */
   const [level, setLevel] = useState(0);
+  const [bars, setBars] = useState<number[]>(() =>
+    Array.from({ length: 16 }, () => 0.12),
+  );
+  const [levelMode, setLevelMode] = useState<DictationLevelMode>("live");
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const levelRafRef = useRef<number | null>(null);
-  const smoothLevelRef = useRef(0);
+  const webLevelDetachRef = useRef<(() => void) | null>(null);
   const onDeviceRef = useRef<OnDeviceSpeechHandle | null>(null);
   const durationSecRef = useRef(0);
   const durationTimerRef = useRef<number | null>(null);
+  const meterRef = useRef(
+    createDictationLevelMeter({ barCount: 16, pulseAfterMs: 500 }),
+  );
+
+  useEffect(() => {
+    return meterRef.current.subscribe((s) => {
+      setLevel(s.level);
+      setBars(s.bars);
+      setLevelMode(s.mode);
+    });
+  }, []);
 
   const stopLevelMeter = useCallback(() => {
-    if (levelRafRef.current != null) {
-      cancelAnimationFrame(levelRafRef.current);
-      levelRafRef.current = null;
-    }
-    analyserRef.current = null;
-    try {
-      void audioCtxRef.current?.close();
-    } catch {
-      /* */
-    }
-    audioCtxRef.current = null;
-    smoothLevelRef.current = 0;
-    setLevel(0);
+    webLevelDetachRef.current?.();
+    webLevelDetachRef.current = null;
+    meterRef.current.disarm();
   }, []);
 
   const startLevelMeter = useCallback(
     (stream: MediaStream) => {
       stopLevelMeter();
-      try {
-        const Ctx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
-        if (!Ctx) return;
-        const ctx = new Ctx();
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.85;
-        source.connect(analyser);
-        audioCtxRef.current = ctx;
-        analyserRef.current = analyser;
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const tick = () => {
-          const a = analyserRef.current;
-          if (!a) return;
-          a.getByteTimeDomainData(data);
-          let sum = 0;
-          for (let i = 0; i < data.length; i++) {
-            const v = (data[i]! - 128) / 128;
-            sum += v * v;
-          }
-          const rms = Math.sqrt(sum / data.length);
-          const target = Math.min(1, rms * 3.2);
-          smoothLevelRef.current =
-            smoothLevelRef.current * 0.72 + target * 0.28;
-          setLevel(smoothLevelRef.current);
-          levelRafRef.current = requestAnimationFrame(tick);
-        };
-        levelRafRef.current = requestAnimationFrame(tick);
-      } catch {
-        /* level optional */
-      }
+      meterRef.current.arm();
+      webLevelDetachRef.current = attachMediaStreamLevelTap(stream, (n) =>
+        meterRef.current.push(n),
+      );
     },
     [stopLevelMeter],
   );
@@ -256,5 +232,15 @@ export function useWhisperDictation() {
     }
   }, [busy, collectBlob]);
 
-  return { recording, busy, error, level, start, cancel, stopAndTranscribe };
+  return {
+    recording,
+    busy,
+    error,
+    level,
+    bars,
+    levelMode,
+    start,
+    cancel,
+    stopAndTranscribe,
+  };
 }

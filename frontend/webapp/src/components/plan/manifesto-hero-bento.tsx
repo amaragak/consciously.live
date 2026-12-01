@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { IconLoader2, IconPencil } from "@tabler/icons-react";
 import { Plus, Star } from "lucide-react";
@@ -7,6 +7,7 @@ import {
   LIGHT_ACCENT_TEXT,
   MANIFESTO_EYEBROW_CLASS,
 } from "@/components/plan/manifesto-section";
+import { SelectChevron } from "@/components/select-chevron";
 import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
@@ -375,6 +376,7 @@ export function ManifestoHeroBento({
   addBusy,
   addError,
   onToggleFavourite,
+  storySlot,
 }: {
   items: VisionBoardItem[];
   urls: Record<string, string>;
@@ -391,6 +393,8 @@ export function ManifestoHeroBento({
   addBusy: boolean;
   addError: string | null;
   onToggleFavourite: (id: string) => void;
+  /** Always-on Story card — sits after manifesto, before vision board. */
+  storySlot?: ReactNode;
 }) {
   const ordered = useMemo(
     () => visionPickOrder(items).map((item) => toHero(item, urls)),
@@ -433,17 +437,12 @@ export function ManifestoHeroBento({
   const hasStatement = Boolean(statement);
 
   return (
-    <section aria-label="Vision board">
+    <section aria-label="Vision board" className="flex flex-col gap-3.5">
       <style>{`@keyframes hero-tile-fade{from{opacity:0}to{opacity:1}}`}</style>
       <h1 className="sr-only">Manifesto</h1>
-      <div
-        className={`grid items-stretch gap-1.5 xl:grid-cols-[5fr_7fr] ${
-          editing ? "xl:min-h-[300px]" : "xl:h-[300px]"
-        }`}
-      >
-        <div className="relative overflow-hidden rounded-2xl bg-[var(--deep)] text-white">
-          <div className="navy-paisley-plate" aria-hidden />
-          <div className="relative z-[1] flex flex-col justify-center gap-4 px-5 py-[22px] md:px-8 md:py-[30px]">
+      <div className="relative overflow-hidden rounded-2xl bg-[var(--deep)] text-white">
+        <div className="navy-paisley-plate" aria-hidden />
+        <div className="relative z-[1] flex flex-col justify-center gap-4 px-5 py-[22px] md:px-8 md:py-[30px]">
           {hasStatement ? (
             <button
               type="button"
@@ -564,9 +563,24 @@ export function ManifestoHeroBento({
               </Link>
             </div>
           ) : null}
-          </div>
         </div>
+      </div>
 
+      {storySlot}
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3 px-0.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]">
+            Your vision board
+          </h2>
+          <Link
+            to="/manifest/vision-board"
+            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-2 text-[13px] font-semibold text-foreground"
+          >
+            Open
+            <SelectChevron direction="right" />
+          </Link>
+        </div>
         <BentoSlots
           shown={shown}
           total={ordered.length}
@@ -575,7 +589,7 @@ export function ManifestoHeroBento({
           loading={loading && ordered.length === 0}
           onSwap={swapWith}
           onToggleFavourite={onToggleFavourite}
-          className="hidden h-[220px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-1.5 overflow-hidden rounded-2xl md:grid xl:h-full"
+          className="hidden h-[220px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-1.5 overflow-hidden rounded-2xl md:grid xl:h-[300px]"
         />
         <MobileRow
           shown={shown}
