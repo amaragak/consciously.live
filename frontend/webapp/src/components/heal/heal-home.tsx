@@ -38,18 +38,9 @@ import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
 
 const HOW_IT_WORKS = [
-  {
-    title: "Name it",
-    body: "A short guided chat finds the thought behind it: what brings it up, where you feel it, what it stops you doing.",
-  },
-  {
-    title: "Work on it",
-    body: "Guided practices, a few minutes each: question the thought, write a letter you won't send, say what you'd tell a friend.",
-  },
-  {
-    title: "See it change",
-    body: "Quick check-ins and how often it comes up in your journal, shown over weeks. Meditations made from it.",
-  },
+  { title: "Name it", body: "Find the thought behind it." },
+  { title: "Work on it", body: "Short guided practices." },
+  { title: "See it change", body: "Track how it shifts over weeks." },
 ] as const;
 
 type Intake = {
@@ -119,21 +110,19 @@ export function HealHome() {
         <>
           <section
             data-dash-reveal
-            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 py-[22px] md:px-7 md:py-6"
+            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 py-4 md:px-7 md:py-6"
             style={{ backgroundColor: "#0F1B2D" }}
           >
-            <div className="relative flex flex-col gap-3">
+            <div className="relative flex flex-col gap-2.5 md:gap-3">
               <h2 className="font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
                 Work through what&apos;s weighing on you
               </h2>
-              <p className="max-w-xl text-[15px] leading-[1.55] text-[rgb(246_241_231_/_0.82)]">
-                A break-up, a loss, a regret, or a thought about yourself that keeps
-                coming back. Heal gives each one its own place to work through, step
-                by step.
+              <p className="max-w-xl text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px] md:leading-[1.55]">
+                A break-up, a loss, or a thought that keeps coming back.
               </p>
               {/* Mobile: Start only. Desktop: one-line field + Start. */}
               <form
-                className="mt-1 flex flex-col gap-3 md:flex-row md:items-center"
+                className="mt-0.5 flex flex-col gap-2.5 md:mt-1 md:flex-row md:items-center md:gap-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   startIntake(heroDraft);
@@ -147,7 +136,7 @@ export function HealHome() {
                 />
                 <button
                   type="submit"
-                  className={`${HEAL_PRIMARY} h-12 w-full text-[15.5px] md:w-auto md:shrink-0 md:px-6`}
+                  className={`${HEAL_PRIMARY} h-11 w-full text-[15px] md:h-12 md:w-auto md:shrink-0 md:px-6 md:text-[15.5px]`}
                 >
                   Start
                 </button>
@@ -162,43 +151,69 @@ export function HealHome() {
               onClick={() =>
                 startIntake(journalSuggest.name, journalSuggest.key)
               }
-              className="mt-3 flex w-full cursor-pointer flex-col gap-1 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3.5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:mt-4"
+              className="mt-2.5 flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:mt-4 sm:gap-1 sm:py-3.5"
             >
               <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-heal-accent">
                 From your journal
               </span>
-              <span className="text-[15px] leading-snug text-foreground">
+              <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
                 <strong className="font-semibold">{journalSuggest.name}</strong> has
                 come up in {journalSuggest.entryCount} entries. Start with that?
               </span>
             </button>
           ) : null}
 
-          <section data-dash-reveal className="mt-6 sm:mt-8">
+          <section data-dash-reveal className="mt-4 sm:mt-8">
             <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-heal-accent">
               How it works
             </p>
-            <ul className="mt-3 flex flex-col gap-2 md:grid md:grid-cols-3 md:gap-3">
+            {/* Mobile: one card, three compact rows. Desktop: three cards. */}
+            <ul className="mt-2 hidden gap-3 md:mt-3 md:grid md:grid-cols-3">
               {HOW_IT_WORKS.map((step, index) => (
                 <li
                   key={step.title}
                   className="rounded-2xl border border-border bg-card px-4 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
                 >
-                  <p className="font-display text-[18px] leading-snug text-foreground">
+                  <p className="text-[15px] font-semibold leading-snug text-foreground">
                     <span className="text-heal-accent">{index + 1}. </span>
                     {step.title}
                   </p>
-                  <p className="mt-2 text-[14px] leading-relaxed text-muted">
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-muted">
                     {step.body}
                   </p>
                 </li>
               ))}
             </ul>
+            <div className="mt-2 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] md:hidden">
+              {HOW_IT_WORKS.map((step, index) => (
+                <div
+                  key={step.title}
+                  className={`flex items-start gap-3 px-3.5 py-3 ${
+                    index > 0 ? "border-t border-border" : ""
+                  }`}
+                >
+                  <span
+                    className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-heal-tint text-[11px] font-semibold text-heal-accent"
+                    aria-hidden
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold leading-snug text-foreground">
+                      {step.title}
+                    </span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+                      {step.body}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </section>
 
           <p
             data-dash-reveal
-            className="mt-6 text-[12.5px] leading-relaxed text-muted sm:mt-8"
+            className="mt-3 text-[12px] leading-relaxed text-muted sm:mt-8 sm:text-[12.5px]"
           >
             Heal is support, not therapy. If you&apos;re struggling, talk to someone:
             Samaritans 116 123, free, any time.{" "}
