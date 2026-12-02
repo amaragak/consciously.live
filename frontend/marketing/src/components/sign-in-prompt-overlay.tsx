@@ -1,28 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
-import {
-  ensureMedimadeSession,
-  getMedimadeApiBase,
-  getMedimadeSessionDisplayName,
-  getMedimadeSessionEmail,
-  getMedimadeSessionJwt,
-  loginAsMedimadeGuest,
-  requestMedimadeMagicLink,
-} from "@/lib/medimade-api";
-import {
-  rememberAuthNext,
-  safeAuthNext,
-  postAuthDestination,
-} from "@/lib/app-routes";
-import {
-  exitMarketingPreviewMode,
-  preservedSessionLabel,
-} from "@/lib/marketing-preview";
-import { navigateAuthDestination } from "@/lib/spa-handoff";
+import { Suspense, useEffect } from "react";
+import { appHref } from "@/lib/app-origins";
 import { useAuthLoginHref } from "@/lib/auth-login-href";
+import { rememberAuthNext, safeAuthNext } from "@/lib/app-routes";
 
 type Props = {
   /** Called when the overlay should close without signing in. */
@@ -31,108 +13,19 @@ type Props = {
   nextPath: string;
 };
 
+/**
+ * Marketing gate: send people to the SPA for sign-in / guest (no local session).
+ */
 function SignInPromptInner({ onDismiss, nextPath }: Props) {
-  const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [guestBusy, setGuestBusy] = useState(false);
-  const [resumeBusy, setResumeBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const [resumeLabel, setResumeLabel] = useState<string | null>(null);
-
-  const base = getMedimadeApiBase();
   const next = safeAuthNext(nextPath, "/");
   const loginHref = useAuthLoginHref(
     `/login?mode=signup&next=${encodeURIComponent(next)}`,
   );
-  const anyBusy = busy || guestBusy || resumeBusy;
+  const guestHref = appHref(`/login?guest=1&next=${encodeURIComponent(next)}`);
 
   useEffect(() => {
     rememberAuthNext(next);
   }, [next]);
-
-  useEffect(() => {
-    const sync = () => {
-      if (!getMedimadeSessionJwt()) {
-        setResumeLabel(null);
-        return;
-      }
-      setResumeLabel(
-        preservedSessionLabel(
-          getMedimadeSessionDisplayName(),
-          getMedimadeSessionEmail(),
-        ),
-      );
-    };
-    sync();
-    window.addEventListener("medimade-session-changed", sync);
-    return () => window.removeEventListener("medimade-session-changed", sync);
-  }, []);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSent(false);
-    setBusy(true);
-    try {
-      rememberAuthNext(next);
-      await requestMedimadeMagicLink(email);
-      setSent(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send link");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function continueAsGuest() {
-    setError(null);
-    setGuestBusy(true);
-    try {
-      await loginAsMedimadeGuest();
-      exitMarketingPreviewMode();
-      rememberAuthNext(next);
-      const ok = await navigateAuthDestination(postAuthDestination(next));
-      if (!ok) {
-        setError(
-          "Guest session started, but the app handoff isn’t available yet.",
-        );
-        setGuestBusy(false);
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not start guest session",
-      );
-      setGuestBusy(false);
-    }
-  }
-
-  async function resumeSession() {
-    setError(null);
-    setResumeBusy(true);
-    try {
-      exitMarketingPreviewMode();
-      await ensureMedimadeSession();
-      if (!getMedimadeSessionJwt()) {
-        throw new Error("Session expired — sign in again");
-      }
-      rememberAuthNext(next);
-      const dest = postAuthDestination(next);
-      if (/^https?:\/\//i.test(dest)) {
-        const ok = await navigateAuthDestination(dest);
-        if (!ok) {
-          setError("Could not open the app (session handoff unavailable).");
-          setResumeBusy(false);
-        }
-        return;
-      }
-      router.replace(dest);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not resume session");
-      setResumeBusy(false);
-    }
-  }
 
   return (
     <div
@@ -155,114 +48,28 @@ function SignInPromptInner({ onDismiss, nextPath }: Props) {
           Sign in to continue
         </h2>
         <p className="mt-2 text-sm text-muted">
-          That page is for signed-in accounts. Sign in or continue as guest to
-          open it.
+          That page is for signed-in accounts. Sign in or continue as guest in
+          the app.
         </p>
-
-        {!base ? (
-          <p className="mt-6 text-sm text-muted">
-            Sign-in isn’t configured in this environment.
-          </p>
-        ) : sent ? (
-          <p className="mt-6 rounded-xl border border-border bg-background p-4 text-sm text-foreground">
-            Check your email for a sign-in link. After you open it, we’ll bring
-            you back here.
-          </p>
-        ) : (
-          <form onSubmit={onSubmit} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="signin-prompt-email"
-                className="block text-sm font-medium text-foreground"
-              >
-                Email
-              </label>
-              <input
-                id="signin-prompt-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(ev) => setEmail(ev.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-base"
-                placeholder="you@example.com"
-              />
-            </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
-            <button
-              type="submit"
-              disabled={anyBusy}
-              className="w-full rounded-xl accent-fill-gradient px-4 py-2.5 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {busy ? "Sending…" : "Email me a link"}
-            </button>
-          </form>
-        )}
-
-        {base && !sent ? (
-          <>
-            <div className="relative my-6">
-              <div className="absolute inset-0 flex items-center" aria-hidden>
-                <div className="w-full border-t border-border" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase tracking-wide">
-                <span className="bg-card px-3 text-muted">or</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={anyBusy}
-              onClick={() => void continueAsGuest()}
-              className="w-full cursor-pointer rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-2 disabled:opacity-50"
-            >
-              {guestBusy ? "Starting…" : "Continue as guest"}
-            </button>
-            {resumeLabel ? (
-              <>
-                <div className="relative my-6">
-                  <div
-                    className="absolute inset-0 flex items-center"
-                    aria-hidden
-                  >
-                    <div className="w-full border-t border-border" />
-                  </div>
-                  <div className="relative flex justify-center text-xs uppercase tracking-wide">
-                    <span className="bg-card px-3 text-muted">or</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={anyBusy}
-                  onClick={() => void resumeSession()}
-                  className="w-full cursor-pointer rounded-xl border border-accent/50 bg-accent-soft/30 px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent-soft/50 disabled:opacity-50"
-                >
-                  {resumeBusy ? "Opening…" : `Open app as ${resumeLabel}`}
-                </button>
-                <p className="mt-2 text-center text-xs text-muted">
-                  Resume the session you left when viewing the marketing page.
-                </p>
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        <div className="mt-6 flex items-center justify-between gap-3 text-sm">
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="cursor-pointer text-muted underline-offset-2 hover:text-foreground hover:underline"
-          >
-            Stay on this page
-          </button>
-          <Link
-            href={loginHref}
-            className="text-accent-link underline-offset-2 hover:underline"
-            onClick={() => rememberAuthNext(next)}
-          >
-            Full sign-in page
-          </Link>
-        </div>
+        <a
+          href={loginHref}
+          className="mt-6 flex w-full items-center justify-center rounded-xl accent-fill-gradient px-4 py-2.5 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
+        >
+          Sign in
+        </a>
+        <a
+          href={guestHref}
+          className="mt-3 flex w-full cursor-pointer items-center justify-center rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-2"
+        >
+          Continue as guest
+        </a>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="mt-4 w-full text-center text-sm text-muted hover:text-foreground"
+        >
+          Stay on this page
+        </button>
       </div>
     </div>
   );

@@ -11,24 +11,20 @@ import {
   getMedimadeSessionJwt,
   isMedimadeAccessJwtUsable,
 } from "@/lib/auth-session";
-import {
-  consumeAuthHandoffFromUrl,
-  hasPendingAuthHandoff,
-} from "@/lib/spa-handoff";
 import { markNativeAppReady } from "@/lib/native/native-bridge";
 import { MvpFlagsProvider } from "@/lib/mvp-flags";
 import { LoggedOutShell } from "./logged-out-shell";
 
 /**
  * Pure SPA auth gate — no SSR/hydration tricks.
- * A known session paints the app at once. A handoff or refresh can wait, but
- * that wait is blank: the home page is not a list, so it does not get list cards.
+ * A known session paints the app at once. A refresh can wait, but that wait is
+ * blank: the home page is not a list, so it does not get list cards.
  * The wait cannot sit forever if the session call never returns.
  */
 export function AppShell() {
   const location = useLocation();
   const [authState, setAuthState] = useState<"pending" | "in" | "out">(() =>
-    hasPendingAuthHandoff() ? "pending" : bootMedimadeAuthGate(),
+    bootMedimadeAuthGate(),
   );
   /** Native sign-in still has a step to show after the session exists. */
   const [nativeAuthHold, setNativeAuthHold] = useState(false);
@@ -47,12 +43,6 @@ export function AppShell() {
     }, 8_000);
     void (async () => {
       try {
-        const fromHandoff = await consumeAuthHandoffFromUrl();
-        if (cancelled) return;
-        if (fromHandoff) {
-          settle("in");
-          return;
-        }
         const valid = await ensureMedimadeSession();
         const inApp =
           valid && isMedimadeAccessJwtUsable(getMedimadeSessionJwt());
@@ -71,8 +61,6 @@ export function AppShell() {
 
   useEffect(() => {
     const sync = () => {
-      // Don't flip to "out" while a handoff redeem is still finishing.
-      if (hasPendingAuthHandoff()) return;
       void ensureMedimadeSession().then((valid) => {
         const inApp =
           valid && isMedimadeAccessJwtUsable(getMedimadeSessionJwt());
@@ -84,8 +72,8 @@ export function AppShell() {
   }, []);
 
   if (authState === "pending") {
-    // Native keeps its launch screen up. Web stays blank for a handoff or
-    // refresh — not a stack of list cards in place of the home page.
+    // Native keeps its launch screen up. Web stays blank for a refresh —
+    // not a stack of list cards in place of the home page.
     return null;
   }
 

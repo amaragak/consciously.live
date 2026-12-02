@@ -1,5 +1,7 @@
 "use client";
 
+import { appHref } from "@/lib/app-origins";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useLayoutEffect, useState, type ReactNode } from "react";
@@ -29,7 +31,7 @@ const MOBILE_CARD =
 const CARD_LABEL = `m-0 text-[10px] font-normal uppercase tracking-[1.4px] ${GOLD}`;
 const HAIRLINE = "h-px bg-[var(--hv2-card-border)]";
 
-const CTA_HREF = `/login?mode=signup&next=${encodeURIComponent("/manifest")}`;
+const CTA_HREF = appHref(`/login?mode=signup&next=${encodeURIComponent("/manifest")}`);
 
 const VISION_IMAGES = [
   "/demo/vision-board/demo-vision-work.png",

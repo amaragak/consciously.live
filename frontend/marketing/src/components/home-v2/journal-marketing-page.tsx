@@ -1,5 +1,7 @@
 "use client";
 
+import { appHref } from "@/lib/app-origins";
+
 import Link from "next/link";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import "@/components/home-v2/home-v2.css";
@@ -29,7 +31,7 @@ const MOBILE_CARD =
 const CARD_LABEL = `m-0 text-[10px] font-normal uppercase tracking-[1.4px] ${GOLD}`;
 const HAIRLINE = "h-px bg-[var(--hv2-card-border)]";
 
-const WRITE_HREF = `/login?mode=signup&next=${encodeURIComponent("/journal")}`;
+const WRITE_HREF = appHref(`/login?mode=signup&next=${encodeURIComponent("/journal")}`);
 
 const PAPER_PAGES = [
   { bg: "#E8DFC8", label: "page 1" },

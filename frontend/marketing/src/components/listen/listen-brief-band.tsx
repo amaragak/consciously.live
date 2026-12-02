@@ -6,6 +6,7 @@ import {
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
 } from "@/lib/medimade-api";
+import { appHref } from "@/lib/app-origins";
 import { marketingSignInUrl } from "@/lib/app-routes";
 import { createMeditationHref } from "@/lib/create-meditation-path";
 import { startHomepageOneShotGeneration } from "@/lib/homepage-one-shot-handoff";
@@ -103,7 +104,7 @@ export function ListenBriefBand({
         <p className="m-0 text-[14px] text-[var(--hv2-on-navy-muted)]">
           Already have an account?{" "}
           <a
-            href="/login"
+            href={appHref("/login")}
             className="text-[var(--hv2-gold)] hover:underline"
           >
             Sign in

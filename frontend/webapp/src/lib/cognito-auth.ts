@@ -3,6 +3,7 @@
  * After Cognito returns, we exchange the ID token for a Medimade session JWT.
  */
 
+import { setMedimadeSession } from "@/lib/auth-session";
 import {
   exchangeCognitoIdToken,
   fetchCognitoAuthConfig,
@@ -195,4 +196,18 @@ export async function completeCognitoHostedLogin(
   const next = pkce.next;
   clearPkce();
   return { session, next, config };
+}
+
+/** Exchange a Cognito ID token for the Consciously session used by the app. */
+export async function establishCognitoSession(
+  idToken: string,
+): Promise<MedimadeMagicLinkVerifyResult> {
+  const session = await exchangeCognitoIdToken(idToken);
+  setMedimadeSession(
+    session.token,
+    session.email,
+    session.displayName,
+    session.refreshToken ?? null,
+  );
+  return session;
 }

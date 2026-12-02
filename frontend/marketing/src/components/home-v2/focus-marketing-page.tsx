@@ -1,5 +1,7 @@
 "use client";
 
+import { appHref } from "@/lib/app-origins";
+
 import Link from "next/link";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import "@/components/home-v2/home-v2.css";
@@ -29,7 +31,7 @@ const HAIRLINE = "h-px bg-[var(--hv2-card-border)]";
 const CHECK =
   "h-3.5 w-3.5 shrink-0 rounded border-[1.5px] border-[var(--hv2-line)] box-border";
 
-const CTA_HREF = `/login?mode=signup&next=${encodeURIComponent("/focus")}`;
+const CTA_HREF = appHref(`/login?mode=signup&next=${encodeURIComponent("/focus")}`);
 
 function WaveBars() {
   const heights = [

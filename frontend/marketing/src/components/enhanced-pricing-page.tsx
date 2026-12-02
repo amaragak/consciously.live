@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PricingPlansPanel } from "@/components/pricing-plans-panel";
+import { appHref } from "@/lib/app-origins";
 import type { BillingPriceKey } from "@/lib/medimade-api";
 
 function coerceCheckout(raw: string | null): BillingPriceKey | null {
@@ -31,7 +32,9 @@ export function EnhancedPricingPage() {
           window.location.href = "/journal/entries";
         }}
         loginHrefBuilder={(priceKey) =>
-          `/login?next=${encodeURIComponent(`/pricing?checkout=${priceKey}`)}`
+          appHref(
+            `/login?next=${encodeURIComponent(`/pricing?checkout=${priceKey}`)}`,
+          )
         }
       />
 

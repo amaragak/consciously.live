@@ -5,7 +5,7 @@ import { setMedimadeSession } from "@/lib/medimade-api";
 
 /**
  * Cognito Hosted UI return URL for app.consciously.live / localhost:5173.
- * Marketing login is the primary entry; this keeps the registered callback alive.
+ * SPA login is the primary entry; this completes the Hosted UI code exchange.
  */
 export function CognitoCallbackPage() {
   const navigate = useNavigate();

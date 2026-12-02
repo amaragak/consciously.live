@@ -7,6 +7,7 @@ import {
   getMedimadeSessionJwt,
   type BillingPriceKey,
 } from "@/lib/medimade-api";
+import { appHref } from "@/lib/app-origins";
 import {
   getSessionPrivileges,
   type ConsciouslyPlan,
@@ -84,7 +85,7 @@ function planRank(plan: ConsciouslyPlan): number {
 
 function loginHrefForCheckout(priceKey: BillingPriceKey): string {
   const next = `/pricing?checkout=${priceKey}`;
-  return `/login?next=${encodeURIComponent(next)}`;
+  return appHref(`/login?next=${encodeURIComponent(next)}`);
 }
 
 /**
@@ -252,7 +253,7 @@ export function PricingPlansPanel({
                         onClick={() => {
                           if (onEssentials) onEssentials();
                           else if (!signedIn) {
-                            window.location.href = "/login";
+                            window.location.href = appHref("/login");
                           }
                         }}
                         className="inline-flex w-full cursor-pointer items-center justify-center rounded-full border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground transition-opacity hover:opacity-90"

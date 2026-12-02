@@ -14,6 +14,7 @@ import {
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
 } from "@/lib/medimade-api";
+import { appHref } from "@/lib/app-origins";
 import { marketingSignInUrl } from "@/lib/app-routes";
 import { createMeditationHref } from "@/lib/create-meditation-path";
 import { startHomepageOneShotGeneration } from "@/lib/homepage-one-shot-handoff";
@@ -342,7 +343,7 @@ export function HomeV2AuthActions({
 }) {
   const [signedIn, setSignedIn] = useState(false);
   const [dashboardBusy, setDashboardBusy] = useState(false);
-  const loginHref = "/login";
+  const loginHref = appHref("/login");
 
   useEffect(() => {
     const sync = () => setSignedIn(hasSession());

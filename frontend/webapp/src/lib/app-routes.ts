@@ -198,23 +198,32 @@ export function signedInDestinationForMarketingRoot(
 }
 
 /**
- * After auth: open the SPA for `/` (dashboard), marketing section roots, and
- * SPA-moved paths. Other marketing pages stay on marketing.
+ * After auth on the SPA: stay on this origin. Map legacy marketing roots to
+ * app paths when needed.
  */
 export function postAuthDestination(fallback = "/"): string {
   const next = consumeAuthNext(fallback);
   const path = normalizeAppPathname(next);
 
-  if (path === "/") {
-    return appHref("/");
-  }
+  if (path === "/") return "/";
 
   const fromRoot = signedInDestinationForMarketingRoot(path);
-  if (fromRoot) return fromRoot;
+  if (fromRoot) {
+    // Strip absolute app origin if the helper still returns one.
+    if (fromRoot.startsWith("http")) {
+      try {
+        const u = new URL(fromRoot);
+        return `${u.pathname}${u.search}` || "/";
+      } catch {
+        return "/";
+      }
+    }
+    return fromRoot;
+  }
 
   if (isSpaAppPath(next)) {
-    return appHref(spaPathForAppPath(next));
+    return spaPathForAppPath(next);
   }
-  return next;
+  return safeAuthNext(next, "/");
 }
 

@@ -13,6 +13,7 @@ import {
 import { HomeV2ToolIcon } from "@/components/home-v2/home-v2-tool-icon";
 import { TOOL_MARKETING } from "@/components/home-v2/tool-marketing-copy";
 import { TOOL_MARKETING_VIGNETTES } from "@/components/home-v2/tool-vignettes";
+import { appHref } from "@/lib/app-origins";
 
 const BANDS = [
   "home-v2-band--a",
@@ -24,7 +25,9 @@ const BANDS = [
 export function ToolMarketingPage({ tool }: { tool: HomeV2ToolId }) {
   const meta = HOME_V2_TOOLS.find((t) => t.id === tool)!;
   const copy = TOOL_MARKETING[tool];
-  const signupHref = `/login?mode=signup&next=${encodeURIComponent(meta.href)}`;
+  const signupHref = appHref(
+    `/login?mode=signup&next=${encodeURIComponent(meta.href)}`,
+  );
 
   return (
     <HomeV2ScrollChrome>

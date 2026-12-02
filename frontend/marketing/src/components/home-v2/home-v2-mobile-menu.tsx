@@ -7,6 +7,7 @@ import {
   HOME_V2_START_FREE_HREF,
   type HomeV2ToolId,
 } from "@/components/home-v2/constants";
+import { appHref } from "@/lib/app-origins";
 import {
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
@@ -342,7 +343,7 @@ export function HomeV2MobileMenu({
                   Start free
                 </Link>
                 <Link
-                  href="/login"
+                  href={appHref("/login")}
                   tabIndex={open ? undefined : -1}
                   className="inline-flex h-11 items-center justify-center text-[15px] text-[var(--hv2-on-navy)]"
                   onClick={() => closeWithNav()}

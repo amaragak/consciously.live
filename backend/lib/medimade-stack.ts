@@ -297,7 +297,7 @@ export class MedimadeStack extends cdk.Stack {
 
     const authWebappOrigin =
       (this.node.tryGetContext("authWebappOrigin") as string | undefined)?.trim() ||
-      "https://consciously.live";
+      "https://app.consciously.live";
     const authEmailFrom =
       (this.node.tryGetContext("authEmailFrom") as string | undefined)?.trim() ||
       process.env.CONSCIOUSLY_AUTH_EMAIL_FROM?.trim() ||

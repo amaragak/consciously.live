@@ -73,6 +73,8 @@ import { PricingSuccessPage } from "./pages/pricing-success-page";
 import { SoundsPage } from "./pages/sounds-page";
 import { LoggedOutShell } from "./shell/logged-out-shell";
 import { CognitoCallbackPage } from "./pages/cognito-callback-page";
+import AuthVerifyPage from "./pages/auth-verify-page";
+import AuthCompleteProfilePage from "./pages/auth-complete-profile-page";
 import { NATIVE_DEV_TOOLS_ENABLED } from "./lib/native/native-bridge";
 
 /** Dev / internal builds only — production drops the route and its chunk. */
@@ -260,6 +262,8 @@ export function App() {
       </Route>
       <Route path="login" element={<LoggedOutShell />} />
       <Route path="auth/cognito/callback" element={<CognitoCallbackPage />} />
+      <Route path="auth/verify" element={<AuthVerifyPage />} />
+      <Route path="auth/complete-profile" element={<AuthCompleteProfilePage />} />
       {DevAudioPage ? (
         <Route
           path="dev/audio"

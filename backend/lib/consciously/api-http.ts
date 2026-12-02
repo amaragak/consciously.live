@@ -48,7 +48,7 @@ export const CONSCIOUSLY_HTTP_API_CORS_ORIGINS = [
 export function resolveAuthWebappOrigin(scope: Construct): string {
   return (
     (scope.node.tryGetContext("authWebappOrigin") as string | undefined)?.trim() ||
-    "https://consciously.live"
+    "https://app.consciously.live"
   );
 }
 

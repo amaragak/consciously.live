@@ -10,6 +10,7 @@ import {
   HOME_V2_TOOLS,
   type HomeV2ToolId,
 } from "@/components/home-v2/constants";
+import { appHref } from "@/lib/app-origins";
 import {
   HOME_V2_SITE_HEADER_SECONDARY,
   HomeV2SiteHeader,
@@ -34,7 +35,9 @@ function resolveNav(pathname: string): {
       verbLabel: tool.label,
       activeTool: tool.id,
       activeSecondary: null,
-      ctaHref: `/login?mode=signup&next=${encodeURIComponent(tool.href)}`,
+      ctaHref: appHref(
+        `/login?mode=signup&next=${encodeURIComponent(tool.href)}`,
+      ),
       ctaLabel: tool.stickyCta,
     };
   }

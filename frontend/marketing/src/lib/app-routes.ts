@@ -185,19 +185,15 @@ export function marketingFallbackForPath(pathname: string): string {
 }
 
 /**
- * Build marketing URL with sign-in overlay + return path.
- * e.g. /manifest?signin=1&next=%2Fmanifest%2Fmy
+ * SPA login URL with return path (auth no longer lives on marketing).
  */
 export function marketingSignInUrl(
   pathname: string,
   search = "",
 ): string {
   const full = `${pathname}${search || ""}`;
-  const marketing = marketingFallbackForPath(pathname);
-  const params = new URLSearchParams();
-  params.set("signin", "1");
-  params.set("next", safeAuthNext(full, marketing));
-  return `${marketing}?${params.toString()}`;
+  const next = safeAuthNext(full, marketingFallbackForPath(pathname));
+  return appHref(`/login?next=${encodeURIComponent(next)}`);
 }
 
 export function isPublicAuthPath(pathname: string): boolean {

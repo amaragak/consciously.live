@@ -13,9 +13,9 @@ import {
   getMedimadeSessionEmail,
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
-  loginAsMedimadeGuest,
 } from "@/lib/medimade-api";
 import { useAuthLoginHref } from "@/lib/auth-login-href";
+import { appHref } from "@/lib/app-origins";
 import {
   exitMarketingPreviewMode,
   isMarketingPreviewMode,
@@ -176,25 +176,12 @@ export function SiteHeader() {
     if (mobileMenuRef.current) mobileMenuRef.current.open = false;
   };
 
-  /** Always performs a fresh guest login (JWT in localStorage — cookies optional). */
-  async function previewAsGuest() {
+  /** Guest login runs on the SPA (no marketing session / handoff). */
+  function previewAsGuest() {
     setGuestBusy(true);
     setGuestError(null);
-    try {
-      await loginAsMedimadeGuest();
-      exitMarketingPreviewMode();
-      const ok = await navigateToSpa("/");
-      if (!ok) {
-        // Handoff unavailable — stay on marketing signed in.
-        window.location.assign("/");
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Guest login failed";
-      console.error("[preview-as-guest]", err);
-      setGuestError(msg);
-      setGuestBusy(false);
-    }
+    exitMarketingPreviewMode();
+    window.location.assign(appHref("/login?guest=1"));
   }
 
   async function goToDashboard() {
@@ -289,7 +276,7 @@ export function SiteHeader() {
               <AlphaChromeButton
                 disabled={guestBusy}
                 title="Alpha — signs in as the shared guest account"
-                onClick={() => void previewAsGuest()}
+                onClick={() => previewAsGuest()}
               >
                 {guestBusy ? "…" : "Guest"}
               </AlphaChromeButton>
@@ -335,7 +322,7 @@ export function SiteHeader() {
                     type="button"
                     disabled={guestBusy}
                     onClick={() => {
-                      void previewAsGuest();
+                      previewAsGuest();
                       closeMobile();
                     }}
                     className="block w-full px-4 py-2 text-left font-mono text-[10px] font-semibold uppercase tracking-wide text-[#86198e] hover:bg-accent-soft/50"
@@ -413,7 +400,7 @@ export function SiteHeader() {
                 className="shrink-0"
                 disabled={guestBusy}
                 title="Alpha — signs in as the shared guest account"
-                onClick={() => void previewAsGuest()}
+                onClick={() => previewAsGuest()}
               >
                 {guestBusy ? "Starting…" : "Preview app as guest"}
               </AlphaChromeButton>
