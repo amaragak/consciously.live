@@ -20,12 +20,20 @@ export function emailProvider(): EmailProvider {
   return process.env.EMAIL_PROVIDER?.trim().toLowerCase() === "ses" ? "ses" : "brevo";
 }
 
+function isGuestDemoEmail(email: string): boolean {
+  return /^guest(?:0*[1-9]\d*)?@consciously\.live$/i.test(email.trim());
+}
+
 /** Send from the configured provider and sender. Throws on failure. */
 export async function sendTransactionalEmail(params: {
   toEmail: string;
   subject: string;
   text: string;
 }): Promise<{ provider: EmailProvider; messageId?: string }> {
+  // Demo guest accounts never receive mail (no real mailbox).
+  if (isGuestDemoEmail(params.toEmail)) {
+    return { provider: emailProvider(), messageId: "suppressed-guest" };
+  }
   const fromName = process.env.EMAIL_FROM_NAME?.trim() || "Consciously";
   if (emailProvider() === "ses") {
     const fromEmail = process.env.EMAIL_FROM?.trim();

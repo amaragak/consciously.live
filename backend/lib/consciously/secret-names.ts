@@ -20,3 +20,6 @@ export const STRIPE_WEBHOOK_SECRET_NAME = "medimade/STRIPE_WEBHOOK_SECRET";
  * Price IDs are not highly sensitive but live with other Stripe config in SM.
  */
 export const STRIPE_PRICES_SECRET_NAME = "medimade/STRIPE_PRICES";
+/** Shared password for all password-guest demo accounts (guest@ / guest02@…). */
+export const GUEST_ACCOUNT_PASSWORD_SECRET_NAME =
+  "medimade/GUEST_ACCOUNT_PASSWORD";

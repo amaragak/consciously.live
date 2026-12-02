@@ -52,7 +52,11 @@ export type AssistantActionName =
   | "stop_focus"
   | "navigate"
   | "get_daily_status"
-  | "put_daily_check";
+  | "put_daily_check"
+  | "propose_heal"
+  | "propose_tracker"
+  | "propose_life_area"
+  | "propose_journal";
 
 export type AssistantAction =
   | {
@@ -209,6 +213,38 @@ export type AssistantAction =
       name: "put_daily_check";
       key: "gratitude" | "meditation" | "lifeArea";
       done: boolean;
+    }
+  | {
+      name: "propose_heal";
+      title: string;
+      journalIds?: string;
+      messageIds?: string;
+      chatCount?: number;
+    }
+  | {
+      name: "propose_tracker";
+      title: string;
+      journalIds?: string;
+      messageIds?: string;
+      chatCount?: number;
+      lifeAreaId?: string;
+      lifeAreaTitle?: string;
+      parentTaskId?: string;
+      parentTaskTitle?: string;
+    }
+  | {
+      name: "propose_life_area";
+      title: string;
+      journalIds?: string;
+      messageIds?: string;
+      chatCount?: number;
+    }
+  | {
+      name: "propose_journal";
+      title: string;
+      journalIds?: string;
+      messageIds?: string;
+      chatCount?: number;
     };
 
 const ACTION_RE =
@@ -746,6 +782,46 @@ function coerceAction(
     if (!key) return null;
     return { name: "put_daily_check", key, done };
   }
+  if (
+    name === "propose_heal" ||
+    name === "propose_tracker" ||
+    name === "propose_life_area" ||
+    name === "propose_journal"
+  ) {
+    const title = optStr(params, "title", "name");
+    if (!title) return null;
+    const journalIds = optStr(params, "journalIds", "journals", "entryIds");
+    const messageIds = optStr(params, "messageIds", "messages");
+    const chatCount = optInt(params, "chatCount", "times", "count");
+    if (name === "propose_tracker") {
+      return {
+        name: "propose_tracker",
+        title,
+        ...(journalIds ? { journalIds } : {}),
+        ...(messageIds ? { messageIds } : {}),
+        ...(chatCount != null ? { chatCount } : {}),
+        ...(optStr(params, "lifeAreaId")
+          ? { lifeAreaId: optStr(params, "lifeAreaId") }
+          : {}),
+        ...(optStr(params, "lifeAreaTitle", "area")
+          ? { lifeAreaTitle: optStr(params, "lifeAreaTitle", "area") }
+          : {}),
+        ...(optStr(params, "parentTaskId", "parentId")
+          ? { parentTaskId: optStr(params, "parentTaskId", "parentId") }
+          : {}),
+        ...(optStr(params, "parentTaskTitle", "parent")
+          ? { parentTaskTitle: optStr(params, "parentTaskTitle", "parent") }
+          : {}),
+      };
+    }
+    return {
+      name,
+      title,
+      ...(journalIds ? { journalIds } : {}),
+      ...(messageIds ? { messageIds } : {}),
+      ...(chatCount != null ? { chatCount } : {}),
+    };
+  }
   return null;
 }
 
@@ -955,6 +1031,34 @@ export function encodeAssistantAction(action: AssistantAction): string {
       return `[[ACTION:get_daily_status]]`;
     case "put_daily_check":
       return `[[ACTION:put_daily_check|key=${enc(action.key)}|done=${action.done}]]`;
+    case "propose_heal":
+      add("title", action.title);
+      add("journalIds", action.journalIds);
+      add("messageIds", action.messageIds);
+      add("chatCount", action.chatCount);
+      return `[[ACTION:propose_heal|${parts.join("|")}]]`;
+    case "propose_tracker":
+      add("title", action.title);
+      add("journalIds", action.journalIds);
+      add("messageIds", action.messageIds);
+      add("chatCount", action.chatCount);
+      add("lifeAreaId", action.lifeAreaId);
+      add("lifeAreaTitle", action.lifeAreaTitle);
+      add("parentTaskId", action.parentTaskId);
+      add("parentTaskTitle", action.parentTaskTitle);
+      return `[[ACTION:propose_tracker|${parts.join("|")}]]`;
+    case "propose_life_area":
+      add("title", action.title);
+      add("journalIds", action.journalIds);
+      add("messageIds", action.messageIds);
+      add("chatCount", action.chatCount);
+      return `[[ACTION:propose_life_area|${parts.join("|")}]]`;
+    case "propose_journal":
+      add("title", action.title);
+      add("journalIds", action.journalIds);
+      add("messageIds", action.messageIds);
+      add("chatCount", action.chatCount);
+      return `[[ACTION:propose_journal|${parts.join("|")}]]`;
     default: {
       const _exhaustive: never = action;
       return _exhaustive;

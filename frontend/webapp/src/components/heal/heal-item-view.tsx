@@ -17,6 +17,7 @@ import {
   rememberRisk,
   useHealStore,
 } from "@/components/heal/heal-bits";
+import { HealItemDeeperView } from "@/components/heal/heal-item-deeper-view";
 import { HEAL_TYPES, healTypeLabel } from "@/lib/heal-copy";
 import { healAfterUpdate, healLenses, healSetup, healSuggestMore } from "@/lib/heal-ai";
 import { meditationIdFromLibraryItem } from "@/lib/journal-meditation-reflect";
@@ -190,7 +191,13 @@ function HealMeditationCard({
   );
 }
 
+/** Deeper layout (consciously-heal-deeper). Legacy form UI kept below as LegacyHealItemView. */
 export function HealItemView({ itemId }: { itemId: string }) {
+  return <HealItemDeeperView itemId={itemId} />;
+}
+
+/** @deprecated Form-based item page — kept for reference; superseded by HealItemDeeperView. */
+export function LegacyHealItemView({ itemId }: { itemId: string }) {
   const [store, setStore] = useHealStore();
   const router = useRouter();
   const item = store.items.find((row) => row.id === itemId) ?? null;

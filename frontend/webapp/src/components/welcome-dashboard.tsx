@@ -245,8 +245,8 @@ export function WelcomeDashboard() {
   const { playItem } = useLibraryPlayer();
   const rootRef = useOverviewEntrance("dashboard");
   useTabScrollRestore();
-  const [greeting, setGreeting] = useState("Good morning");
-  const [name, setName] = useState("there");
+  const [greeting, setGreeting] = useState(() => timeOfDayGreeting());
+  const [name, setName] = useState(() => greetingName());
   const [dreams, setDreams] = useState<PlanDream[]>([]);
   const [ideateStore, setIdeateStore] = useState<IdeateStoreV2>(() =>
     loadIdeateStore(),
@@ -545,8 +545,8 @@ export function WelcomeDashboard() {
               </Link>
             )}
           </div>
-          {todayStats.partialStreak > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Always reserve streak row height so late onStats doesn’t grow the hero. */}
+          <div className="flex min-h-8 flex-wrap items-center gap-2">
             {/* “Becoming · …” chip removed (random tracker item; consciously-dashboard-compact-mobile).
             {chip ? (
               <Link
@@ -559,6 +559,7 @@ export function WelcomeDashboard() {
               </Link>
             ) : null}
             */}
+            {todayStats.partialStreak > 0 ? (
               <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[rgba(200,164,106,0.45)] bg-[rgba(200,164,106,0.16)] px-3 text-[13px] font-semibold text-[#E6C98A]">
                 <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden>
                   <circle cx="24" cy="24" r="8.2" fill="#C8A46A" />
@@ -575,8 +576,8 @@ export function WelcomeDashboard() {
                 </svg>
                 {todayStats.partialStreak}-day streak
               </span>
+            ) : null}
           </div>
-          ) : null}
         </div>
         <div className="relative hidden w-px self-stretch bg-[rgba(243,237,226,0.15)] md:block" />
         <div className="relative h-px bg-[rgba(243,237,226,0.15)] md:hidden" />
@@ -956,7 +957,7 @@ function FitGreeting({ text }: { text: string }) {
   return (
     <h1
       ref={ref}
-      className="font-display text-[32px] font-normal leading-[1.1] md:text-[40px]"
+      className="min-h-[calc(22px*1.1*2)] font-display text-[32px] font-normal leading-[1.1] md:min-h-0 md:text-[40px]"
     >
       {text}
     </h1>

@@ -94,6 +94,13 @@ export function scheduleIndexJournalStore(
   email: string | undefined,
   entries: JournalEntryLike[],
 ): void {
+  // Demo guest accounts are excluded from search / community indexes.
+  if (
+    email &&
+    /^guest(?:0*[1-9]\d*)?@consciously\.live$/i.test(email.trim())
+  ) {
+    return;
+  }
   const userId = algoliaUserIdFromEmail(email);
   scheduleAlgolia(async () => {
     const records = journalEntriesToAlgoliaRecords(userId, entries);

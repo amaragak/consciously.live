@@ -1,0 +1,3229 @@
+{
+  "_about": "Guest persona Sam. All dates are relative: days_ago from the seed date (1 = yesterday). Times are local 24h. Seed shifts everything so the newest entry is yesterday.",
+  "persona": {
+    "display_name": "Sam",
+    "pronouns_in_story": "they",
+    "email": "guest@consciously.live",
+    "age": 34,
+    "location": "a small UK city",
+    "work": "Potter with a small ceramics studio, launching a wholesale core range"
+  },
+  "people": {
+    "Jamie": "Ex-partner, together three years, broke up at the start (day 181)",
+    "Dan": "Sam’s brother, gets married around day 92",
+    "Priya": "Close friend, climbing",
+    "retailers": [
+      "Hearth & Co (yes, day 32)",
+      "The Kiln Room (kind no, day 45)",
+      "Marlow Goods (trial later, day 22)"
+    ]
+  },
+  "test_hooks": [
+    "‘money worry’ recurs in 15+ entries and has NO Heal item: should trigger Chat’s Heal suggestion",
+    "Me and Jamie check-ins go Bad day → Mostly good with a dip at day 12 (the jumper)",
+    "Not good enough is heavier and newer, fewer check-ins",
+    "Tracker has Done/Doing/To do at two levels in Successful Business"
+  ],
+  "vision": {
+    "manifesto": "I make things with my hands that people live with every day, and I’m paid properly for it.",
+    "values": [
+      "Craft",
+      "Independence",
+      "Courage",
+      "Honesty",
+      "Warmth"
+    ]
+  },
+  "life_areas": [
+    {
+      "id": "la-business",
+      "name": "Successful Business",
+      "dream": "Run my ceramics studio as a proper business: a core range in shops I love, paid fairly for my work, and enough income that I stop checking the bank balance.",
+      "values": [
+        "Craft",
+        "Independence",
+        "Courage"
+      ],
+      "tracker": [
+        {
+          "title": "Launch the retail range",
+          "status": "Doing",
+          "children": [
+            {
+              "title": "Choose the core range (mug, bowl, jug, plate)",
+              "status": "Done",
+              "done_days_ago": 110
+            },
+            {
+              "title": "Wholesale price list",
+              "status": "Done",
+              "done_days_ago": 109
+            },
+            {
+              "title": "Photograph the range",
+              "status": "Done",
+              "done_days_ago": 79
+            },
+            {
+              "title": "Pitch to 3 retailers",
+              "status": "Done",
+              "done_days_ago": 52
+            },
+            {
+              "title": "Follow up with Marlow Goods and Hearth & Co",
+              "status": "Done",
+              "done_days_ago": 38
+            },
+            {
+              "title": "Deliver first Hearth & Co order",
+              "status": "Done",
+              "done_days_ago": 15
+            },
+            {
+              "title": "Exclusive glaze for Hearth & Co",
+              "status": "Doing"
+            },
+            {
+              "title": "Trial order for Marlow Goods",
+              "status": "To do"
+            }
+          ]
+        },
+        {
+          "title": "Money and admin",
+          "status": "Doing",
+          "children": [
+            {
+              "title": "Call an accountant about VAT",
+              "status": "Done",
+              "done_days_ago": 18
+            },
+            {
+              "title": "Keep monthly records in the spreadsheet",
+              "status": "Doing"
+            },
+            {
+              "title": "Set aside money for the next clay order",
+              "status": "To do"
+            }
+          ]
+        },
+        {
+          "title": "Larger jug size",
+          "status": "To do",
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "la-health",
+      "name": "Health",
+      "dream": "Sleep through the night, train three times a week, and have mornings that feel like mine.",
+      "values": [
+        "Steadiness",
+        "Care"
+      ],
+      "tracker": [
+        {
+          "title": "Gym three times a week",
+          "status": "Doing",
+          "children": []
+        },
+        {
+          "title": "Phone out of the bedroom",
+          "status": "Doing",
+          "children": []
+        },
+        {
+          "title": "Deadlift personal best",
+          "status": "Done",
+          "done_days_ago": 37,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "la-relationships",
+      "name": "Relationships",
+      "dream": "Close friends and family I make time for, and one day a relationship where I don’t lose myself.",
+      "values": [
+        "Honesty",
+        "Warmth"
+      ],
+      "tracker": [
+        {
+          "title": "Wedding favours for Dan (50 bowls)",
+          "status": "Done",
+          "done_days_ago": 93,
+          "children": []
+        },
+        {
+          "title": "Sunday call with Dan",
+          "status": "Doing",
+          "children": []
+        },
+        {
+          "title": "Climbing with Priya every other week",
+          "status": "To do",
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": "la-home",
+      "name": "Home",
+      "dream": "A flat that feels like mine, with a working packing room for the business.",
+      "values": [
+        "Calm",
+        "Order"
+      ],
+      "tracker": [
+        {
+          "title": "Turn the spare room into a packing room",
+          "status": "Done",
+          "done_days_ago": 74,
+          "children": [
+            {
+              "title": "Take the old desk to the charity shop",
+              "status": "Done",
+              "done_days_ago": 102
+            }
+          ]
+        },
+        {
+          "title": "Buy a second set of shelves",
+          "status": "To do",
+          "children": []
+        }
+      ]
+    }
+  ],
+  "heal_items": [
+    {
+      "id": "heal-jamie",
+      "title": "Me and Jamie",
+      "kind": "Break-up",
+      "since_days_ago": 181,
+      "theme": "jamie",
+      "thought": {
+        "text": "I wasted three years, and I won’t find that again.",
+        "brought_up_by": "Evenings, finding their things, friends’ posts, our song",
+        "where_you_feel_it": "Tight chest, lump in the throat",
+        "stops_you_from": "Dating again, going to places we went together"
+      },
+      "how_you_see_it_now": "Those three years showed me what I want. They weren’t wasted.",
+      "on_a_bad_day": "I wasted three years.",
+      "checkins": [
+        {
+          "days_ago": 176,
+          "value": 0,
+          "label": "Bad day"
+        },
+        {
+          "days_ago": 170,
+          "value": 0,
+          "label": "Bad day"
+        },
+        {
+          "days_ago": 163,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 156,
+          "value": 0,
+          "label": "Bad day"
+        },
+        {
+          "days_ago": 149,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 142,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 135,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 128,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 121,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 114,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 107,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 100,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 93,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 86,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 79,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 72,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 65,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 57,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 50,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 41,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 34,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 27,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 20,
+          "value": 4,
+          "label": "Good day"
+        },
+        {
+          "days_ago": 12,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 11,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 6,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 2,
+          "value": 3,
+          "label": "Mostly good"
+        }
+      ],
+      "practices": [
+        {
+          "practice": "If a friend were carrying this",
+          "done_days_ago": 95,
+          "result": "I’d tell a friend: you loved someone and it ended. That isn’t failure. It means you were brave enough to try.",
+          "before": "Mostly bad",
+          "after": "Mixed"
+        },
+        {
+          "practice": "Question the thought",
+          "done_days_ago": 41,
+          "result": "Someone who had something good that ended.",
+          "before": "Mixed",
+          "after": "Mostly good"
+        },
+        {
+          "practice": "Let it go",
+          "done_days_ago": 11,
+          "result": null,
+          "before": "Bad day",
+          "after": "Mixed"
+        }
+      ],
+      "unsent_letter": null
+    },
+    {
+      "id": "heal-notgood",
+      "title": "Not good enough",
+      "kind": "Self-doubt",
+      "since_days_ago": 131,
+      "theme": "not good enough",
+      "thought": {
+        "text": "Proper makers do this. I’m playing at it.",
+        "brought_up_by": "Other makers’ shops online, pricing my work, pitching",
+        "where_you_feel_it": "Hot face, stomach drops",
+        "stops_you_from": "Charging properly, sending the pitch, showing my work"
+      },
+      "how_you_see_it_now": null,
+      "on_a_bad_day": "Who do you think you are?",
+      "checkins": [
+        {
+          "days_ago": 131,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 114,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 99,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 80,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 72,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 66,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 61,
+          "value": 1,
+          "label": "Mostly bad"
+        },
+        {
+          "days_ago": 52,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 45,
+          "value": 2,
+          "label": "Mixed"
+        },
+        {
+          "days_ago": 32,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 15,
+          "value": 3,
+          "label": "Mostly good"
+        },
+        {
+          "days_ago": 5,
+          "value": 3,
+          "label": "Mostly good"
+        }
+      ],
+      "practices": [
+        {
+          "practice": "If a friend were carrying this",
+          "done_days_ago": 66,
+          "result": "The work speaks for itself. The worst outcome is a no from someone who didn’t know you yesterday.",
+          "before": "Mostly bad",
+          "after": "Mixed"
+        }
+      ],
+      "unsent_letter": null
+    }
+  ],
+  "journal_entries": [
+    {
+      "days_ago": 181,
+      "time": "23:48",
+      "mood": "Heavy",
+      "title": "It’s done",
+      "body": "Jamie moved the last of their things out tonight. Three years and it fitted in the back of a borrowed car.\n\nI keep walking into the kitchen and expecting to see their mug on the side. I didn’t cry when they left. I cried an hour later because the flat was so quiet I could hear the fridge.\n\nI don’t know what I’m supposed to do with the evenings now.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-001",
+      "expected_themes": [
+        "jamie",
+        "sleep"
+      ]
+    },
+    {
+      "days_ago": 179,
+      "time": "07:10",
+      "mood": "Low",
+      "title": "Couldn’t sleep",
+      "body": "Woke at 3 and lay there going over every argument from the last six months, like if I replay it enough times it’ll end differently.\n\nWent to the studio at 7 because I couldn’t stand being in the flat. Threw four bowls and binned three. The fourth one is fine. That’s something.",
+      "life_areas": [
+        "Relationships",
+        "Health"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-002",
+      "expected_themes": [
+        "sleep",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 177,
+      "time": "21:15",
+      "mood": "Low",
+      "title": "Dan came round",
+      "body": "Dan turned up with a curry and didn’t ask anything, which was exactly right. We watched rubbish telly and he fell asleep on the sofa like he used to when we were kids.\n\nBefore he left he said “you’re allowed to be gutted, you know”. I think I needed someone to say it.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-003",
+      "expected_themes": [
+        "sleep",
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 174,
+      "time": "22:30",
+      "mood": "Heavy",
+      "title": "",
+      "body": "Saw a photo of Jamie at the pub quiz we used to go to. Laughing. Fine. Completely fine without me.\n\nI know that’s not fair. I know they’re probably sad too. But it felt like the last three years just got wiped and I’m the only one who noticed.\n\nThree years. I keep thinking I wasted three years.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-004",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 172,
+      "time": "18:05",
+      "mood": "Mixed",
+      "title": "Orders are quiet",
+      "body": "Only two online orders this week. Normally that wouldn’t bother me, sales always come in waves, but I checked the bank twice today and felt sick both times.\n\nRent’s fine. Next month’s fine. It’s more that without Jamie’s half of the bills everything feels tighter, and I hadn’t done the maths properly until now.",
+      "life_areas": [
+        "Successful Business",
+        "Home"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-005",
+      "expected_themes": [
+        "jamie",
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 170,
+      "time": "08:40",
+      "mood": "Mixed",
+      "title": "Small thing",
+      "body": "Made porridge properly this morning instead of eating toast standing up. Sat at the table. Read a few pages of a book.\n\nDoesn’t sound like much, but it’s the first morning that felt like mine.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-006",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 167,
+      "time": "23:10",
+      "mood": "Low",
+      "title": "Can’t switch off",
+      "body": "Third night this week I’ve been awake past 1. My head won’t stop. It goes Jamie, money, the studio, Jamie again.\n\nTried the breathing thing from the app. It helped for about ten minutes, then I picked up my phone. Need to stop doing that.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-007",
+      "expected_themes": [
+        "jamie",
+        "sleep",
+        "money worry",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 165,
+      "time": "16:20",
+      "mood": "Good",
+      "title": "A good firing",
+      "body": "Opened the kiln and the new speckled glaze actually worked. Proper oatmeal colour with the iron spots coming through, exactly what I’d been trying for for months.\n\nStood there grinning at a shelf of mugs on my own. Sent a photo to Dan. He replied “sick” which from him is high praise.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-008",
+      "expected_themes": [
+        "dan",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 162,
+      "time": "21:55",
+      "mood": "Low",
+      "title": "",
+      "body": "Found a voice note from Jamie on my phone from last year. Just them saying they were on their way home and did I want chips.\n\nDidn’t delete it. Didn’t listen to it twice either. Progress?",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-009",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 160,
+      "time": "19:30",
+      "mood": "Mixed",
+      "title": "Priya",
+      "body": "Priya dragged me to the climbing wall. I was terrible and it was great. Didn’t think about anything for an hour except where to put my foot.\n\nShe asked how I was doing and I said “fine” and she just looked at me until I told her properly. Good friend.",
+      "life_areas": [
+        "Relationships",
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-010",
+      "expected_themes": [
+        "priya"
+      ]
+    },
+    {
+      "days_ago": 157,
+      "time": "22:45",
+      "mood": "Heavy",
+      "title": "Everyone else is moving on",
+      "body": "Jamie’s already updated their profile. New photo, new bio. Someone said they’ve been seeing a lot of a guy from work.\n\nI feel stupid for being this sad when they’re clearly fine. Like I’m not good at this either. I’m not good at relationships, I’m not great at the business, what exactly am I good at.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie",
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-011",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 155,
+      "time": "10:00",
+      "mood": "Calm",
+      "title": "Sunday",
+      "body": "Long walk along the canal. Bright and windy. Didn’t take headphones.\n\nThought about the studio a lot. If I’m honest it’s the only thing in my life that’s actually mine right now and I’ve been treating it like a hobby that pays the bills.",
+      "life_areas": [
+        "Successful Business",
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-012",
+      "expected_themes": [
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 152,
+      "time": "20:10",
+      "mood": "Low",
+      "title": "",
+      "body": "Bad day. Nothing happened, I just felt flat. Went to bed at 8.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-013",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 150,
+      "time": "18:45",
+      "mood": "Mixed",
+      "title": "Rent and maths",
+      "body": "Sat down and actually did the numbers. On my own the flat is about £300 a month more than I can comfortably do on current sales.\n\nSo either sales go up or something changes. Wrote “sales go up” on a post-it and stuck it on the fridge. Feels a bit naff but there it is.",
+      "life_areas": [
+        "Successful Business",
+        "Home"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-014",
+      "expected_themes": [
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 148,
+      "time": "23:30",
+      "mood": "Low",
+      "title": "3am again",
+      "body": "Awake at 3 again. Lay there and thought about how I’m 34 and starting again with nothing. Which isn’t even true, I have the studio and Dan and Priya and a flat I like. But at 3am that’s what it feels like.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-015",
+      "expected_themes": [
+        "sleep",
+        "dan",
+        "the studio",
+        "priya"
+      ]
+    },
+    {
+      "days_ago": 146,
+      "time": "17:00",
+      "mood": "Mixed",
+      "title": "Market stall",
+      "body": "Did the Saturday craft market. Sold eleven pieces, mostly mugs. A woman bought four of the speckled bowls for her new kitchen and said they were the nicest thing on the whole street.\n\nI spent the drive home thinking about the one person who picked up a jug, looked at the price and put it down.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-016",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 143,
+      "time": "21:20",
+      "mood": "Low",
+      "title": "",
+      "body": "Priced a commission today and immediately emailed back offering a discount before they’d even replied. Why do I do that. The price was fair.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-017",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 141,
+      "time": "08:15",
+      "mood": "Mixed",
+      "title": "Gym",
+      "body": "Went to the gym for the first time in about a year. Lasted 25 minutes. Legs are jelly. Felt better all morning though, more than I expected.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-018",
+      "expected_themes": [
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 138,
+      "time": "22:50",
+      "mood": "Heavy",
+      "title": "Jamie’s birthday",
+      "body": "It’s Jamie’s birthday. I nearly texted. Typed it out, deleted it, typed it again.\n\nDidn’t send it. Then spent the evening wondering if they noticed I didn’t.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-019",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 136,
+      "time": "19:40",
+      "mood": "Mixed",
+      "title": "Money",
+      "body": "Card payment got declined at the supplier because I’d forgotten the glaze order went out the same day as rent. Sorted it in ten minutes, but my face went hot standing there.\n\nI hate this feeling of being one bad week away from not managing. I don’t even think it’s that bad on paper. It just feels it.",
+      "life_areas": [
+        "Successful Business",
+        "Home"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-020",
+      "expected_themes": [
+        "money worry",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 134,
+      "time": "20:30",
+      "mood": "Calm",
+      "title": "Clay",
+      "body": "Spent the whole afternoon throwing. Didn’t check my phone once. Made a set of six tumblers that all match, which never happens.\n\nDays like this I remember why I do this.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-021",
+      "expected_themes": [
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 131,
+      "time": "23:55",
+      "mood": "Low",
+      "title": "Not good enough",
+      "body": "Saw another potter’s shop online. Gorgeous photos, stockists all over the country, a waiting list. They started two years after me.\n\nI know comparison is pointless. But it lands exactly where it always lands: you’re not good enough, you’re playing at this.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-022",
+      "expected_themes": [
+        "not good enough"
+      ]
+    },
+    {
+      "days_ago": 129,
+      "time": "09:05",
+      "mood": "Mixed",
+      "title": "",
+      "body": "Sleep was a bit better. 6 hours straight. Gym again, 35 minutes this time.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-023",
+      "expected_themes": [
+        "sleep",
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 127,
+      "time": "21:00",
+      "mood": "Good",
+      "title": "Dan’s news",
+      "body": "Dan’s getting married! He told me over the phone and I screamed so loud the neighbour knocked on the wall.\n\nHe asked if I’d make the wedding favours. Fifty little bowls. Said yes before thinking about the time it’ll take, but I really want to.",
+      "life_areas": [
+        "Relationships",
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-024",
+      "expected_themes": [
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 124,
+      "time": "18:30",
+      "mood": "Low",
+      "title": "",
+      "body": "Mum asked about Jamie on the phone. I said we’re done and she said “oh love, you’ll find someone” and I had to get off the phone. Not ready for that conversation.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-025",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 122,
+      "time": "22:15",
+      "mood": "Mixed",
+      "title": "An idea",
+      "body": "Had a thought on the bus. Instead of trying to sell more one-offs at markets, what if I made a small core range: mugs, bowls, a jug, a plate. Same glazes, made in batches, priced properly. Something shops could actually stock.\n\nWrote it all down on the back of a receipt. Might be nothing. Might be the thing.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-026",
+      "expected_themes": [
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 120,
+      "time": "23:40",
+      "mood": "Low",
+      "title": "Money again",
+      "body": "Did the numbers on the range idea. Making enough stock to pitch to shops would mean spending money I don’t have on clay and glaze up front. Felt the familiar tightness in my chest.\n\nMaybe it’s stupid. Maybe I should just get a part-time job and stop pretending.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-027",
+      "expected_themes": [
+        "the pitch",
+        "money worry",
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 117,
+      "time": "20:00",
+      "mood": "Mixed",
+      "title": "The spare room",
+      "body": "Jamie’s old desk is still in the spare room. Haven’t been in there properly for weeks.\n\nToday I wondered what it’d be like as a small packing and glazing room, so I’m not doing everything at the studio. Didn’t do anything about it. But I thought it.",
+      "life_areas": [
+        "Home"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-028",
+      "expected_themes": [
+        "jamie",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 116,
+      "time": "07:30",
+      "mood": "Good",
+      "title": "Slept",
+      "body": "Slept 8 hours. Eight! Woke up before the alarm and felt like a person.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-029",
+      "expected_themes": [
+        "sleep"
+      ]
+    },
+    {
+      "days_ago": 114,
+      "time": "21:45",
+      "mood": "Mixed",
+      "title": "Priya says pitch it",
+      "body": "Told Priya about the range idea over dinner. She said “you’re pitching that to Hearth & Co, aren’t you” like it was obvious.\n\nHearth & Co is the homeware shop in town I’ve wanted to be stocked in for years. I laughed and changed the subject. She noticed.",
+      "life_areas": [
+        "Successful Business",
+        "Relationships"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-030",
+      "expected_themes": [
+        "the pitch",
+        "the retail range",
+        "priya"
+      ]
+    },
+    {
+      "days_ago": 113,
+      "time": "23:20",
+      "mood": "Low",
+      "title": "",
+      "body": "Can’t stop thinking about Hearth & Co. Part of me is excited and part of me is already writing the rejection email in my head.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-031",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 112,
+      "time": "10:30",
+      "mood": "Calm",
+      "title": "Wedding bowls",
+      "body": "Started the bowls for Dan’s wedding. Fifty small bowls, pale blue inside. Making the same thing fifty times is meditative. Got through twenty.",
+      "life_areas": [
+        "Relationships",
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-032",
+      "expected_themes": [
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 109,
+      "time": "19:15",
+      "mood": "Good",
+      "title": "Price list",
+      "body": "Did the wholesale price list properly for the first time. Worked out materials, firing, my time, packaging. Didn’t knock anything off.\n\nLooking at it written down, it’s not greedy. It’s what it costs. Weird how much better that feels than guessing.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-033",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 107,
+      "time": "22:40",
+      "mood": "Mixed",
+      "title": "",
+      "body": "Jamie messaged to ask if I still had their headphones. I did. Left them in a bag outside the door. We said “thanks” and “no worries” and that was it.\n\nStrange how something that took three years can come down to two words.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-034",
+      "expected_themes": [
+        "jamie",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 104,
+      "time": "08:00",
+      "mood": "Good",
+      "title": "Routine",
+      "body": "Gym three times this week. Asleep by 11 most nights. I’m not saying I’m fixed but the mornings are easier.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-035",
+      "expected_themes": [
+        "sleep",
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 102,
+      "time": "20:20",
+      "mood": "Mixed",
+      "title": "Clearing out",
+      "body": "Took Jamie’s desk to the charity shop. Moved the shelves around. The spare room has light in it now that the desk isn’t blocking the window.\n\nFelt a bit sad carrying it down the stairs. Then felt fine. Then made a cup of tea in the new room and felt good.",
+      "life_areas": [
+        "Home",
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-036",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 99,
+      "time": "21:30",
+      "mood": "Low",
+      "title": "The voice",
+      "body": "Every time I sit down to write to Hearth & Co, I hear it: who do you think you are. They stock proper makers.\n\nClosed the laptop. Glazed some test tiles instead. Avoidance with extra steps.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-037",
+      "expected_themes": [
+        "the pitch",
+        "the studio",
+        "not good enough"
+      ]
+    },
+    {
+      "days_ago": 97,
+      "time": "18:00",
+      "mood": "Good",
+      "title": "Test tiles",
+      "body": "The test tiles came out beautifully. The blue-grey is the one. That’s the core range colour, I’m sure of it.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-038",
+      "expected_themes": [
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 95,
+      "time": "23:00",
+      "mood": "Mixed",
+      "title": "Money worry",
+      "body": "Clay order for the range is £420. I keep moving it in and out of the basket. It’s a real amount of money for something that might not sell.\n\nEvery time money comes up I get the same knot. I’m not sure it’s even about the numbers any more.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-039",
+      "expected_themes": [
+        "money worry",
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 92,
+      "time": "19:45",
+      "mood": "Good",
+      "title": "Dan’s wedding",
+      "body": "Dan’s wedding. Every single bowl got taken home. A woman from his work asked for my card and said she’d order a set.\n\nDanced badly. Didn’t think about Jamie for whole hours at a time. Saw them in a photo on someone’s phone and it was just... a person I used to know.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-040",
+      "expected_themes": [
+        "jamie",
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 90,
+      "time": "10:20",
+      "mood": "Calm",
+      "title": "After",
+      "body": "Slow morning after the wedding. Felt properly happy for Dan. And I noticed I wasn’t comparing myself to him, which is new.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-041",
+      "expected_themes": [
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 88,
+      "time": "21:10",
+      "mood": "Mixed",
+      "title": "Ordered the clay",
+      "body": "Ordered the clay. £420. Pressed the button and sat there with my heart going. Then made dinner. The world did not end.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-042",
+      "expected_themes": [
+        "money worry",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 85,
+      "time": "22:30",
+      "mood": "Low",
+      "title": "",
+      "body": "Bad night. Woke at 4 thinking about money. How long until the range pays for itself. What if no one wants it.",
+      "life_areas": [
+        "Health",
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-043",
+      "expected_themes": [
+        "sleep",
+        "money worry",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 83,
+      "time": "17:30",
+      "mood": "Good",
+      "title": "First batch",
+      "body": "First batch of the core range is out of the kiln. Twelve mugs, eight bowls, four jugs. They look like they belong together. They look like a shop.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-044",
+      "expected_themes": [
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 80,
+      "time": "20:45",
+      "mood": "Mixed",
+      "title": "Photos",
+      "body": "Tried to photograph the range for the pitch. Every photo looks amateur. Spent two hours and kept three.\n\nThe voice again: proper makers have proper photos. Priya says I’m overthinking it. She’s probably right.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-045",
+      "expected_themes": [
+        "the pitch",
+        "the retail range",
+        "not good enough",
+        "priya"
+      ]
+    },
+    {
+      "days_ago": 78,
+      "time": "09:30",
+      "mood": "Good",
+      "title": "Sleep",
+      "body": "Five good nights in a row. I think the gym is doing more than I give it credit for.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-046",
+      "expected_themes": [
+        "sleep",
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 76,
+      "time": "21:00",
+      "mood": "Mixed",
+      "title": "Not now",
+      "body": "Thought about Jamie today for the first time in a few days. It still pulls. But it feels like an old bruise now rather than an open cut.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-047",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 74,
+      "time": "19:00",
+      "mood": "Good",
+      "title": "The studio room",
+      "body": "Finished turning the spare room into the packing room. Shelves for finished stock, a table for wrapping, the good lamp. It’s the first room in the flat that feels like it’s for the future, not the past.",
+      "life_areas": [
+        "Home",
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-048",
+      "expected_themes": [
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 72,
+      "time": "22:20",
+      "mood": "Low",
+      "title": "Avoiding it",
+      "body": "Still haven’t written the pitch. Every day I find something more urgent. Today it was reorganising the glaze buckets.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-049",
+      "expected_themes": [
+        "the pitch",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 70,
+      "time": "20:00",
+      "mood": "Mixed",
+      "title": "Three shops",
+      "body": "Decided: three shops, not one. Hearth & Co, The Kiln Room and Marlow Goods. If I send three, one no doesn’t decide everything.\n\nWrote “pitch to 3 retailers” in the Tracker and moved it to Doing. Now it’s staring at me.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-050",
+      "expected_themes": [
+        "the pitch",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 68,
+      "time": "23:15",
+      "mood": "Low",
+      "title": "Doing",
+      "body": "“Pitch to 3 retailers” has been in Doing for two days. I open the email, write two lines, delete them.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-051",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 66,
+      "time": "21:40",
+      "mood": "Mixed",
+      "title": "A friend would say",
+      "body": "Did one of the Heal exercises: what would I say to a friend who was scared to pitch their work? Easy. I’d say they’re good, the work speaks for itself, and the worst outcome is a no from someone who didn’t know them yesterday.\n\nRead it back as if to me. Didn’t fully believe it. Believed it a bit.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-052",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 64,
+      "time": "18:20",
+      "mood": "Good",
+      "title": "Commission",
+      "body": "The woman from Dan’s wedding ordered a set of eight plates. Full price. Didn’t offer a discount. Didn’t even think about it until after.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-053",
+      "expected_themes": [
+        "dan"
+      ]
+    },
+    {
+      "days_ago": 61,
+      "time": "22:00",
+      "mood": "Low",
+      "title": "",
+      "body": "Wrote the whole pitch email to Hearth & Co tonight. Didn’t send it. It’s sitting in drafts like a dare.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-054",
+      "expected_themes": [
+        "the pitch",
+        "sleep"
+      ]
+    },
+    {
+      "days_ago": 59,
+      "time": "08:10",
+      "mood": "Calm",
+      "title": "Morning",
+      "body": "Gym, porridge, ten minutes of the morning meditation. Thought about the draft and felt nervous but not sick. That’s different.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-055",
+      "expected_themes": [
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 57,
+      "time": "20:30",
+      "mood": "Heavy",
+      "title": "Bad one",
+      "body": "Out of nowhere, a bad one. Heard our song in a café and had to leave halfway through my coffee.\n\nI thought I was past this. Then I remembered the Heal page says it doesn’t go in a straight line. Still rubbish.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-056",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 55,
+      "time": "21:15",
+      "mood": "Mixed",
+      "title": "Money worry",
+      "body": "VAT. I’ve been ignoring it. If the range takes off I’ll go over the threshold and I don’t actually understand what that means.\n\nNeed to call an accountant. Writing it here so I stop pretending I’ll remember.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-057",
+      "expected_themes": [
+        "money worry",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 52,
+      "time": "19:50",
+      "mood": "Good",
+      "title": "Sent",
+      "body": "SENT. All three. Hearth & Co, The Kiln Room, Marlow Goods. Attached the photos, the price list, a short bit about me.\n\nThen I sat on the kitchen floor for a minute because my legs went funny. Then I texted Priya and she sent eleven exclamation marks.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-058",
+      "expected_themes": [
+        "the pitch",
+        "the studio",
+        "priya"
+      ]
+    },
+    {
+      "days_ago": 50,
+      "time": "23:30",
+      "mood": "Low",
+      "title": "Waiting",
+      "body": "No replies yet. Obviously. It’s been two days. I’ve checked my email about forty times.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-059",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 48,
+      "time": "10:00",
+      "mood": "Calm",
+      "title": "",
+      "body": "Went for a long walk without my phone so I’d stop checking. It helped.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-060",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 45,
+      "time": "18:45",
+      "mood": "Good",
+      "title": "The Kiln Room replied",
+      "body": "The Kiln Room replied! They said the range is lovely but they’re full for this season and to try again later.\n\nA no, technically. But a kind one, from a real shop, about my real work. I’m weirdly happy.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-061",
+      "expected_themes": [
+        "the pitch",
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 43,
+      "time": "22:10",
+      "mood": "Mixed",
+      "title": "Still the knot",
+      "body": "Bought packaging for the first possible order, just in case. £80. The money knot came back the second I paid.\n\nIt’s always the same feeling, every time money moves. Even when it’s a good thing.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-062",
+      "expected_themes": [
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 41,
+      "time": "21:00",
+      "mood": "Calm",
+      "title": "Questioned it",
+      "body": "Did the “question the thought” practice on “I wasted three years”. When it asked who I’d be without the thought, the honest answer was: someone who had something good that ended.\n\nThat’s the first time I’ve said it like that. It felt true.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-063",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 39,
+      "time": "20:30",
+      "mood": "Mixed",
+      "title": "Follow up",
+      "body": "Hearth & Co haven’t replied. Marlow Goods haven’t replied. Wrote a follow-up for next week. Felt less pathetic doing it than I expected.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-064",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 37,
+      "time": "08:20",
+      "mood": "Good",
+      "title": "Strong",
+      "body": "Deadlifted more than I ever have this morning. Small thing. Felt huge.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-065",
+      "expected_themes": [
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 35,
+      "time": "22:00",
+      "mood": "Mixed",
+      "title": "Accountant",
+      "body": "Still haven’t called the accountant. Every time I go to, I feel like I’ll be found out for not knowing how money works.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-066",
+      "expected_themes": [
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 32,
+      "time": "17:40",
+      "mood": "Good",
+      "title": "Hearth & Co!!",
+      "body": "HEARTH & CO WANT THE RANGE. They want 24 mugs, 12 bowls and 6 jugs to start, and they want to talk about an exclusive glaze for their shop.\n\nI read the email four times. Then I rang Dan and couldn’t get a sentence out.\n\nThe shop I’ve wanted to be in for years. The one I nearly didn’t send it to.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-067",
+      "expected_themes": [
+        "the pitch",
+        "dan",
+        "the studio",
+        "the retail range"
+      ]
+    },
+    {
+      "days_ago": 31,
+      "time": "09:00",
+      "mood": "Good",
+      "title": "",
+      "body": "Woke up and checked the email was still real. It was.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-068",
+      "expected_themes": [
+        "sleep"
+      ]
+    },
+    {
+      "days_ago": 29,
+      "time": "21:30",
+      "mood": "Mixed",
+      "title": "Big order, big worry",
+      "body": "Worked out the cost of making the Hearth & Co order. Clay, glaze, firing, packaging. I’ll be paid 30 days after delivery, so I’m covering it all up front.\n\nThrilled and terrified at the same time. The money knot is back and it’s brought friends.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-069",
+      "expected_themes": [
+        "the pitch",
+        "money worry",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 26,
+      "time": "20:00",
+      "mood": "Calm",
+      "title": "Making",
+      "body": "Two days of solid throwing. The studio smells like wet clay and I’ve got blisters. Happiest I’ve been in a long time.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-070",
+      "expected_themes": [
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 24,
+      "time": "22:40",
+      "mood": "Mixed",
+      "title": "Money worry, again",
+      "body": "Card bill came in higher than I thought because of the clay and glaze. I keep telling myself it’s an investment and it is. But my chest goes tight every time I open the banking app.\n\nThis money thing keeps coming up. It isn’t really about this week. It’s been there the whole time.",
+      "life_areas": [
+        "Successful Business",
+        "Home"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-071",
+      "expected_themes": [
+        "money worry",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 22,
+      "time": "19:15",
+      "mood": "Good",
+      "title": "Marlow Goods",
+      "body": "Marlow Goods replied too. They’d like a small trial order in a couple of months. Two shops! Two!",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-072",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 20,
+      "time": "08:30",
+      "mood": "Calm",
+      "title": "",
+      "body": "Slept well. Gym. Studio by 9. This is what I wanted my days to look like.",
+      "life_areas": [
+        "Health"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-073",
+      "expected_themes": [
+        "the studio",
+        "gym"
+      ]
+    },
+    {
+      "days_ago": 18,
+      "time": "21:50",
+      "mood": "Mixed",
+      "title": "VAT, properly",
+      "body": "Finally rang an accountant. She was lovely and it was much less scary than the version in my head. I’m nowhere near the threshold yet, but I need to keep better records.\n\nStill felt shaky afterwards. Why does money do this to me.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-074",
+      "expected_themes": [
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 15,
+      "time": "20:20",
+      "mood": "Good",
+      "title": "Delivered",
+      "body": "Delivered the Hearth & Co order in person. They’d already cleared a shelf for it. Saw my mugs next to things I’ve admired for years and they didn’t look out of place.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-075",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 12,
+      "time": "22:30",
+      "mood": "Heavy",
+      "title": "The jumper",
+      "body": "Found Jamie’s jumper at the back of the drawer this morning. The grey one. It still smells a bit like them.\n\nKnocked me sideways all day. I thought I was done with this. Didn’t cry, just felt heavy and slow, like walking through water.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-076",
+      "expected_themes": [
+        "jamie"
+      ]
+    },
+    {
+      "days_ago": 11,
+      "time": "09:10",
+      "mood": "Mixed",
+      "title": "Day after",
+      "body": "Put the jumper in a bag for the charity shop. Haven’t taken it yet. But it’s in the bag.\n\nRead back what I wrote after the “question the thought” practice. “Someone who had something good that ended.” Still true. Yesterday was a wave, not the whole sea.",
+      "life_areas": [
+        "Relationships"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-077",
+      "expected_themes": []
+    },
+    {
+      "days_ago": 8,
+      "time": "19:00",
+      "mood": "Good",
+      "title": "First sales",
+      "body": "Hearth & Co emailed: seven mugs sold in the first week and someone asked if the jugs come in a larger size.\n\nPeople are buying my things off a shelf from someone who’s never met me. That’s the whole dream in one sentence.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-078",
+      "expected_themes": [
+        "the pitch"
+      ]
+    },
+    {
+      "days_ago": 5,
+      "time": "21:15",
+      "mood": "Mixed",
+      "title": "Money",
+      "body": "Did the books for the month with the accountant’s spreadsheet. Better than I thought: I’m actually up. But I still caught myself bracing before I looked at the total.\n\nI think the worry has a life of its own now, separate from the numbers.",
+      "life_areas": [
+        "Successful Business"
+      ],
+      "heal": [],
+      "user_tags": [],
+      "id": "entry-079",
+      "expected_themes": [
+        "money worry"
+      ]
+    },
+    {
+      "days_ago": 3,
+      "time": "20:40",
+      "mood": "Good",
+      "title": "Looking back",
+      "body": "Read some old entries from months ago. The person writing about lying awake at 3am, starting again with nothing.\n\nI’d tell them: you’re going to be all right. Not because everything gets sorted, but because you keep going to the studio.",
+      "life_areas": [
+        "Relationships",
+        "Successful Business"
+      ],
+      "heal": [
+        "Me and Jamie",
+        "Not good enough"
+      ],
+      "user_tags": [],
+      "id": "entry-080",
+      "expected_themes": [
+        "sleep",
+        "the studio"
+      ]
+    },
+    {
+      "days_ago": 1,
+      "time": "22:00",
+      "mood": "Calm",
+      "title": "",
+      "body": "Took the jumper to the charity shop. Exclusive glaze test tomorrow. Bed early.",
+      "life_areas": [
+        "Relationships",
+        "Successful Business"
+      ],
+      "heal": [
+        "Me and Jamie"
+      ],
+      "user_tags": [],
+      "id": "entry-081",
+      "expected_themes": [
+        "the studio"
+      ]
+    }
+  ],
+  "gratitudes": [
+    {
+      "days_ago": 182,
+      "items": [
+        "A hot shower",
+        "Priya checking in",
+        "Dan turning up"
+      ]
+    },
+    {
+      "days_ago": 181,
+      "items": [
+        "One good bowl out of four",
+        "Dan turning up",
+        "The studio being open early"
+      ]
+    },
+    {
+      "days_ago": 180,
+      "items": [
+        "One good bowl out of four",
+        "A hot shower",
+        "Dan turning up"
+      ]
+    },
+    {
+      "days_ago": 179,
+      "items": [
+        "Priya checking in",
+        "Dan turning up",
+        "A hot shower"
+      ]
+    },
+    {
+      "days_ago": 178,
+      "items": [
+        "Priya checking in",
+        "Dan turning up",
+        "One good bowl out of four"
+      ]
+    },
+    {
+      "days_ago": 177,
+      "items": [
+        "A hot shower",
+        "A quiet morning",
+        "One good bowl out of four"
+      ]
+    },
+    {
+      "days_ago": 175,
+      "items": [
+        "Priya checking in",
+        "Dan turning up",
+        "A hot shower"
+      ]
+    },
+    {
+      "days_ago": 174,
+      "items": [
+        "Clean sheets",
+        "A hot shower",
+        "The studio being open early"
+      ]
+    },
+    {
+      "days_ago": 173,
+      "items": [
+        "One good bowl out of four",
+        "Dan turning up",
+        "Clean sheets"
+      ]
+    },
+    {
+      "days_ago": 172,
+      "items": [
+        "Clean sheets",
+        "A quiet morning",
+        "A hot shower"
+      ]
+    },
+    {
+      "days_ago": 171,
+      "items": [
+        "One good bowl out of four",
+        "A quiet morning",
+        "A hot shower"
+      ]
+    },
+    {
+      "days_ago": 170,
+      "items": [
+        "One good bowl out of four",
+        "A quiet morning",
+        "Dan turning up"
+      ]
+    },
+    {
+      "days_ago": 169,
+      "items": [
+        "One good bowl out of four",
+        "A hot shower",
+        "Priya checking in"
+      ]
+    },
+    {
+      "days_ago": 168,
+      "items": [
+        "Priya checking in",
+        "The studio being open early",
+        "Clean sheets"
+      ]
+    },
+    {
+      "days_ago": 167,
+      "items": [
+        "Priya checking in",
+        "The studio being open early",
+        "A quiet morning"
+      ]
+    },
+    {
+      "days_ago": 166,
+      "items": [
+        "A hot shower",
+        "A quiet morning",
+        "Clean sheets"
+      ]
+    },
+    {
+      "days_ago": 165,
+      "items": [
+        "The studio being open early",
+        "One good bowl out of four",
+        "Priya checking in"
+      ]
+    },
+    {
+      "days_ago": 162,
+      "items": [
+        "Dan turning up",
+        "Clean sheets",
+        "One good bowl out of four"
+      ]
+    },
+    {
+      "days_ago": 161,
+      "items": [
+        "Clean sheets",
+        "The studio being open early",
+        "A hot shower"
+      ]
+    },
+    {
+      "days_ago": 159,
+      "items": [
+        "A quiet morning",
+        "Dan turning up",
+        "One good bowl out of four"
+      ]
+    },
+    {
+      "days_ago": 158,
+      "items": [
+        "Clean sheets",
+        "The studio being open early",
+        "A quiet morning"
+      ]
+    },
+    {
+      "days_ago": 157,
+      "items": [
+        "One good bowl out of four",
+        "Priya checking in",
+        "Clean sheets"
+      ]
+    },
+    {
+      "days_ago": 155,
+      "items": [
+        "Dan turning up",
+        "The studio being open early",
+        "Priya checking in"
+      ]
+    },
+    {
+      "days_ago": 154,
+      "items": [
+        "Dan turning up",
+        "Clean sheets",
+        "The studio being open early"
+      ]
+    },
+    {
+      "days_ago": 153,
+      "items": [
+        "A quiet morning",
+        "Priya checking in",
+        "The studio being open early"
+      ]
+    },
+    {
+      "days_ago": 152,
+      "items": [
+        "A quiet morning",
+        "The studio being open early",
+        "Dan turning up"
+      ]
+    },
+    {
+      "days_ago": 150,
+      "items": [
+        "One good bowl out of four",
+        "Dan turning up",
+        "Priya checking in"
+      ]
+    },
+    {
+      "days_ago": 149,
+      "items": [
+        "Pale blue glaze",
+        "Dan’s news",
+        "The market woman who loved the bowls"
+      ]
+    },
+    {
+      "days_ago": 147,
+      "items": [
+        "Pale blue glaze",
+        "The gym feeling good",
+        "Six hours of sleep"
+      ]
+    },
+    {
+      "days_ago": 146,
+      "items": [
+        "The gym feeling good",
+        "A matching set of tumblers",
+        "Dan’s news"
+      ]
+    },
+    {
+      "days_ago": 142,
+      "items": [
+        "The gym feeling good",
+        "Dan’s news",
+        "Pale blue glaze"
+      ]
+    },
+    {
+      "days_ago": 140,
+      "items": [
+        "The market woman who loved the bowls",
+        "Pale blue glaze",
+        "Bus ride ideas"
+      ]
+    },
+    {
+      "days_ago": 139,
+      "items": [
+        "Six hours of sleep",
+        "The gym feeling good",
+        "A matching set of tumblers"
+      ]
+    },
+    {
+      "days_ago": 138,
+      "items": [
+        "Dan’s news",
+        "Six hours of sleep",
+        "The market woman who loved the bowls"
+      ]
+    },
+    {
+      "days_ago": 137,
+      "items": [
+        "Dan’s news",
+        "A matching set of tumblers",
+        "Bus ride ideas"
+      ]
+    },
+    {
+      "days_ago": 136,
+      "items": [
+        "The market woman who loved the bowls",
+        "Bus ride ideas",
+        "A matching set of tumblers"
+      ]
+    },
+    {
+      "days_ago": 134,
+      "items": [
+        "Bus ride ideas",
+        "Six hours of sleep",
+        "The gym feeling good"
+      ]
+    },
+    {
+      "days_ago": 129,
+      "items": [
+        "The gym feeling good",
+        "Pale blue glaze",
+        "Six hours of sleep"
+      ]
+    },
+    {
+      "days_ago": 128,
+      "items": [
+        "The gym feeling good",
+        "Six hours of sleep",
+        "The market woman who loved the bowls"
+      ]
+    },
+    {
+      "days_ago": 127,
+      "items": [
+        "The market woman who loved the bowls",
+        "The gym feeling good",
+        "Pale blue glaze"
+      ]
+    },
+    {
+      "days_ago": 126,
+      "items": [
+        "A matching set of tumblers",
+        "Six hours of sleep",
+        "Bus ride ideas"
+      ]
+    },
+    {
+      "days_ago": 125,
+      "items": [
+        "The market woman who loved the bowls",
+        "A matching set of tumblers",
+        "Six hours of sleep"
+      ]
+    },
+    {
+      "days_ago": 123,
+      "items": [
+        "Six hours of sleep",
+        "The market woman who loved the bowls",
+        "A matching set of tumblers"
+      ]
+    },
+    {
+      "days_ago": 122,
+      "items": [
+        "Bus ride ideas",
+        "Dan’s news",
+        "Pale blue glaze"
+      ]
+    },
+    {
+      "days_ago": 121,
+      "items": [
+        "The gym feeling good",
+        "Six hours of sleep",
+        "Bus ride ideas"
+      ]
+    },
+    {
+      "days_ago": 118,
+      "items": [
+        "The gym feeling good",
+        "Dan’s news",
+        "Six hours of sleep"
+      ]
+    },
+    {
+      "days_ago": 117,
+      "items": [
+        "Bus ride ideas",
+        "Dan’s news",
+        "Pale blue glaze"
+      ]
+    },
+    {
+      "days_ago": 116,
+      "items": [
+        "Bus ride ideas",
+        "The market woman who loved the bowls",
+        "A matching set of tumblers"
+      ]
+    },
+    {
+      "days_ago": 115,
+      "items": [
+        "A matching set of tumblers",
+        "Dan’s news",
+        "The market woman who loved the bowls"
+      ]
+    },
+    {
+      "days_ago": 114,
+      "items": [
+        "Six hours of sleep",
+        "A matching set of tumblers",
+        "Dan’s news"
+      ]
+    },
+    {
+      "days_ago": 111,
+      "items": [
+        "Dan’s wedding",
+        "Charging full price",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 109,
+      "items": [
+        "The packing room light",
+        "Charging full price",
+        "Priya’s pep talk"
+      ]
+    },
+    {
+      "days_ago": 107,
+      "items": [
+        "The packing room light",
+        "Charging full price",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 103,
+      "items": [
+        "Charging full price",
+        "Five good nights",
+        "Dan’s wedding"
+      ]
+    },
+    {
+      "days_ago": 99,
+      "items": [
+        "The packing room light",
+        "Priya’s pep talk",
+        "Charging full price"
+      ]
+    },
+    {
+      "days_ago": 97,
+      "items": [
+        "Priya’s pep talk",
+        "Dan’s wedding",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 96,
+      "items": [
+        "The blue-grey test tile",
+        "The packing room light",
+        "Five good nights"
+      ]
+    },
+    {
+      "days_ago": 95,
+      "items": [
+        "The packing room light",
+        "Five good nights",
+        "Charging full price"
+      ]
+    },
+    {
+      "days_ago": 93,
+      "items": [
+        "The blue-grey test tile",
+        "Five good nights",
+        "Dan’s wedding"
+      ]
+    },
+    {
+      "days_ago": 91,
+      "items": [
+        "Priya’s pep talk",
+        "The blue-grey test tile",
+        "Five good nights"
+      ]
+    },
+    {
+      "days_ago": 88,
+      "items": [
+        "The packing room light",
+        "Five good nights",
+        "Dan’s wedding"
+      ]
+    },
+    {
+      "days_ago": 87,
+      "items": [
+        "Priya’s pep talk",
+        "Five good nights",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 86,
+      "items": [
+        "The blue-grey test tile",
+        "Priya’s pep talk",
+        "The packing room light"
+      ]
+    },
+    {
+      "days_ago": 85,
+      "items": [
+        "The packing room light",
+        "The blue-grey test tile",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 84,
+      "items": [
+        "Five good nights",
+        "Priya’s pep talk",
+        "The packing room light"
+      ]
+    },
+    {
+      "days_ago": 83,
+      "items": [
+        "Charging full price",
+        "Five good nights",
+        "Dan’s wedding"
+      ]
+    },
+    {
+      "days_ago": 82,
+      "items": [
+        "Charging full price",
+        "The packing room light",
+        "The blue-grey test tile"
+      ]
+    },
+    {
+      "days_ago": 81,
+      "items": [
+        "Priya’s pep talk",
+        "The first batch",
+        "The blue-grey test tile"
+      ]
+    },
+    {
+      "days_ago": 80,
+      "items": [
+        "The packing room light",
+        "Five good nights",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 78,
+      "items": [
+        "Dan’s wedding",
+        "The packing room light",
+        "The first batch"
+      ]
+    },
+    {
+      "days_ago": 77,
+      "items": [
+        "The first batch",
+        "Charging full price",
+        "Dan’s wedding"
+      ]
+    },
+    {
+      "days_ago": 76,
+      "items": [
+        "Five good nights",
+        "The packing room light",
+        "The blue-grey test tile"
+      ]
+    },
+    {
+      "days_ago": 74,
+      "items": [
+        "Five good nights",
+        "Priya’s pep talk",
+        "Charging full price"
+      ]
+    },
+    {
+      "days_ago": 72,
+      "items": [
+        "The first batch",
+        "Charging full price",
+        "The packing room light"
+      ]
+    },
+    {
+      "days_ago": 71,
+      "items": [
+        "Charging full price",
+        "The first batch",
+        "The blue-grey test tile"
+      ]
+    },
+    {
+      "days_ago": 68,
+      "items": [
+        "Eleven exclamation marks from Priya",
+        "A deadlift PB",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 67,
+      "items": [
+        "Porridge at the table",
+        "The commission",
+        "The Kiln Room’s kind reply"
+      ]
+    },
+    {
+      "days_ago": 66,
+      "items": [
+        "Walking without my phone",
+        "The commission",
+        "Porridge at the table"
+      ]
+    },
+    {
+      "days_ago": 65,
+      "items": [
+        "Finally sending it",
+        "The Kiln Room’s kind reply",
+        "Porridge at the table"
+      ]
+    },
+    {
+      "days_ago": 64,
+      "items": [
+        "A deadlift PB",
+        "Walking without my phone",
+        "The Kiln Room’s kind reply"
+      ]
+    },
+    {
+      "days_ago": 62,
+      "items": [
+        "Porridge at the table",
+        "The Kiln Room’s kind reply",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 61,
+      "items": [
+        "Porridge at the table",
+        "Eleven exclamation marks from Priya",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 60,
+      "items": [
+        "The commission",
+        "Walking without my phone",
+        "Finally sending it"
+      ]
+    },
+    {
+      "days_ago": 59,
+      "items": [
+        "Eleven exclamation marks from Priya",
+        "Finally sending it",
+        "Porridge at the table"
+      ]
+    },
+    {
+      "days_ago": 57,
+      "items": [
+        "Walking without my phone",
+        "Porridge at the table",
+        "A deadlift PB"
+      ]
+    },
+    {
+      "days_ago": 55,
+      "items": [
+        "The Kiln Room’s kind reply",
+        "Finally sending it",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 54,
+      "items": [
+        "The commission",
+        "A deadlift PB",
+        "Finally sending it"
+      ]
+    },
+    {
+      "days_ago": 53,
+      "items": [
+        "The commission",
+        "Walking without my phone",
+        "The Kiln Room’s kind reply"
+      ]
+    },
+    {
+      "days_ago": 51,
+      "items": [
+        "The commission",
+        "Eleven exclamation marks from Priya",
+        "Walking without my phone"
+      ]
+    },
+    {
+      "days_ago": 50,
+      "items": [
+        "A deadlift PB",
+        "Finally sending it",
+        "Eleven exclamation marks from Priya"
+      ]
+    },
+    {
+      "days_ago": 48,
+      "items": [
+        "Finally sending it",
+        "A deadlift PB",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 47,
+      "items": [
+        "Finally sending it",
+        "Porridge at the table",
+        "Eleven exclamation marks from Priya"
+      ]
+    },
+    {
+      "days_ago": 46,
+      "items": [
+        "A deadlift PB",
+        "Walking without my phone",
+        "The commission"
+      ]
+    },
+    {
+      "days_ago": 45,
+      "items": [
+        "Walking without my phone",
+        "The Kiln Room’s kind reply",
+        "Eleven exclamation marks from Priya"
+      ]
+    },
+    {
+      "days_ago": 44,
+      "items": [
+        "Finally sending it",
+        "The commission",
+        "The Kiln Room’s kind reply"
+      ]
+    },
+    {
+      "days_ago": 43,
+      "items": [
+        "Porridge at the table",
+        "Eleven exclamation marks from Priya",
+        "Walking without my phone"
+      ]
+    },
+    {
+      "days_ago": 42,
+      "items": [
+        "The Kiln Room’s kind reply",
+        "Eleven exclamation marks from Priya",
+        "A deadlift PB"
+      ]
+    },
+    {
+      "days_ago": 40,
+      "items": [
+        "Walking without my phone",
+        "Eleven exclamation marks from Priya",
+        "The Kiln Room’s kind reply"
+      ]
+    },
+    {
+      "days_ago": 38,
+      "items": [
+        "Eleven exclamation marks from Priya",
+        "A deadlift PB",
+        "Finally sending it"
+      ]
+    },
+    {
+      "days_ago": 36,
+      "items": [
+        "Walking without my phone",
+        "Finally sending it",
+        "A deadlift PB"
+      ]
+    },
+    {
+      "days_ago": 35,
+      "items": [
+        "Porridge at the table",
+        "Eleven exclamation marks from Priya",
+        "Finally sending it"
+      ]
+    },
+    {
+      "days_ago": 34,
+      "items": [
+        "Hearth & Co saying yes",
+        "The accountant being lovely",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 32,
+      "items": [
+        "Hearth & Co saying yes",
+        "The accountant being lovely",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 31,
+      "items": [
+        "Mugs selling",
+        "The accountant being lovely",
+        "Hearth & Co saying yes"
+      ]
+    },
+    {
+      "days_ago": 30,
+      "items": [
+        "Blisters from a good week",
+        "Hearth & Co saying yes",
+        "The accountant being lovely"
+      ]
+    },
+    {
+      "days_ago": 28,
+      "items": [
+        "The accountant being lovely",
+        "Marlow Goods",
+        "Seeing my mugs on a shelf"
+      ]
+    },
+    {
+      "days_ago": 26,
+      "items": [
+        "Blisters from a good week",
+        "Hearth & Co saying yes",
+        "Marlow Goods"
+      ]
+    },
+    {
+      "days_ago": 25,
+      "items": [
+        "Hearth & Co saying yes",
+        "Blisters from a good week",
+        "The accountant being lovely"
+      ]
+    },
+    {
+      "days_ago": 24,
+      "items": [
+        "Blisters from a good week",
+        "The accountant being lovely",
+        "Sleeping well"
+      ]
+    },
+    {
+      "days_ago": 23,
+      "items": [
+        "Blisters from a good week",
+        "The accountant being lovely",
+        "Seeing my mugs on a shelf"
+      ]
+    },
+    {
+      "days_ago": 22,
+      "items": [
+        "Blisters from a good week",
+        "The accountant being lovely",
+        "Sleeping well"
+      ]
+    },
+    {
+      "days_ago": 19,
+      "items": [
+        "Hearth & Co saying yes",
+        "Sleeping well",
+        "Marlow Goods"
+      ]
+    },
+    {
+      "days_ago": 18,
+      "items": [
+        "Blisters from a good week",
+        "Marlow Goods",
+        "Seeing my mugs on a shelf"
+      ]
+    },
+    {
+      "days_ago": 17,
+      "items": [
+        "Seeing my mugs on a shelf",
+        "Hearth & Co saying yes",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 16,
+      "items": [
+        "Marlow Goods",
+        "Seeing my mugs on a shelf",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 15,
+      "items": [
+        "Blisters from a good week",
+        "Mugs selling",
+        "The accountant being lovely"
+      ]
+    },
+    {
+      "days_ago": 14,
+      "items": [
+        "Sleeping well",
+        "Mugs selling",
+        "Blisters from a good week"
+      ]
+    },
+    {
+      "days_ago": 13,
+      "items": [
+        "The accountant being lovely",
+        "Hearth & Co saying yes",
+        "Blisters from a good week"
+      ]
+    },
+    {
+      "days_ago": 12,
+      "items": [
+        "Sleeping well",
+        "Mugs selling",
+        "The accountant being lovely"
+      ]
+    },
+    {
+      "days_ago": 11,
+      "items": [
+        "Hearth & Co saying yes",
+        "Mugs selling",
+        "Seeing my mugs on a shelf"
+      ]
+    },
+    {
+      "days_ago": 9,
+      "items": [
+        "The accountant being lovely",
+        "Marlow Goods",
+        "Blisters from a good week"
+      ]
+    },
+    {
+      "days_ago": 8,
+      "items": [
+        "Hearth & Co saying yes",
+        "Seeing my mugs on a shelf",
+        "Blisters from a good week"
+      ]
+    },
+    {
+      "days_ago": 7,
+      "items": [
+        "Seeing my mugs on a shelf",
+        "Hearth & Co saying yes",
+        "The accountant being lovely"
+      ]
+    },
+    {
+      "days_ago": 6,
+      "items": [
+        "The accountant being lovely",
+        "Marlow Goods",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 5,
+      "items": [
+        "The accountant being lovely",
+        "Blisters from a good week",
+        "Mugs selling"
+      ]
+    },
+    {
+      "days_ago": 4,
+      "items": [
+        "The accountant being lovely",
+        "Seeing my mugs on a shelf",
+        "Hearth & Co saying yes"
+      ]
+    },
+    {
+      "days_ago": 3,
+      "items": [
+        "Marlow Goods",
+        "Sleeping well",
+        "Blisters from a good week"
+      ]
+    },
+    {
+      "days_ago": 2,
+      "items": [
+        "Mugs selling",
+        "Hearth & Co saying yes",
+        "Sleeping well"
+      ]
+    },
+    {
+      "days_ago": 1,
+      "items": [
+        "Hearth & Co saying yes",
+        "Blisters from a good week",
+        "Seeing my mugs on a shelf"
+      ]
+    }
+  ],
+  "story": {
+    "written": "Sam wakes before the alarm, rested, in a flat that feels like theirs. The spare room is the packing room now: shelves of finished stock, the good lamp, brown paper and string on the table.\n\nSam’s ceramics are stocked in shops they love. The core range, mug, bowl, jug and plate in the blue-grey glaze, sells steadily without Sam standing at a market stall every weekend. Shop owners email to reorder. Sam charges what the work is worth and doesn’t apologise for it.\n\nMoney is calm. Sam keeps simple records each month, there’s a cushion in the bank for the next clay order, and opening the banking app is just a thing Sam does, not a moment to brace for.\n\nSam trains three times a week, sleeps through the night and has slow mornings: porridge at the table, ten minutes of quiet, then the studio by nine.\n\nSam’s brother Dan is round most Sundays. Priya and Sam climb every other week. Sam is open to meeting someone new, and when it happens it won’t mean losing themselves.\n\nSam is someone who makes beautiful, useful things and is paid properly for them. That’s who Sam has become.",
+    "narration_voice": "Default female voice",
+    "listened": 4
+  },
+  "chats": [
+    {
+      "id": "chat-1",
+      "title": "Sending the pitch",
+      "days_ago": 63,
+      "messages": [
+        {
+          "role": "user",
+          "text": "I keep putting off sending the pitch. I feel like a fraud every time I open it."
+        },
+        {
+          "role": "assistant",
+          "text": "That sounds like the same thing as your Heal item Not good enough, and you wrote something very close a couple of days ago. Pitch to 3 retailers has been in Doing for over a week.",
+          "sources": [
+            "heal-notgood",
+            "entry:61"
+          ],
+          "actions": [
+            {
+              "type": "create_meditation",
+              "title": "Sending it anyway",
+              "state": "created"
+            },
+            {
+              "type": "start_focus",
+              "title": "Pitch to 3 retailers",
+              "state": "offered"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "text": "Ok. I'll do a focus session and try to finish the Hearth & Co one."
+        },
+        {
+          "role": "assistant",
+          "text": "Good plan. Start with the shop you care about most, then the other two will feel easier."
+        }
+      ]
+    },
+    {
+      "id": "chat-2",
+      "title": "Pricing the Hearth & Co order",
+      "days_ago": 29,
+      "messages": [
+        {
+          "role": "user",
+          "text": "Can you help me work out if I can afford to make the whole Hearth & Co order up front?"
+        },
+        {
+          "role": "assistant",
+          "text": "Using your price list: 24 mugs, 12 bowls and 6 jugs at wholesale is the order value. Your materials cost is roughly a third of that, so you’d need about that much before you’re paid, 30 days after delivery. Want to add “Set aside money for the next clay order” to your Tracker?",
+          "sources": [
+            "la-business"
+          ],
+          "actions": [
+            {
+              "type": "propose_tracker_item",
+              "title": "Set aside money for the next clay order",
+              "life_area": "la-business",
+              "state": "created"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-3",
+      "title": "After finding the jumper",
+      "days_ago": 12,
+      "messages": [
+        {
+          "role": "user",
+          "text": "Found Jamie's jumper today and it's wrecked me."
+        },
+        {
+          "role": "assistant",
+          "text": "That’s a hard thing to find out of nowhere. Six weeks ago, in Question the thought, you said you’re “someone who had something good that ended”. Does that still feel true today, even if today is heavy?",
+          "sources": [
+            "heal-jamie"
+          ],
+          "actions": [
+            {
+              "type": "start_practice",
+              "title": "Let it go",
+              "state": "done"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "meditations": [
+    {
+      "id": "med-1",
+      "title": "Sending it anyway",
+      "length_min": 10,
+      "delivery": "Open sits",
+      "created_days_ago": 63,
+      "from_": "chat-1",
+      "play_count": 3,
+      "library_audio_hint": "confidence / self-doubt"
+    },
+    {
+      "id": "med-2",
+      "title": "For Me and Jamie",
+      "length_min": 10,
+      "delivery": "Open sits",
+      "created_days_ago": 94,
+      "from_": "heal-jamie",
+      "play_count": 6,
+      "library_audio_hint": "letting go / grief"
+    },
+    {
+      "id": "med-3",
+      "title": "Before sleep, when the mind won’t stop",
+      "length_min": 15,
+      "delivery": "Open sits",
+      "created_days_ago": 160,
+      "from_": null,
+      "play_count": 9,
+      "library_audio_hint": "sleep"
+    },
+    {
+      "id": "med-4",
+      "title": "Sam’s story",
+      "length_min": 9,
+      "delivery": "Story",
+      "created_days_ago": 86,
+      "from_": "story",
+      "play_count": 4,
+      "library_audio_hint": "story narration"
+    },
+    {
+      "id": "med-5",
+      "title": "Morning, ten minutes",
+      "length_min": 10,
+      "delivery": "Open sits",
+      "created_days_ago": 120,
+      "from_": null,
+      "play_count": 14,
+      "library_audio_hint": "morning / breath"
+    }
+  ],
+  "focus_sessions": [
+    {
+      "days_ago": 70,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 69,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 67,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 64,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 62,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 61,
+      "minutes": 50,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 58,
+      "minutes": 50,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 56,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 53,
+      "minutes": 25,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 52,
+      "minutes": 50,
+      "tracker_item": "Pitch to 3 retailers",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 47,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 44,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 40,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 30,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 28,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 27,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 25,
+      "minutes": 50,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 23,
+      "minutes": 25,
+      "tracker_item": "Deliver first Hearth & Co order",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 21,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 19,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 16,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 14,
+      "minutes": 50,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Rain on the roof"
+    },
+    {
+      "days_ago": 9,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 7,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Forest morning"
+    },
+    {
+      "days_ago": 4,
+      "minutes": 50,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Studio hum"
+    },
+    {
+      "days_ago": 2,
+      "minutes": 25,
+      "tracker_item": "Exclusive glaze for Hearth & Co",
+      "soundscape": "Studio hum"
+    }
+  ]
+}

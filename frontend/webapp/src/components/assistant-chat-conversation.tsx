@@ -8,6 +8,10 @@ import {
   type RefObject,
 } from "react";
 import { AssistantChatActionResults } from "@/components/assistant-chat-action-results";
+import {
+  AssistantChatSourceChips,
+  AssistantChatSuggestionCard,
+} from "@/components/assistant-chat-suggestion-card";
 import { StreamingChatComposer } from "@/components/streaming-chat-composer";
 import {
   ChatThreadMessage,
@@ -21,6 +25,7 @@ import {
   type CoachSuggestionTypeId,
 } from "@/lib/assistant-chat-coach-suggestions";
 import type { AssistantChatUiMessage } from "@/lib/assistant-chat-storage";
+import type { ChatSuggestion } from "@/lib/assistant-chat-suggest";
 
 const SLOW_REPLY_MS = 7000;
 
@@ -102,6 +107,11 @@ type Props = {
   emptyHint?: string;
   /** Suggestion chips send as the first message. */
   onSuggestionSend?: (prompt: string) => void;
+  /** Update a propose-* card (Create / Not now / Undo). */
+  onUpdateSuggestion?: (
+    messageIndex: number,
+    suggestion: ChatSuggestion,
+  ) => void;
 };
 
 export function AssistantChatConversation({
@@ -121,6 +131,7 @@ export function AssistantChatConversation({
   compact = false,
   emptyHint = EMPTY_HINT,
   onSuggestionSend,
+  onUpdateSuggestion,
 }: Props) {
   /**
    * Full Chat matches Story / Shape (modern): user bubbles only, assistant plain.
@@ -234,8 +245,24 @@ export function AssistantChatConversation({
                   classic={classicBubbles}
                   groupedWithNext={groupedWithNext}
                   footer={
-                    !isUser && msg.actionResults?.length ? (
-                      <AssistantChatActionResults results={msg.actionResults} />
+                    !isUser ? (
+                      <>
+                        {msg.sources?.length ? (
+                          <AssistantChatSourceChips sources={msg.sources} />
+                        ) : null}
+                        {msg.actionResults?.length ? (
+                          <AssistantChatActionResults results={msg.actionResults} />
+                        ) : null}
+                        {msg.suggestions?.map((sug) => (
+                          <AssistantChatSuggestionCard
+                            key={sug.id}
+                            suggestion={sug}
+                            onChange={(next) =>
+                              onUpdateSuggestion?.(i, next)
+                            }
+                          />
+                        ))}
+                      </>
                     ) : null
                   }
                 />

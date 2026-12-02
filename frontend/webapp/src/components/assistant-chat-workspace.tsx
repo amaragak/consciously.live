@@ -547,6 +547,7 @@ export function AssistantChatWorkspace() {
               setError={chat.setError}
               onSend={(text) => void chat.send(text)}
               onSuggestionSend={(prompt) => void chat.send(prompt)}
+              onUpdateSuggestion={chat.updateSuggestion}
             />
           </section>
 

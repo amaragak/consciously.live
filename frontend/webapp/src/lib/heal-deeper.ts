@@ -1,0 +1,455 @@
+/**
+ * Heal deeper: thought-behind, guided practices, change summary, released
+ * (consciously-heal-deeper).
+ */
+
+import { healTypeLabel } from "@/lib/heal-copy";
+import {
+  checkinsForItem,
+  formatHealDate,
+  practiceRunsForItem as storePracticeRuns,
+  type HealCheckin,
+  type HealGuidedPracticeId,
+  type HealItem,
+  type HealPracticeRun,
+  type HealStoreV1,
+  type HealThoughtBehind,
+  type HealType,
+} from "@/lib/heal-store";
+import {
+  buildThemeRows,
+  getEntryAnalysis,
+  listEntryAnalyses,
+} from "@/lib/journal-history-insights";
+import { resolveThemeCanonical } from "@/lib/journal-theme-aliases";
+import { themeDisplayName } from "@/lib/journal-theme-normalize";
+import {
+  journalEntryDateIso,
+  loadJournalStore,
+  stripHtmlToText,
+  type JournalEntry,
+} from "@/lib/journal-storage";
+
+export type { HealGuidedPracticeId, HealPracticeRun, HealThoughtBehind };
+
+export type HealPracticeDef = {
+  id: HealGuidedPracticeId;
+  name: string;
+  /** Non-chat timed writing stays as-is. */
+  mode: "chat" | "timed_writing";
+  minutes: number;
+  statusHint: string;
+  kinds: HealType[] | "all";
+};
+
+export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
+  {
+    id: "question_thought",
+    name: "Question the thought",
+    mode: "chat",
+    minutes: 10,
+    statusHint: "A guided chat · about 10 min",
+    kinds: "all",
+  },
+  {
+    id: "friend",
+    name: "If a friend were carrying this",
+    mode: "chat",
+    minutes: 8,
+    statusHint: "A guided chat · about 8 min",
+    kinds: "all",
+  },
+  {
+    id: "unsent_letter",
+    name: "Unsent letter",
+    mode: "chat",
+    minutes: 12,
+    statusHint: "A guided chat · about 12 min",
+    kinds: ["grief", "heartbreak", "resentment", "regret", "other"],
+  },
+  {
+    id: "let_it_go",
+    name: "Let it go",
+    mode: "chat",
+    minutes: 3,
+    statusHint: "About 3 min · any time it flares up",
+    kinds: "all",
+  },
+  {
+    id: "write15",
+    name: "Write for 15 minutes",
+    mode: "timed_writing",
+    minutes: 15,
+    statusHint: "Timed writing · 15 min",
+    kinds: "all",
+  },
+];
+
+export type HealFeelLabel =
+  | "Bad day"
+  | "Mostly bad"
+  | "Mixed"
+  | "Mostly good"
+  | "Good day";
+
+export function scoreToFeelLabel(score: number): HealFeelLabel {
+  if (score <= 2) return "Bad day";
+  if (score <= 4) return "Mostly bad";
+  if (score <= 6) return "Mixed";
+  if (score <= 8) return "Mostly good";
+  return "Good day";
+}
+
+export function feelLabelToScore(label: HealFeelLabel): number {
+  switch (label) {
+    case "Bad day":
+      return 2;
+    case "Mostly bad":
+      return 4;
+    case "Mixed":
+      return 5;
+    case "Mostly good":
+      return 7;
+    case "Good day":
+      return 9;
+  }
+}
+
+export const HEAL_FEEL_OPTIONS: HealFeelLabel[] = [
+  "Bad day",
+  "Mostly bad",
+  "Mixed",
+  "Mostly good",
+  "Good day",
+];
+
+/** Continuum positions 0–4 map to feel labels / scores. */
+export function continuumIndexToScore(index: number): number {
+  const clamped = Math.max(0, Math.min(4, Math.round(index)));
+  return feelLabelToScore(HEAL_FEEL_OPTIONS[clamped]!);
+}
+
+export function scoreToContinuumIndex(score: number): number {
+  const label = scoreToFeelLabel(score);
+  return HEAL_FEEL_OPTIONS.indexOf(label);
+}
+
+export function itemEyebrow(item: HealItem): string {
+  const kind = healTypeLabel(item.type);
+  if (item.since) {
+    const d = new Date(item.since);
+    if (!Number.isNaN(d.getTime())) {
+      const month = d.toLocaleDateString("en-US", { month: "long" });
+      return `${kind} · since ${month}`;
+    }
+  }
+  return kind;
+}
+
+export function practicesForItem(item: HealItem): HealPracticeDef[] {
+  return HEAL_GUIDED_PRACTICES.filter(
+    (p) => p.kinds === "all" || p.kinds.includes(item.type),
+  );
+}
+
+export function practiceRunsForItem(
+  storeOrRuns: HealStoreV1 | HealPracticeRun[],
+  itemId: string,
+): HealPracticeRun[] {
+  if (Array.isArray(storeOrRuns)) {
+    return storeOrRuns
+      .filter((r) => r.itemId === itemId)
+      .slice()
+      .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+  }
+  return storePracticeRuns(storeOrRuns, itemId);
+}
+
+export function latestRunForPractice(
+  runs: HealPracticeRun[],
+  itemId: string,
+  practiceId: HealGuidedPracticeId,
+): HealPracticeRun | null {
+  return (
+    practiceRunsForItem(runs, itemId).find((r) => r.practiceId === practiceId) ??
+    null
+  );
+}
+
+export function practiceStatusLine(
+  def: HealPracticeDef,
+  run: HealPracticeRun | null,
+): string {
+  if (!run) {
+    if (def.id === "let_it_go") return def.statusHint;
+    return "Not started";
+  }
+  const day = formatHealDate(run.completedAt);
+  const after =
+    run.checkinAfter != null
+      ? ` · ${scoreToFeelLabel(run.checkinAfter).toLowerCase()} after`
+      : "";
+  return `Done ${day}${after}`;
+}
+
+/** Rule-based suggested next: not done, suits kind, not same as last completed. */
+export function suggestedNextPractice(
+  item: HealItem,
+  runs: HealPracticeRun[],
+): HealGuidedPracticeId | null {
+  const defs = practicesForItem(item).filter((d) => d.mode === "chat");
+  const itemRuns = practiceRunsForItem(runs, item.id);
+  const lastId = itemRuns[0]?.practiceId ?? null;
+  const done = new Set(itemRuns.map((r) => r.practiceId));
+  const candidates = defs.filter((d) => !done.has(d.id) && d.id !== lastId);
+  if (candidates[0]) return candidates[0].id;
+  const anyUndone = defs.find((d) => !done.has(d.id));
+  return anyUndone?.id ?? defs.find((d) => d.id !== lastId)?.id ?? null;
+}
+
+export function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+export function monthLabel(key: string): string {
+  const [y, m] = key.split("-").map(Number);
+  if (!y || !m) return key;
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "short" });
+}
+
+export type HealChangeSnapshot = {
+  sentence: string;
+  sinceLabel: string | null;
+  checkinPoints: Array<{ key: string; label: string; score: number }>;
+  journalBars: Array<{ key: string; label: string; count: number }>;
+};
+
+function avg(nums: number[]): number {
+  if (!nums.length) return 0;
+  return nums.reduce((a, b) => a + b, 0) / nums.length;
+}
+
+export function entriesForHealTheme(
+  themeKey: string | null | undefined,
+): JournalEntry[] {
+  if (!themeKey?.trim()) return [];
+  const want = resolveThemeCanonical(themeKey);
+  const analyses = listEntryAnalyses();
+  const byId = new Map(loadJournalStore().entries.map((e) => [e.id, e]));
+  const out: JournalEntry[] = [];
+  for (const a of analyses) {
+    const hit = a.themes.some(
+      (t) => resolveThemeCanonical(t.theme) === want,
+    );
+    if (!hit) continue;
+    const e = byId.get(a.entryId);
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+/** Rule-built change sentence; hide UI until ≥3 check-ins. */
+export function buildHealChangeSnapshot(
+  store: HealStoreV1,
+  item: HealItem,
+): HealChangeSnapshot | null {
+  const checkins = checkinsForItem(store, item.id);
+  if (checkins.length < 3) return null;
+
+  const byMonth = new Map<string, number[]>();
+  for (const c of checkins) {
+    const k = monthKey(c.createdAt);
+    const arr = byMonth.get(k) ?? [];
+    arr.push(c.score);
+    byMonth.set(k, arr);
+  }
+  const checkinPoints = [...byMonth.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-6)
+    .map(([key, scores]) => ({
+      key,
+      label: monthLabel(key),
+      score: avg(scores),
+    }));
+
+  const journalEntries = entriesForHealTheme(item.journalThemeKey);
+  const journalByMonth = new Map<string, number>();
+  for (const e of journalEntries) {
+    const k = monthKey(journalEntryDateIso(e));
+    journalByMonth.set(k, (journalByMonth.get(k) ?? 0) + 1);
+  }
+  const journalKeys = [...journalByMonth.keys()].sort();
+  const journalBars = (journalKeys.length
+    ? journalKeys
+    : checkinPoints.map((p) => p.key)
+  )
+    .slice(-6)
+    .map((key) => ({
+      key,
+      label: monthLabel(key),
+      count: journalByMonth.get(key) ?? 0,
+    }));
+
+  const firstHalf = checkins.slice(0, Math.ceil(checkins.length / 2));
+  const secondHalf = checkins.slice(Math.floor(checkins.length / 2));
+  const early = avg(firstHalf.map((c) => c.score));
+  const late = avg(secondHalf.map((c) => c.score));
+  const from = scoreToFeelLabel(Math.round(early)).toLowerCase();
+  const to = scoreToFeelLabel(Math.round(late)).toLowerCase();
+
+  let writingBit = "";
+  if (journalBars.length >= 2) {
+    const earlyJ = avg(
+      journalBars.slice(0, Math.ceil(journalBars.length / 2)).map((b) => b.count),
+    );
+    const lateJ = avg(
+      journalBars.slice(Math.floor(journalBars.length / 2)).map((b) => b.count),
+    );
+    if (earlyJ > 0 && lateJ <= earlyJ * 0.6) {
+      writingBit = ", and you're writing about it half as often";
+    } else if (earlyJ > 0 && lateJ >= earlyJ * 1.4) {
+      writingBit = ", and you're writing about it more often";
+    }
+  }
+
+  const sentence =
+    from === to
+      ? `Still mostly ${to}${writingBit}.`
+      : `From ${from} days to ${to}${writingBit}.`;
+
+  const first = checkins[0]!;
+  const sinceLabel = formatHealDate(first.createdAt) || null;
+
+  return { sentence, sinceLabel, checkinPoints, journalBars };
+}
+
+/** 3 weeks of good-day check-ins (score ≥ 7). */
+export function shouldOfferReleased(
+  store: HealStoreV1,
+  item: HealItem,
+): boolean {
+  if (item.status !== "active") return false;
+  if (item.releasedOfferDismissedAt) return false;
+  const rows = checkinsForItem(store, item.id);
+  if (rows.length < 3) return false;
+  const cutoff = Date.now() - 21 * 86_400_000;
+  const recent = rows.filter((r) => Date.parse(r.createdAt) >= cutoff);
+  if (recent.length < 3) return false;
+  return recent.every((r) => r.score >= 7);
+}
+
+export function thoughtIsEmpty(t: HealThoughtBehind | null | undefined): boolean {
+  return !t?.thought?.trim();
+}
+
+export function journalLinesForReleased(
+  item: HealItem,
+  limit = 3,
+): string[] {
+  const entries = entriesForHealTheme(item.journalThemeKey)
+    .slice()
+    .sort(
+      (a, b) =>
+        Date.parse(journalEntryDateIso(a)) - Date.parse(journalEntryDateIso(b)),
+    );
+  if (!entries.length) return [];
+  const pick = [
+    ...entries.slice(0, 2),
+    ...entries.slice(-1),
+  ].slice(0, limit);
+  return pick
+    .map((e) => {
+      const a = getEntryAnalysis(e.id);
+      const quote = a?.themes[0]?.sentences[0];
+      if (quote) return quote;
+      return stripHtmlToText(e.contentHtml).split(/\n/)[0]?.trim() || e.title;
+    })
+    .filter(Boolean);
+}
+
+export function linkedThemeDisplay(item: HealItem): string | null {
+  if (!item.journalThemeKey) return null;
+  return themeDisplayName(item.journalThemeKey);
+}
+
+export function listHealThemeOptions(): Array<{ key: string; name: string }> {
+  const entries = loadJournalStore().entries;
+  const analyses = new Map(listEntryAnalyses().map((a) => [a.entryId, a]));
+  return buildThemeRows(entries, analyses, "all").map((row) => ({
+    key: resolveThemeCanonical(row.name),
+    name: row.name,
+  }));
+}
+
+export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {
+  switch (practiceId) {
+    case "question_thought":
+      return [
+        "Does it feel true?",
+        "What happens when you believe it?",
+        "Who would you be without it?",
+        "Turn it around",
+      ];
+    case "friend":
+      return [
+        "What would you say to a friend?",
+        "Read it back to yourself",
+      ];
+    case "unsent_letter":
+      return ["Who is this for?", "Write the letter", "Save it privately"];
+    case "let_it_go":
+      return ["Notice it", "Name it", "Let it pass"];
+    case "write15":
+      return ["Write for 15 minutes"];
+  }
+}
+
+export function practiceResultLabel(practiceId: HealGuidedPracticeId): string {
+  switch (practiceId) {
+    case "question_thought":
+      return "How you see it now";
+    case "friend":
+      return "What I'd tell a friend";
+    case "unsent_letter":
+      return "Unsent letter";
+    case "let_it_go":
+      return "Let it go";
+    case "write15":
+      return "Writing";
+  }
+}
+
+/** Journal snippets for practice chat context. */
+export function healJournalContext(item: HealItem, maxChars = 1200): string {
+  const entries = entriesForHealTheme(item.journalThemeKey)
+    .slice()
+    .sort(
+      (a, b) =>
+        Date.parse(journalEntryDateIso(b)) - Date.parse(journalEntryDateIso(a)),
+    )
+    .slice(0, 6);
+  if (!entries.length) return "";
+  const parts: string[] = [];
+  let used = 0;
+  for (const e of entries) {
+    const text = stripHtmlToText(e.contentHtml).trim();
+    if (!text) continue;
+    const chunk = text.slice(0, 280);
+    if (used + chunk.length > maxChars) break;
+    parts.push(chunk);
+    used += chunk.length;
+  }
+  return parts.join("\n---\n");
+}
+
+export function isBadDayScore(score: number | null | undefined): boolean {
+  return score != null && score <= 4;
+}
+
+export function latestCheckinScore(
+  store: HealStoreV1,
+  itemId: string,
+): HealCheckin | null {
+  const rows = checkinsForItem(store, itemId);
+  return rows[rows.length - 1] ?? null;
+}

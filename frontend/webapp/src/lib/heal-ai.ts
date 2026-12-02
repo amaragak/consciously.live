@@ -117,6 +117,43 @@ export async function healFriendSwap(input: {
   return text || null;
 }
 
+export type HealPracticeChatResult = {
+  reply: string;
+  done: boolean;
+  resultText: string;
+  advance: boolean;
+};
+
+/** Guided practice / find-thought chat turn (Haiku). */
+export async function healPracticeChat(input: {
+  type: HealType;
+  title: string;
+  practiceId: string;
+  stepIndex: number;
+  stepLabel: string;
+  stepCount: number;
+  thought: string;
+  thoughtRows: string;
+  journal: string;
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+  userText?: string;
+  opening?: boolean;
+}): Promise<HealPracticeChatResult | null> {
+  const data = await postHeal("/heal/ai", {
+    action: "practice-chat",
+    ...input,
+  });
+  if (!data) return null;
+  const reply = typeof data.reply === "string" ? data.reply.trim() : "";
+  if (!reply) return null;
+  return {
+    reply,
+    done: data.done === true,
+    resultText: typeof data.resultText === "string" ? data.resultText.trim() : "",
+    advance: data.advance === true,
+  };
+}
+
 /** Explicit suicidal intent or self-harm only. Failure returns false and never blocks writing. */
 export type HealSetupResult = {
   type: HealType;

@@ -27,6 +27,7 @@ import {
   type JournalCloudSaveStatus,
 } from "@/lib/journal-sync";
 import { JournalRichEditor } from "@/components/journal-rich-editor";
+import { JournalEntryThemes } from "@/components/journal-entry-themes";
 import { JournalVoiceAllowanceBar } from "@/components/journal-voice-allowance-bar";
 import { JournalEntryListTitle } from "@/components/journal-prompt-question";
 import { journalPromptBlockHtml } from "@/lib/journal-prompts";
@@ -3334,6 +3335,10 @@ export function JournalView() {
                   }
                   scheduleSave();
                 }}
+                onContentBlur={() => {
+                  flushSaveSync();
+                  flushJournalOutboxNow();
+                }}
                 onDelete={deleteActive}
                 onConnectLifeArea={openLifeAreaFromActive}
                 connectLifeAreaLabel={
@@ -3453,6 +3458,7 @@ export function JournalView() {
                   <JournalEntryLinks entry={activeEntry} onChange={patchActive} />
                   </div>
                 }
+                afterBody={<JournalEntryThemes entry={activeEntry} />}
               >
                 <div className="flex items-center gap-2.5">
                   <div className="min-w-0 flex-1">

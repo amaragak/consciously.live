@@ -733,7 +733,9 @@ export function CreateOneFlow({
         }
       }
     } else if (new URLSearchParams(window.location.search).get("fromHeal")) {
-      const healKey = new URLSearchParams(window.location.search).get("fromHeal") || "";
+      const qs = new URLSearchParams(window.location.search);
+      const healKey = qs.get("fromHeal") || "";
+      const healResult = (qs.get("healResult") || "").trim();
       const store = loadHealStore();
       const resolved = findEntityByPathSlug(store.items, healKey);
       const item =
@@ -741,7 +743,16 @@ export function CreateOneFlow({
           ? resolved
           : store.items.find((row) => row.id === healKey && row.status !== "at_peace");
       if (item) {
-        const attachment = healCreateAttachment(item, store);
+        const base = healCreateAttachment(item, store);
+        const attachment = healResult
+          ? {
+              ...base,
+              goodDay: healResult,
+              context: [`Practice result: ${healResult}`, base.context]
+                .filter(Boolean)
+                .join("\n"),
+            }
+          : base;
         const next: CreateOneFlowState = {
           ...stateRef.current,
           prompt: attachment.title,

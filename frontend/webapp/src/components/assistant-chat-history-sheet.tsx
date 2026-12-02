@@ -1,6 +1,7 @@
 /**
  * “Your chats” left drawer (consciously-chat-past-chats-drawer).
  * Replaces the bottom sheet from chat-entry-fixes.
+ * Open/close motion + scrim match Create picker shells.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -18,6 +19,8 @@ import {
   threadPreview,
   type AssistantChatThread,
 } from "@/lib/assistant-chat-storage";
+
+const CLOSE_MS = 300;
 
 type Props = {
   activeId: string | null;
@@ -40,6 +43,8 @@ export function AssistantChatHistorySheet({
     onOpenChange?.(next);
     if (controlledOpen === undefined) setUncontrolledOpen(next);
   };
+  const [mounted, setMounted] = useState(open);
+  const [entered, setEntered] = useState(false);
   const [query, setQuery] = useState("");
   const [threads, setThreads] = useState<AssistantChatThread[]>(() =>
     loadAssistantChatStore().threads,
@@ -67,17 +72,30 @@ export function AssistantChatHistorySheet({
   }, [open]);
 
   useEffect(() => {
+    if (open) {
+      setMounted(true);
+      const id = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => setEntered(true));
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+    setEntered(false);
+    const t = window.setTimeout(() => setMounted(false), CLOSE_MS);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => {
     if (!open) setQuery("");
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!mounted) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [mounted]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -91,20 +109,26 @@ export function AssistantChatHistorySheet({
     });
   }, [threads, query]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!mounted || typeof document === "undefined") return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[160] md:hidden">
+      {/* Same light scrim as CreateOneFlowPickerShell — not a heavy black dim. */}
       <button
         type="button"
         aria-label="Dismiss"
-        className="absolute inset-0 cursor-pointer bg-black/40"
+        className={`absolute inset-0 cursor-pointer bg-foreground/25 transition-opacity duration-300 ease-out ${
+          entered ? "opacity-100" : "opacity-0"
+        }`}
         onClick={() => setOpen(false)}
       />
       <aside
         role="dialog"
+        aria-modal="true"
         aria-label="Your chats"
-        className="absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-full flex-col bg-card pt-[env(safe-area-inset-top,0px)] shadow-[8px_0_32px_rgb(15_27_45_/_0.18)]"
+        className={`absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-full flex-col bg-card pt-[env(safe-area-inset-top,0px)] shadow-[8px_0_32px_rgb(15_27_45_/_0.18)] transition-transform duration-300 ease-out will-change-transform ${
+          entered ? "translate-x-0" : "-translate-x-full"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3.5">

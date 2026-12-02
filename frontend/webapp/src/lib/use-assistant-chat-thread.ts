@@ -7,11 +7,20 @@ import { streamAssistantChat, generateAssistantChatTitle, isProvisionalAssistant
 import { executeAssistantActions, formatActionResultsForApiThread } from "@/lib/assistant-chat-actions";
 import { scheduleAssistantChatCloudPush } from "@/lib/assistant-chat-cloud";
 import {
+  buildAssistantChatIndex,
+  compressApiThreadForCost,
+} from "@/lib/assistant-chat-index";
+import {
   ASSISTANT_LIFE_AREA_IDEATE_OPEN,
   buildLifeAreaIdeateSystemSupplement,
   lifeAreaIdeateThreadTitle,
 } from "@/lib/assistant-chat-life-area";
 import { parseAssistantDisplayText } from "@/lib/assistant-chat-protocol";
+import {
+  journalSourceChips,
+  type ChatSourceRef,
+  type ChatSuggestion,
+} from "@/lib/assistant-chat-suggest";
 import {
   ASSISTANT_CHAT_STORE_CHANGED,
   deriveAssistantChatTitle,
@@ -72,8 +81,12 @@ async function healProvisionalThreadTitle(
 function resolveSystemSupplement(
   mode: AssistantChatThreadMode | undefined,
 ): string | undefined {
-  if (mode?.type !== "life_area_ideate") return undefined;
-  return buildLifeAreaIdeateSystemSupplement(mode.lifeAreaId) ?? undefined;
+  const parts: string[] = [buildAssistantChatIndex()];
+  if (mode?.type === "life_area_ideate") {
+    const life = buildLifeAreaIdeateSystemSupplement(mode.lifeAreaId);
+    if (life) parts.push(life);
+  }
+  return parts.filter(Boolean).join("\n\n") || undefined;
 }
 
 function openingCueForMode(mode: AssistantChatThreadMode | undefined): string | null {
@@ -558,13 +571,14 @@ export function useAssistantChatThread(opts: {
 
     let assistantStarted = false;
     let acc = "";
+    let messageUsage: AssistantChatUiMessage["usage"];
     const systemSupplement = resolveSystemSupplement(mode);
     const sendThreadId = id;
 
     try {
       const raw = await streamAssistantChat(
         {
-          messages: history,
+          messages: compressApiThreadForCost(history),
           ...(systemSupplement ? { systemSupplement } : {}),
         },
         (chunk) => {
@@ -586,21 +600,67 @@ export function useAssistantChatThread(opts: {
           }
           scrollToBottomIfPinned();
         },
+        (usage) => {
+          messageUsage = {
+            inputTokens: usage.inputTokens,
+            outputTokens: usage.outputTokens,
+            cacheReadTokens: usage.cacheReadTokens,
+            cacheCreationTokens: usage.cacheCreationTokens,
+            model: usage.model ?? undefined,
+          };
+        },
       );
 
       const parsed = parseAssistantDisplayText(raw);
       let actionResults: AssistantChatUiMessage["actionResults"];
+      let sources: ChatSourceRef[] | undefined;
+      let suggestions: ChatSuggestion[] | undefined;
       let apiAssistantContent = raw;
       try {
-        const results = await executeAssistantActions(parsed.actions);
-        actionResults = results.map((r) => ({
-          label: r.label,
-          detail: r.detail,
-          href: r.href,
-          linkLabel: r.linkLabel,
-          ok: r.ok,
-          ...(r.items?.length ? { items: r.items } : {}),
-        }));
+        // One suggestion kind per chat: drop duplicate propose_* of same kind.
+        const seenKinds = new Set<string>();
+        const priorKinds = new Set(
+          messagesAfterUser
+            .filter((m) => m.role === "assistant")
+            .flatMap((m) => m.suggestions ?? [])
+            .map((s) => s.kind),
+        );
+        const filteredActions = parsed.actions.filter((a) => {
+          if (!a.name.startsWith("propose_")) return true;
+          const kind = a.name.replace("propose_", "");
+          if (priorKinds.has(kind as ChatSuggestion["kind"])) return false;
+          if (seenKinds.has(kind)) return false;
+          seenKinds.add(kind);
+          return true;
+        });
+        const results = await executeAssistantActions(filteredActions, {
+          maxTools: 3,
+        });
+        actionResults = results
+          .filter((r) => !r.suggestion)
+          .map((r) => ({
+            label: r.label,
+            detail: r.detail,
+            href: r.href,
+            linkLabel: r.linkLabel,
+            ok: r.ok,
+            ...(r.items?.length ? { items: r.items } : {}),
+            ...(r.sources?.length ? { sources: r.sources } : {}),
+          }));
+        const sug = results
+          .map((r) => r.suggestion)
+          .filter((s): s is ChatSuggestion => Boolean(s));
+        suggestions = sug.length ? sug : undefined;
+        const srcMap = new Map<string, ChatSourceRef>();
+        for (const r of results) {
+          for (const s of r.sources ?? []) srcMap.set(`${s.kind}:${s.id}`, s);
+          if (r.suggestion) {
+            for (const s of journalSourceChips(r.suggestion.basedOnJournalIds)) {
+              srcMap.set(`${s.kind}:${s.id}`, s);
+            }
+          }
+        }
+        sources = srcMap.size ? [...srcMap.values()] : undefined;
         const resultCtx = formatActionResultsForApiThread(results);
         if (resultCtx) {
           apiAssistantContent = `${raw.trimEnd()}\n\n${resultCtx}`;
@@ -627,6 +687,9 @@ export function useAssistantChatThread(opts: {
           role: "assistant",
           text: parsed.text,
           ...(actionResults?.length ? { actionResults } : {}),
+          ...(sources?.length ? { sources } : {}),
+          ...(suggestions?.length ? { suggestions } : {}),
+          ...(messageUsage ? { usage: messageUsage } : {}),
         },
       ];
 
@@ -703,6 +766,33 @@ export function useAssistantChatThread(opts: {
     }
   }, [input, messages, apiThread, opening, scrollToBottomIfPinned]);
 
+  const updateSuggestion = useCallback(
+    (messageIndex: number, suggestion: ChatSuggestion) => {
+      setMessages((prev) => {
+        const next = prev.map((msg, i) => {
+          if (i !== messageIndex || msg.role !== "assistant") return msg;
+          const suggestions = (msg.suggestions ?? []).map((s) =>
+            s.id === suggestion.id ? suggestion : s,
+          );
+          return { ...msg, suggestions };
+        });
+        const id = activeIdRef.current;
+        if (id) {
+          const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
+          if (existing) {
+            persistThread({
+              ...existing,
+              messages: next,
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
   return {
     hydrated,
     activeId,
@@ -721,6 +811,7 @@ export function useAssistantChatThread(opts: {
     error,
     setError,
     send,
+    updateSuggestion,
     createNewThread,
     startLifeAreaIdeate,
     selectThread,

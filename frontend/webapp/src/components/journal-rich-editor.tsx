@@ -142,6 +142,13 @@ type Props = {
   onSyncRetry?: () => void;
   /** Optional secondary footer above the bottom bar (e.g. tags). */
   children?: ReactNode;
+  /**
+   * Below the body text inside the scroll/paper (all breakpoints).
+   * Used for automatic Themes — not hidden on phone like `children`.
+   */
+  afterBody?: ReactNode;
+  /** Fires when title or body loses focus (cloud flush). */
+  onContentBlur?: () => void;
 };
 
 export function JournalRichEditor({
@@ -177,6 +184,8 @@ export function JournalRichEditor({
   syncStatusCanRetry = false,
   onSyncRetry,
   children,
+  afterBody,
+  onContentBlur,
 }: Props) {
   const titleSeededForEntryRef = useRef<string | null>(null);
   const editorSeededForEntryRef = useRef<string | null>(null);
@@ -811,14 +820,17 @@ export function JournalRichEditor({
   useEffect(() => {
     if (!editor) return;
     const onFocus = () => setBodyFocused(true);
-    const onBlur = () => setBodyFocused(false);
+    const onBlur = () => {
+      setBodyFocused(false);
+      onContentBlur?.();
+    };
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     return () => {
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
     };
-  }, [editor]);
+  }, [editor, onContentBlur]);
 
   useEffect(() => {
     if (!editor || !highlightQuote?.trim()) return;
@@ -1339,6 +1351,7 @@ export function JournalRichEditor({
                     setEntryTitle(v);
                     onTitleChange(v);
                   }}
+                  onBlur={() => onContentBlur?.()}
                   placeholder={titlePlaceholder}
                   autoComplete="off"
                   className={`w-full border-0 border-b border-transparent bg-transparent px-0 py-0.5 font-display font-normal tracking-tight text-foreground outline-none ring-0 placeholder:text-muted/35 focus:border-border ${
@@ -1926,6 +1939,15 @@ export function JournalRichEditor({
           </div>
         ) : null}
         */}
+        {afterBody ? (
+          <div
+            className={`px-7 pb-4 ${
+              mobileCardLayout ? "max-sm:px-4 max-sm:pb-3" : ""
+            }`}
+          >
+            {afterBody}
+          </div>
+        ) : null}
         {children ? (
           <div
             className={`px-7 pb-4 ${

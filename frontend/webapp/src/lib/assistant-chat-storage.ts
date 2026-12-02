@@ -37,12 +37,26 @@ export type AssistantChatActionResult = {
   ok: boolean;
   /** Structured rows for list/get — rendered as content cards. */
   items?: AssistantChatActionResultItem[];
+  sources?: import("@/lib/assistant-chat-suggest").ChatSourceRef[];
+  suggestion?: import("@/lib/assistant-chat-suggest").ChatSuggestion;
+};
+
+export type AssistantChatMessageUsage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  model?: string;
+  usd?: number;
 };
 
 export type AssistantChatUiMessage = {
   role: "user" | "assistant";
   text: string;
   actionResults?: AssistantChatActionResult[];
+  sources?: import("@/lib/assistant-chat-suggest").ChatSourceRef[];
+  suggestions?: import("@/lib/assistant-chat-suggest").ChatSuggestion[];
+  usage?: AssistantChatMessageUsage;
 };
 
 export type AssistantChatApiTurn = {

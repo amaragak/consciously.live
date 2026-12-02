@@ -1,0 +1,495 @@
+{
+  "persona": "Sam",
+  "weeks": [
+    {
+      "week": 1,
+      "label": "Break-up lands · W1",
+      "mood": "raw",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "brother"
+      ],
+      "journalBeats": [
+        "Jamie ends it; sleep collapses; brother checks in — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 2,
+      "label": "Break-up lands · W2",
+      "mood": "raw",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "brother"
+      ],
+      "journalBeats": [
+        "Jamie ends it; sleep collapses; brother checks in — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 3,
+      "label": "Break-up lands · W3",
+      "mood": "raw",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "brother"
+      ],
+      "journalBeats": [
+        "Jamie ends it; sleep collapses; brother checks in — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Me and Jamie check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 4,
+      "label": "Break-up lands · W4",
+      "mood": "raw",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "brother"
+      ],
+      "journalBeats": [
+        "Jamie ends it; sleep collapses; brother checks in — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 5,
+      "label": "Low stretch · W5",
+      "mood": "heavy",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "money",
+        "studio"
+      ],
+      "journalBeats": [
+        "Avoiding the studio; money worry; gym skipped — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 6,
+      "label": "Low stretch · W6",
+      "mood": "heavy",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "money",
+        "studio"
+      ],
+      "journalBeats": [
+        "Avoiding the studio; money worry; gym skipped — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Me and Jamie check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 7,
+      "label": "Low stretch · W7",
+      "mood": "heavy",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "money",
+        "studio"
+      ],
+      "journalBeats": [
+        "Avoiding the studio; money worry; gym skipped — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 8,
+      "label": "Low stretch · W8",
+      "mood": "heavy",
+      "topics": [
+        "Jamie",
+        "sleep",
+        "money",
+        "studio"
+      ],
+      "journalBeats": [
+        "Avoiding the studio; money worry; gym skipped — midweek",
+        "Evening note on Jamie",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 9,
+      "label": "Pitch building · W9",
+      "mood": "tense",
+      "topics": [
+        "pitch",
+        "studio",
+        "money",
+        "sleep"
+      ],
+      "journalBeats": [
+        "Price list; first retailer emails; sleep still patchy — midweek",
+        "Evening note on pitch",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Me and Jamie check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 10,
+      "label": "Pitch building · W10",
+      "mood": "tense",
+      "topics": [
+        "pitch",
+        "studio",
+        "money",
+        "sleep"
+      ],
+      "journalBeats": [
+        "Price list; first retailer emails; sleep still patchy — midweek",
+        "Evening note on pitch",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": [
+        "Price list done"
+      ]
+    },
+    {
+      "week": 11,
+      "label": "Pitch building · W11",
+      "mood": "tense",
+      "topics": [
+        "pitch",
+        "studio",
+        "money",
+        "sleep"
+      ],
+      "journalBeats": [
+        "Price list; first retailer emails; sleep still patchy — midweek",
+        "Evening note on pitch",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 12,
+      "label": "Pitch building · W12",
+      "mood": "tense",
+      "topics": [
+        "pitch",
+        "studio",
+        "money",
+        "sleep"
+      ],
+      "journalBeats": [
+        "Price list; first retailer emails; sleep still patchy — midweek",
+        "Evening note on pitch",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Me and Jamie check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 13,
+      "label": "Pitch lands · W13",
+      "mood": "hopeful",
+      "topics": [
+        "pitch",
+        "studio",
+        "retail",
+        "brother"
+      ],
+      "journalBeats": [
+        "Two yeses; follow-ups; brother proud — midweek",
+        "Evening note on pitch",
+        "Small win"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 14,
+      "label": "Pitch lands · W14",
+      "mood": "hopeful",
+      "topics": [
+        "pitch",
+        "studio",
+        "retail",
+        "brother"
+      ],
+      "journalBeats": [
+        "Two yeses; follow-ups; brother proud — midweek",
+        "Evening note on pitch",
+        "Small win"
+      ],
+      "healEvents": [],
+      "trackerEvents": [
+        "Pitch to 3 retailers doing"
+      ]
+    },
+    {
+      "week": 15,
+      "label": "Pitch lands · W15",
+      "mood": "hopeful",
+      "topics": [
+        "pitch",
+        "studio",
+        "retail",
+        "brother"
+      ],
+      "journalBeats": [
+        "Two yeses; follow-ups; brother proud — midweek",
+        "Evening note on pitch",
+        "Small win"
+      ],
+      "healEvents": [
+        "Me and Jamie check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 16,
+      "label": "Pitch lands · W16",
+      "mood": "hopeful",
+      "topics": [
+        "pitch",
+        "studio",
+        "retail",
+        "brother"
+      ],
+      "journalBeats": [
+        "Two yeses; follow-ups; brother proud — midweek",
+        "Evening note on pitch",
+        "Small win"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 17,
+      "label": "Money ebb · W17",
+      "mood": "uneasy",
+      "topics": [
+        "money",
+        "sleep",
+        "gym",
+        "home"
+      ],
+      "journalBeats": [
+        "Cashflow wobble; spare room clears; gym returns — midweek",
+        "Evening note on money",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 18,
+      "label": "Money ebb · W18",
+      "mood": "uneasy",
+      "topics": [
+        "money",
+        "sleep",
+        "gym",
+        "home"
+      ],
+      "journalBeats": [
+        "Cashflow wobble; spare room clears; gym returns — midweek",
+        "Evening note on money",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 19,
+      "label": "Money ebb · W19",
+      "mood": "uneasy",
+      "topics": [
+        "money",
+        "sleep",
+        "gym",
+        "home"
+      ],
+      "journalBeats": [
+        "Cashflow wobble; spare room clears; gym returns — midweek",
+        "Evening note on money",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 20,
+      "label": "Money ebb · W20",
+      "mood": "uneasy",
+      "topics": [
+        "money",
+        "sleep",
+        "gym",
+        "home"
+      ],
+      "journalBeats": [
+        "Cashflow wobble; spare room clears; gym returns — midweek",
+        "Evening note on money",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Not good enough check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 21,
+      "label": "Steadying · W21",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 22,
+      "label": "Steadying · W22",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": [
+        "Follow-ups done"
+      ]
+    },
+    {
+      "week": 23,
+      "label": "Steadying · W23",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 24,
+      "label": "Steadying · W24",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [
+        "Not good enough check-in"
+      ],
+      "trackerEvents": []
+    },
+    {
+      "week": 25,
+      "label": "Steadying · W25",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    },
+    {
+      "week": 26,
+      "label": "Steadying · W26",
+      "mood": "lighter",
+      "topics": [
+        "studio",
+        "sleep",
+        "friends",
+        "home",
+        "money"
+      ],
+      "journalBeats": [
+        "Retail range live; sleep better; money still a topic, no Heal item — midweek",
+        "Evening note on studio",
+        "Sleep check"
+      ],
+      "healEvents": [],
+      "trackerEvents": []
+    }
+  ]
+}

@@ -8,11 +8,11 @@ import {
   buildGetSetUpSnapshot,
   detectGetSetUpDoneSync,
   detectHasMeditation,
-  emptyDoneMap,
   GET_SET_UP_CHANGED,
   GET_SET_UP_ITEMS,
   clearGetSetUpVisitHide,
   hideGetSetUpForVisit,
+  initialGetSetUpDoneMap,
   skipGetSetUpItem,
   type GetSetUpDoneMap,
   type GetSetUpItemDef,
@@ -341,7 +341,8 @@ function OnboardingGapRowView({
 }
 
 export function GetSetUpPanel() {
-  const [done, setDone] = useState<GetSetUpDoneMap>(() => emptyDoneMap());
+  /* Sync local detections on first paint — avoid emptyDoneMap → all-rows flash. */
+  const [done, setDone] = useState<GetSetUpDoneMap>(() => initialGetSetUpDoneMap());
   const [tick, setTick] = useState(0);
 
   useEffect(() => {

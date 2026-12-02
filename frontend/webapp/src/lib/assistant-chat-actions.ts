@@ -68,6 +68,12 @@ import {
   type IdeateStoreV2,
 } from "@/lib/plan-ideate-store";
 import type { AssistantAction } from "@/lib/assistant-chat-protocol";
+import {
+  buildProposeSuggestion,
+  journalSourceChips,
+  type ChatSourceRef,
+  type ChatSuggestion,
+} from "@/lib/assistant-chat-suggest";
 
 export type AssistantActionResultItem = {
   id?: string;
@@ -91,6 +97,10 @@ export type AssistantActionResult = {
   linkLabel?: string;
   /** Structured rows for list/get results. */
   items?: AssistantActionResultItem[];
+  /** Tool-read sources for chips (not model-reported). */
+  sources?: ChatSourceRef[];
+  /** Propose-* suggestion card payload. */
+  suggestion?: ChatSuggestion;
 };
 
 const LAST_CHAT_JOURNAL_ENTRY_KEY = "mm_assistant_last_journal_entry_id_v1";
@@ -844,17 +854,24 @@ function applyGetJournalEntry(
     (e) => e.id === action.id,
   );
   if (!entry) return { ok: false, label: "Couldn't find that journal entry" };
+  const item = {
+    id: entry.id,
+    title: "Journal",
+    meta: formatJournalEntryDate(entry.entryDate || entry.createdAt),
+    subtitle: entry.title || "Untitled",
+    body: stripHtmlToText(entry.contentHtml).trim() || undefined,
+    href: journalEntryHref(entry),
+  };
   return {
     ok: true,
     label: "Journal",
-    items: [
+    items: [item],
+    sources: [
       {
+        kind: "journal",
         id: entry.id,
-        title: "Journal",
-        meta: formatJournalEntryDate(entry.entryDate || entry.createdAt),
-        subtitle: entry.title || "Untitled",
-        body: stripHtmlToText(entry.contentHtml).trim() || undefined,
-        href: journalEntryHref(entry),
+        label: item.meta ? `Journal ${item.meta}` : "Journal",
+        href: item.href,
       },
     ],
   };
@@ -1940,6 +1957,14 @@ export async function executeAssistantAction(
         return applyGetDailyStatus();
       case "put_daily_check":
         return applyPutDailyCheck(action);
+      case "propose_heal":
+        return applyPropose("heal", action);
+      case "propose_tracker":
+        return applyPropose("tracker", action);
+      case "propose_life_area":
+        return applyPropose("life_area", action);
+      case "propose_journal":
+        return applyPropose("journal", action);
       default: {
         const _exhaustive: never = action;
         return { ok: false, label: `Unknown action: ${String(_exhaustive)}` };
@@ -1951,11 +1976,48 @@ export async function executeAssistantAction(
   }
 }
 
+function applyPropose(
+  kind: "heal" | "tracker" | "life_area" | "journal",
+  action:
+    | Extract<AssistantAction, { name: "propose_heal" }>
+    | Extract<AssistantAction, { name: "propose_tracker" }>
+    | Extract<AssistantAction, { name: "propose_life_area" }>
+    | Extract<AssistantAction, { name: "propose_journal" }>,
+): AssistantActionResult {
+  const tracker =
+    action.name === "propose_tracker"
+      ? (action as Extract<AssistantAction, { name: "propose_tracker" }>)
+      : null;
+  const sug = buildProposeSuggestion({
+    kind,
+    title: action.title,
+    journalIdsCsv: action.journalIds,
+    messageIdsCsv: action.messageIds,
+    chatMentionCount: action.chatCount,
+    lifeAreaId: tracker?.lifeAreaId,
+    lifeAreaTitle: tracker?.lifeAreaTitle,
+    parentTaskId: tracker?.parentTaskId,
+    parentTaskTitle: tracker?.parentTaskTitle,
+  });
+  if (!sug) {
+    return { ok: false, label: "Suggestion skipped" };
+  }
+  return {
+    ok: true,
+    label: `Suggestion · ${kind}`,
+    detail: sug.title,
+    suggestion: sug,
+    sources: journalSourceChips(sug.basedOnJournalIds),
+  };
+}
+
 export async function executeAssistantActions(
   actions: AssistantAction[],
+  opts?: { maxTools?: number },
 ): Promise<AssistantActionResult[]> {
+  const capped = actions.slice(0, opts?.maxTools ?? 3);
   const out: AssistantActionResult[] = [];
-  for (const action of actions) {
+  for (const action of capped) {
     out.push(await executeAssistantAction(action));
   }
   return out;

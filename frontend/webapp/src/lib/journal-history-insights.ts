@@ -12,11 +12,19 @@ import {
   isJournalMoodId,
   type JournalMoodId,
 } from "@/lib/journal-moods";
+import {
+  resolveThemeCanonical,
+  themeDisplayOverride,
+} from "@/lib/journal-theme-aliases";
+import {
+  isStoppedTheme,
+  themeDisplayName,
+} from "@/lib/journal-theme-normalize";
 
 export type InsightsPeriodId = "30d" | "3m" | "year" | "all";
 
 /** An entry needs roughly this much writing before it can feed Insights. */
-export const INSIGHTS_MIN_ENTRY_WORDS = 40;
+export const INSIGHTS_MIN_ENTRY_WORDS = 30;
 /** A standout line has to be a complete thought, not a fragment. */
 export const INSIGHTS_MIN_LINE_WORDS = 8;
 /** A theme has to show up in at least this many substantial entries. */
@@ -58,6 +66,21 @@ export type JournalEntryThemeMention = {
   tone: ToneScore;
 };
 
+export type JournalThemeAliasMapping = {
+  raw: string;
+  canonical: string;
+  reason: "alias" | "normalize" | "stoplist";
+  similarity?: number;
+};
+
+export type JournalEntryAnalysisDebug = {
+  rawThemes: string[];
+  mappings: JournalThemeAliasMapping[];
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+};
+
 export type JournalEntryAnalysis = {
   entryId: string;
   contentHash: string;
@@ -69,6 +92,10 @@ export type JournalEntryAnalysis = {
   notableSentences: string[];
   /** Optional linked life-area name when the model suggests one. */
   lifeAreaHint?: string | null;
+  /** Plain text snapshotted when tagged (for meaningful-change checks). */
+  taggedPlain?: string;
+  /** Dev-only tagging diagnostics. */
+  debug?: JournalEntryAnalysisDebug;
 };
 
 type AnalysisStore = {
@@ -229,9 +256,9 @@ export function entryInPeriod(
 }
 
 export function normalizeThemeName(raw: string): string {
+  // Sentence case for display; storage keys stay lowercase via canonicalize.
   const s = raw.replace(/\s+/g, " ").trim();
   if (!s) return "";
-  // Title-ish: keep "The album", "Sam"
   return s.replace(/^./, (c) => c.toUpperCase());
 }
 
@@ -386,11 +413,14 @@ export function buildThemeRows(
     const day = (e.entryDate || e.createdAt || "").slice(0, 10);
     const week = isoDay(startOfWeekMonday(new Date(day + "T12:00:00")));
     for (const t of a.themes) {
-      const name = normalizeThemeName(t.theme);
-      if (!name || /^(introduction|introductions|greeting|greetings|hello|test|testing)$/i.test(name)) {
-        continue;
-      }
-      const key = name.toLowerCase();
+      const canonical = resolveThemeCanonical(t.theme);
+      if (!canonical || isStoppedTheme(canonical)) continue;
+      const name =
+        themeDisplayOverride(canonical) ||
+        themeDisplayName(canonical) ||
+        normalizeThemeName(t.theme);
+      if (!name) continue;
+      const key = canonical.toLowerCase();
       const acc =
         byTheme.get(key) ??
         ({

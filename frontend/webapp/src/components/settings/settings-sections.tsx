@@ -36,6 +36,7 @@ import {
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
   getMedimadeSessionUserId,
+  isDemoGuestAccount,
   isMedimadeGuestAccount,
   setMedimadeSession,
 } from "@/lib/auth-session";
@@ -503,7 +504,9 @@ function AccountSection({ settings, onPatch }: SectionProps) {
         control={
           <button
             type="button"
-            disabled={settingsRowDisabled("account.changeEmail")}
+            disabled={
+              settingsRowDisabled("account.changeEmail") || isDemoGuestAccount()
+            }
             className="rounded-full border border-border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           >
             Change…
@@ -520,16 +523,20 @@ function AccountSection({ settings, onPatch }: SectionProps) {
         settingsKey="account.changePassword"
         title="Password"
         helper={
-          passwordEnabled
-            ? "Change the password you use to sign in."
-            : cognitoEnabled
-              ? "You sign in with a passkey or Google, so there’s no password here."
-              : "There’s no password on this account."
+          isDemoGuestAccount()
+            ? "Guest demo passwords are managed in Admin › Guest accounts."
+            : passwordEnabled
+              ? "Change the password you use to sign in."
+              : cognitoEnabled
+                ? "You sign in with a passkey or Google, so there’s no password here."
+                : "There’s no password on this account."
         }
         control={
           <button
             type="button"
-            disabled={!passwordEnabled || !email}
+            disabled={
+              isDemoGuestAccount() || !passwordEnabled || !email
+            }
             className="rounded-full border border-border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => setPasswordOpen((v) => !v)}
             aria-expanded={passwordOpen}

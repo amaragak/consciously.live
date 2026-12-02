@@ -93,7 +93,11 @@ export function healCreateAttachment(
     .slice(-3)
     .map((row) => store.entries.find((entry) => entry.id === row.answeredEntryId)?.text?.trim() || "")
     .filter(Boolean);
+  const thought = item.thoughtBehind?.thought?.trim() || "";
+  const practiceResult = item.lastPracticeResult?.trim() || "";
   const context = [
+    thought ? `Thought behind it: ${thought}` : "",
+    practiceResult ? `How they see it now: ${practiceResult}` : "",
     capWords(
       [healUpdateNarrative(store, item.id, 10_000), journalContextForHealItem(item.id)]
         .filter(Boolean)
@@ -109,8 +113,8 @@ export function healCreateAttachment(
     title: item.title.trim() || "Untitled",
     kind: item.type,
     canDo: item.canDo ?? null,
-    goodDay: good?.text?.trim() || "",
-    badDay: bad?.text?.trim() || "",
+    goodDay: practiceResult || good?.text?.trim() || "",
+    badDay: thought || bad?.text?.trim() || "",
     goodViewId: good?.id ?? null,
     context,
     focus: null,

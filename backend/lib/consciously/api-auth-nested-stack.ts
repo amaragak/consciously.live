@@ -526,6 +526,35 @@ export class ConsciouslyApiAuthNestedStack extends cdk.NestedStack {
         authGuest,
       ),
     });
+
+    props.database.ideate.grantReadData(role);
+    const guestDeviceSeed = new lambda_nodejs.NodejsFunction(
+      this,
+      "GuestDeviceSeedFunction",
+      {
+        entry: path.join(__dirname, "../../lambdas/guest-device-seed.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(15),
+        memorySize: 256,
+        role,
+        environment: {
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+          AUTH_WEBAPP_ORIGIN: authWebappOrigin,
+          USERS_TABLE_NAME: usersTable.tableName,
+          IDEATE_TABLE_NAME: props.database.ideate.tableName,
+        },
+      },
+    );
+    addNestHttpRoutes(this, httpApi, {
+      id: "GuestDeviceSeedRoute",
+      path: "/guest/device-seed",
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.OPTIONS],
+      integration: new integrations.HttpLambdaIntegration(
+        "GuestDeviceSeedIntegration",
+        guestDeviceSeed,
+      ),
+    });
     addNestHttpRoutes(this, httpApi, {
       id: "AuthRefreshRoute",
       path: "/auth/refresh",

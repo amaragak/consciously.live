@@ -67,6 +67,8 @@ export type RecordAiUsageParams = {
   /** Override priced USD; otherwise derived from catalog rates. */
   usd?: number;
   userId?: string | null;
+  /** When set, guest demo accounts accumulate spend-since-reset. */
+  email?: string | null;
   /** admin | user | system */
   source?: AiUsageSource | null;
   /** Short why, e.g. script-calibration-plan, style-infer, claude-coach */
@@ -340,6 +342,17 @@ export async function recordAiUsage(
         ],
       }),
     );
+    const email =
+      (typeof params.email === "string" && params.email.trim()) ||
+      (typeof params.meta?.email === "string" ? String(params.meta.email) : "");
+    if (email && usdMicros > 0) {
+      try {
+        const { addGuestAiSpendUsd } = await import("./guest-ai-spend");
+        await addGuestAiSpendUsd({ email, usd: usdMicros / 1_000_000 });
+      } catch {
+        /* soft-fail */
+      }
+    }
   } catch (e) {
     console.warn(
       "recordAiUsage failed",
@@ -357,6 +370,7 @@ export async function recordClaudeUsage(params: {
   source?: AiUsageSource | null;
   reason?: string | null;
   userId?: string | null;
+  email?: string | null;
   /** Prefer full usage when available (correct cache pricing). */
   usage?: AnthropicMessageUsage | null;
   /** Legacy path when only raw in/out are known. */
@@ -385,6 +399,7 @@ export async function recordClaudeUsage(params: {
       cacheCreation1hTokens: u.cache_creation_1h_input_tokens ?? 0,
       usd: claudeUsdFromUsage(params.model, u),
       userId: params.userId,
+      email: params.email,
       source: params.source,
       reason: params.reason,
       meta: params.meta,
@@ -402,6 +417,7 @@ export async function recordClaudeUsage(params: {
     inputTokens: inn,
     outputTokens: out,
     userId: params.userId,
+    email: params.email,
     source: params.source,
     reason: params.reason,
     meta: params.meta,

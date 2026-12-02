@@ -139,6 +139,13 @@ function normalizeDream(d: PlanDream): PlanDream {
     visionEntries: Array.isArray(d.visionEntries) ? d.visionEntries : [],
     description:
       typeof d.description === "string" ? d.description.trim().slice(0, 300) : "",
+    scopeSummary:
+      typeof d.scopeSummary === "string" ? d.scopeSummary.trim().slice(0, 160) : d.scopeSummary ?? null,
+    scopeSummaryUserEdited: d.scopeSummaryUserEdited === true,
+    scopeSummaryAt:
+      typeof d.scopeSummaryAt === "string" ? d.scopeSummaryAt : null,
+    scopeSummarySourceKey:
+      typeof d.scopeSummarySourceKey === "string" ? d.scopeSummarySourceKey : null,
     looseNotes: typeof d.looseNotes === "string" ? d.looseNotes : "",
     checkIns: Array.isArray(d.checkIns) ? d.checkIns.slice(0, 40) : [],
     insights: normalizeLifeAreaInsights(d.insights),

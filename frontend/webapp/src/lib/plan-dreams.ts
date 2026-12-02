@@ -203,6 +203,15 @@ export type PlanDream = {
   visionText: string;
   /** What this area actually is. Optional, about 300 characters. */
   description?: string;
+  /**
+   * Haiku one-line scope (consciously-chat-suggest-items-cost-v2).
+   * Shown under the name on overview. User edits set scopeSummaryUserEdited.
+   */
+  scopeSummary?: string | null;
+  scopeSummaryUserEdited?: boolean;
+  scopeSummaryAt?: string | null;
+  /** Fingerprint of material used for the last auto scope summary. */
+  scopeSummarySourceKey?: string | null;
   dreamReflectReply: string;
   obstacleExploreReply: string;
   visionBuildReply: string;

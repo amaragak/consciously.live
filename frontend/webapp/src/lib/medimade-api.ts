@@ -2057,6 +2057,19 @@ export type JournalEntryAnalysisRemote = {
   themes: Array<{ theme: string; sentences: string[]; tone: number }>;
   notableSentences: string[];
   lifeAreaHint?: string | null;
+  taggedPlain?: string;
+  debug?: {
+    rawThemes: string[];
+    mappings: Array<{
+      raw: string;
+      canonical: string;
+      reason: "alias" | "normalize" | "stoplist";
+      similarity?: number;
+    }>;
+    model?: string;
+    inputTokens?: number;
+    outputTokens?: number;
+  };
 };
 
 async function postJournalInsightsAction(
@@ -2087,7 +2100,7 @@ async function postJournalInsightsAction(
   return data;
 }
 
-/** Analyse one journal entry (small model). Called once per content hash. */
+/** Analyse one journal entry (small model). Called once after settle / on force. */
 export async function analyzeJournalEntryRemote(opts: {
   entryId: string;
   contentHash: string;
@@ -2096,6 +2109,9 @@ export async function analyzeJournalEntryRemote(opts: {
   mood?: string;
   entryDate?: string;
   knownThemes?: string[];
+  healTitles?: string[];
+  lifeAreaTitles?: string[];
+  force?: boolean;
 }): Promise<JournalEntryAnalysisRemote> {
   const data = await postJournalInsightsAction({
     action: "analyzeEntry",
@@ -2106,6 +2122,11 @@ export async function analyzeJournalEntryRemote(opts: {
     ...(opts.mood ? { mood: opts.mood } : {}),
     ...(opts.entryDate ? { entryDate: opts.entryDate } : {}),
     ...(opts.knownThemes?.length ? { knownThemes: opts.knownThemes } : {}),
+    ...(opts.healTitles?.length ? { healTitles: opts.healTitles } : {}),
+    ...(opts.lifeAreaTitles?.length
+      ? { lifeAreaTitles: opts.lifeAreaTitles }
+      : {}),
+    ...(opts.force ? { force: true } : {}),
   });
   const a = data.analysis;
   if (!a || typeof a !== "object") {
@@ -2130,6 +2151,51 @@ export async function analyzeJournalEntryRemote(opts: {
               : tone,
         }))
     : [];
+  const debugRaw = raw.debug;
+  const debug =
+    debugRaw && typeof debugRaw === "object"
+      ? {
+          rawThemes: Array.isArray(debugRaw.rawThemes)
+            ? debugRaw.rawThemes.filter(
+                (s): s is string => typeof s === "string",
+              )
+            : [],
+          mappings: Array.isArray(debugRaw.mappings)
+            ? debugRaw.mappings
+                .filter(
+                  (m): m is NonNullable<typeof m> =>
+                    !!m &&
+                    typeof m === "object" &&
+                    typeof (m as { raw?: unknown }).raw === "string" &&
+                    typeof (m as { canonical?: unknown }).canonical ===
+                      "string",
+                )
+                .map((m) => ({
+                  raw: String((m as { raw: string }).raw),
+                  canonical: String((m as { canonical: string }).canonical),
+                  reason: ((m as { reason?: string }).reason === "alias" ||
+                  (m as { reason?: string }).reason === "stoplist"
+                    ? (m as { reason: "alias" | "stoplist" }).reason
+                    : "normalize") as "alias" | "normalize" | "stoplist",
+                  ...(typeof (m as { similarity?: unknown }).similarity ===
+                  "number"
+                    ? {
+                        similarity: (m as { similarity: number }).similarity,
+                      }
+                    : {}),
+                }))
+            : [],
+          ...(typeof debugRaw.model === "string"
+            ? { model: debugRaw.model }
+            : {}),
+          ...(typeof debugRaw.inputTokens === "number"
+            ? { inputTokens: debugRaw.inputTokens }
+            : {}),
+          ...(typeof debugRaw.outputTokens === "number"
+            ? { outputTokens: debugRaw.outputTokens }
+            : {}),
+        }
+      : undefined;
   return {
     entryId: typeof raw.entryId === "string" && raw.entryId ? raw.entryId : opts.entryId,
     contentHash:
@@ -2149,6 +2215,7 @@ export async function analyzeJournalEntryRemote(opts: {
       : [],
     lifeAreaHint:
       typeof raw.lifeAreaHint === "string" ? raw.lifeAreaHint : null,
+    ...(debug ? { debug } : {}),
   };
 }
 
@@ -5522,6 +5589,157 @@ export async function setAdminAiCreditBalance(params: {
   if (!res.ok) {
     throw new Error(data.detail ?? data.error ?? res.statusText);
   }
+}
+
+export type AdminGuestAccountRow = {
+  email: string;
+  userId: string;
+  displayName: string;
+  guestIndex: number;
+  guestLabel: string;
+  lastResetAt: string | null;
+  aiSpendLimitUsd: number;
+  aiSpendSinceResetUsd: number;
+};
+
+export type AdminGuestRegenerateEstimate = {
+  estimatedInputTokens: number;
+  estimatedOutputTokens: number;
+  estimatedUsd: number;
+  model: string;
+};
+
+export async function adminGuestAccountsList(): Promise<{
+  guests: AdminGuestAccountRow[];
+  regenerateEstimate: AdminGuestRegenerateEstimate | null;
+}> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/guest-accounts`, {
+    headers: medimadeApiAuthHeaders(),
+  });
+  const data = (await res.json()) as {
+    guests?: AdminGuestAccountRow[];
+    regenerateEstimate?: AdminGuestRegenerateEstimate;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return {
+    guests: Array.isArray(data.guests) ? data.guests : [],
+    regenerateEstimate: data.regenerateEstimate ?? null,
+  };
+}
+
+async function adminGuestAccountsPost(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/guest-accounts`, {
+    method: "POST",
+    headers: medimadeJsonHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as Record<string, unknown> & {
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return data;
+}
+
+export async function adminGuestAccountsCreate(): Promise<void> {
+  await adminGuestAccountsPost({ action: "create" });
+}
+
+export async function adminGuestAccountsReset(email: string): Promise<void> {
+  await adminGuestAccountsPost({ action: "reset", email });
+}
+
+export async function adminGuestAccountsDelete(email: string): Promise<void> {
+  await adminGuestAccountsPost({ action: "delete", email });
+}
+
+export async function adminGuestAccountsRegenerate(): Promise<{
+  journalEntries: number;
+  lifeAreas: number;
+  fixture?: unknown;
+}> {
+  const data = await adminGuestAccountsPost({
+    action: "regenerate",
+    confirm: true,
+  });
+  return {
+    journalEntries:
+      typeof data.journalEntries === "number" ? data.journalEntries : 0,
+    lifeAreas: typeof data.lifeAreas === "number" ? data.lifeAreas : 0,
+    fixture: data.fixture,
+  };
+}
+
+export async function adminGuestAccountsRotatePassword(): Promise<{
+  password: string;
+  appliedTo: string[];
+}> {
+  const data = await adminGuestAccountsPost({ action: "rotate-password" });
+  return {
+    password: typeof data.password === "string" ? data.password : "",
+    appliedTo: Array.isArray(data.appliedTo)
+      ? data.appliedTo.filter((e): e is string => typeof e === "string")
+      : [],
+  };
+}
+
+export async function adminGuestAccountsSignInAs(email: string): Promise<void> {
+  const data = await adminGuestAccountsPost({ action: "sign-in-as", email });
+  const token = typeof data.token === "string" ? data.token : "";
+  const refreshToken =
+    typeof data.refreshToken === "string" ? data.refreshToken : null;
+  const userId = typeof data.userId === "string" ? data.userId : "";
+  const displayName =
+    typeof data.displayName === "string" ? data.displayName : "Sam";
+  const sessionEmail =
+    typeof data.email === "string" ? data.email : email;
+  if (!token || !userId) throw new Error("Sign-in-as did not return a session");
+  setMedimadeSession(token, sessionEmail, displayName, refreshToken);
+}
+
+export async function fetchGuestDeviceSeed(): Promise<{
+  heal: unknown;
+  focusSessions: unknown[];
+  seededAt: string;
+  expectedThemes?: Record<string, string[]>;
+  testHooks?: string[];
+} | null> {
+  const base = getMedimadeApiBase();
+  if (!base) return null;
+  const res = await medimadeFetch(`${base}/guest/device-seed`, {
+    headers: medimadeApiAuthHeaders(),
+  });
+  if (res.status === 404) return null;
+  const data = (await res.json()) as {
+    seed?: {
+      heal?: unknown;
+      focusSessions?: unknown[];
+      seededAt?: string;
+      expectedThemes?: Record<string, string[]>;
+      testHooks?: string[];
+    };
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  if (!data.seed?.heal) return null;
+  return {
+    heal: data.seed.heal,
+    focusSessions: Array.isArray(data.seed.focusSessions)
+      ? data.seed.focusSessions
+      : [],
+    seededAt:
+      typeof data.seed.seededAt === "string"
+        ? data.seed.seededAt
+        : new Date().toISOString(),
+    expectedThemes: data.seed.expectedThemes,
+    testHooks: data.seed.testHooks,
+  };
 }
 
 export async function patchAdminSound(body: {

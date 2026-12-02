@@ -104,6 +104,7 @@ export class ConsciouslyStack extends cdk.Stack {
       config: this.config,
       database: this.database,
       media: this.media,
+      auth: this.auth,
       ffmpegLayer: layers.ffmpegLayer,
       fastembedLayer: layers.fastembedLayer,
       pedalboardLayer: layers.pedalboardLayer,

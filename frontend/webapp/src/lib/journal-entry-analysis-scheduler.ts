@@ -1,7 +1,6 @@
 /**
- * Debounced per-entry analysis for history Insights.
- * Runs once per content hash after the user stops editing; Insights never
- * re-analyses on open (it only reads the local analysis store).
+ * Settled per-entry theme tagging for Insights (consciously-journal-themes).
+ * Tags after ~10 minutes unchanged; skips small edits; Haiku once per run.
  */
 
 import {
@@ -19,12 +18,23 @@ import {
   isGratitudeEntry,
   journalEntryDateIso,
   loadJournalStore,
+  stripHtmlToText,
   type JournalEntry,
 } from "@/lib/journal-storage";
 import { fetchUserSettings } from "@/lib/settings-api";
+import {
+  filterAndCanonicalizeThemes,
+  plainTextChangeRatio,
+} from "@/lib/journal-theme-normalize";
+import { loadHealStore, activeHealItems } from "@/lib/heal-store";
+import { loadIdeateStore } from "@/lib/plan-ideate-store";
+import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
 
-const DEBOUNCE_MS = 2500;
-const MIN_PLAIN_CHARS = 40;
+/** 10 minutes after last meaningful save before tagging. */
+const SETTLE_MS = 10 * 60 * 1000;
+const MIN_WORDS = 30;
+/** Re-tag only when text changed more than ~15%. */
+const MIN_CHANGE_RATIO = 0.15;
 const SETTINGS_TTL_MS = 60_000;
 export const JOURNAL_ENTRY_ANALYSIS_CHANGED = "mm-journal-entry-analysis-changed";
 
@@ -57,14 +67,32 @@ export async function isJournalInsightsOptedIn(): Promise<boolean> {
   }
 }
 
+function wordCount(plain: string): number {
+  return plain.trim().split(/\s+/).filter(Boolean).length;
+}
+
 function entryEligible(entry: JournalEntry): boolean {
   if (isGratitudeEntry(entry)) return false;
-  return htmlToPlain(entry.contentHtml || "").length >= MIN_PLAIN_CHARS;
+  return wordCount(htmlToPlain(entry.contentHtml || "")) >= MIN_WORDS;
 }
 
 function analysisFresh(entry: JournalEntry): boolean {
   const existing = getEntryAnalysis(entry.id);
   return Boolean(existing && existing.contentHash === contentHashForEntry(entry));
+}
+
+function changeIsMeaningful(entry: JournalEntry): boolean {
+  const existing = getEntryAnalysis(entry.id);
+  if (!existing) return true;
+  if (existing.contentHash === contentHashForEntry(entry)) return false;
+  const prevPlain =
+    existing.taggedPlain ||
+    /* older analyses */ "";
+  const nextPlain = stripHtmlToText(
+    `${entry.title || ""}\n${entry.contentHtml || ""}`,
+  );
+  if (!prevPlain) return true;
+  return plainTextChangeRatio(prevPlain, nextPlain) >= MIN_CHANGE_RATIO;
 }
 
 function knownThemeNames(): string[] {
@@ -85,12 +113,33 @@ function knownThemeNames(): string[] {
     .map((x) => x.name);
 }
 
-async function runAnalysis(entry: JournalEntry): Promise<boolean> {
-  if (!entryEligible(entry) || analysisFresh(entry)) return false;
+function contextHints(): { healTitles: string[]; lifeAreaTitles: string[] } {
+  const healTitles = activeHealItems(loadHealStore())
+    .map((h) => h.title.trim())
+    .filter(Boolean)
+    .slice(0, 40);
+  const lifeAreaTitles = loadIdeateStore()
+    .dreams.filter((d) => !isDemoIdeateDream(d))
+    .map((d) => d.title.trim())
+    .filter(Boolean)
+    .slice(0, 40);
+  return { healTitles, lifeAreaTitles };
+}
+
+async function runAnalysis(
+  entry: JournalEntry,
+  opts?: { force?: boolean },
+): Promise<boolean> {
+  if (!entryEligible(entry)) return false;
+  if (!opts?.force) {
+    if (analysisFresh(entry)) return false;
+    if (!changeIsMeaningful(entry)) return false;
+  }
   if (inflight.has(entry.id)) return false;
   inflight.add(entry.id);
   try {
     const contentHash = contentHashForEntry(entry);
+    const hints = contextHints();
     const result = await analyzeJournalEntryRemote({
       entryId: entry.id,
       contentHash,
@@ -99,8 +148,21 @@ async function runAnalysis(entry: JournalEntry): Promise<boolean> {
       mood: entry.mood,
       entryDate: journalEntryDateIso(entry),
       knownThemes: knownThemeNames(),
+      healTitles: hints.healTitles,
+      lifeAreaTitles: hints.lifeAreaTitles,
+      force: opts?.force === true,
     });
-    upsertEntryAnalysis({ ...result, entryId: entry.id, contentHash });
+    const taggedPlain = stripHtmlToText(
+      `${entry.title || ""}\n${entry.contentHtml || ""}`,
+    );
+    const themes = filterAndCanonicalizeThemes(result.themes, 5);
+    upsertEntryAnalysis({
+      ...result,
+      entryId: entry.id,
+      contentHash,
+      themes,
+      taggedPlain,
+    });
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(JOURNAL_ENTRY_ANALYSIS_CHANGED));
     }
@@ -113,16 +175,20 @@ async function runAnalysis(entry: JournalEntry): Promise<boolean> {
   }
 }
 
-/** Debounced (~2.5s per entry id). Safe to call on every save. */
+/**
+ * Schedule tagging after the entry settles (~10 min idle).
+ * Safe to call on every local save; timer resets while typing.
+ */
 export function scheduleJournalEntryAnalysis(entry: JournalEntry): void {
   if (typeof window === "undefined") return;
   if (!entryEligible(entry)) return;
+  if (!changeIsMeaningful(entry) && analysisFresh(entry)) return;
   const prev = pending.get(entry.id);
   if (prev) clearTimeout(prev.timer);
   const timer = setTimeout(() => {
     pending.delete(entry.id);
     void fire(entry);
-  }, DEBOUNCE_MS);
+  }, SETTLE_MS);
   pending.set(entry.id, { timer, entry });
 }
 
@@ -132,7 +198,20 @@ async function fire(entry: JournalEntry): Promise<void> {
   await runAnalysis(entry);
 }
 
-/** Run any debounced analyses now (e.g. when leaving the editor). */
+/** Dev / admin: tag now, ignoring the 10-minute settle. */
+export async function rerunJournalEntryAnalysis(
+  entry: JournalEntry,
+): Promise<boolean> {
+  if (!(await isJournalInsightsOptedIn())) return false;
+  const prev = pending.get(entry.id);
+  if (prev) {
+    clearTimeout(prev.timer);
+    pending.delete(entry.id);
+  }
+  return runAnalysis(entry, { force: true });
+}
+
+/** Run any pending settles now (e.g. rare flush paths). */
 export async function flushPendingJournalEntryAnalyses(): Promise<void> {
   const items = [...pending.values()];
   pending.clear();
@@ -145,8 +224,8 @@ export async function flushPendingJournalEntryAnalyses(): Promise<void> {
 }
 
 /**
- * Analyse entries that have never been analysed (e.g. written before the
- * opt-in). Newest first, capped per run; stale hashes are left to the save path.
+ * Tag entries that have never been analysed (opt-in / Insights open).
+ * Newest first, capped per run.
  */
 export async function backfillJournalEntryAnalyses(opts?: {
   max?: number;
@@ -166,7 +245,7 @@ export async function backfillJournalEntryAnalyses(opts?: {
   let done = 0;
   for (const entry of todo) {
     opts?.onProgress?.(todo.length - done);
-    if (await runAnalysis(entry)) done += 1;
+    if (await runAnalysis(entry, { force: true })) done += 1;
   }
   opts?.onProgress?.(0);
   return done;

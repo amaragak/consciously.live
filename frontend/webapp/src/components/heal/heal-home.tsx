@@ -17,6 +17,7 @@ import {
   lastHealActivityIso,
   loadHealStore,
   patchHealItem,
+  releasedHealItems,
   restedHealItems,
   saveHealStore,
   setHealItemStatus,
@@ -42,12 +43,14 @@ export function HealHome() {
   const router = useRouter();
   const active = activeHealItems(store);
   const rested = restedHealItems(store);
-  const isEmpty = active.length === 0 && rested.length === 0;
+  const released = releasedHealItems(store);
+  const isEmpty = active.length === 0 && rested.length === 0 && released.length === 0;
   const [describe, setDescribe] = useState<{
     name: string;
     areaId: string | null;
     obstacleId: string | null;
     nameLocked: boolean;
+    journalThemeKey: string | null;
   } | null>(null);
   const [name, setName] = useState("");
   const openedDescribe = useRef(false);
@@ -60,6 +63,7 @@ export function HealHome() {
       areaId: params.get("area"),
       obstacleId: params.get("obstacle"),
       nameLocked: Boolean(params.get("name")),
+      journalThemeKey: params.get("theme"),
     });
     router.replace("/heal");
   }, [params, router]);
@@ -97,7 +101,13 @@ export function HealHome() {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!name.trim()) return;
-                setDescribe({ name: name.trim(), areaId: null, obstacleId: null, nameLocked: true });
+                setDescribe({
+                  name: name.trim(),
+                  areaId: null,
+                  obstacleId: null,
+                  nameLocked: true,
+                  journalThemeKey: null,
+                });
               }}
             >
               <input
@@ -128,7 +138,15 @@ export function HealHome() {
             <button
               type="button"
               className="cursor-pointer text-[13px] font-semibold text-heal-accent"
-              onClick={() => setDescribe({ name: "", areaId: null, obstacleId: null, nameLocked: false })}
+              onClick={() =>
+                setDescribe({
+                  name: "",
+                  areaId: null,
+                  obstacleId: null,
+                  nameLocked: false,
+                  journalThemeKey: null,
+                })
+              }
             >
               + Add something
             </button>
@@ -181,6 +199,34 @@ export function HealHome() {
       </section>
       */}
 
+      {released.length > 0 && !isEmpty ? (
+        <section data-dash-reveal className="mt-[18px] sm:mt-8">
+          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">Released</h2>
+          <ul className="mt-3 flex flex-col gap-2">
+            {released.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={healItemHref(item)}
+                  className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
+                >
+                  <HealAvatar item={item} store={store} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-heal-accent">
+                      {healTypeLabel(item.type)}
+                    </span>
+                    <span className="block truncate font-display text-[18px] text-foreground">{item.title}</span>
+                    <span className="text-[12px] text-muted">
+                      Released {formatHealMonth(item.restedAt)}
+                    </span>
+                  </span>
+                  <Leaf className="size-4 text-heal-accent" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {rested.length > 0 && !isEmpty ? (
         <section data-dash-reveal className="mt-[18px] sm:mt-8">
           <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">Laid to rest</h2>
@@ -229,6 +275,7 @@ export function HealHome() {
           nameLocked={describe.nameLocked}
           areaId={describe.areaId}
           obstacleId={describe.obstacleId}
+          journalThemeKey={describe.journalThemeKey}
           onClose={() => setDescribe(null)}
           onSaved={(id) => {
             const next = loadHealStore();
@@ -292,6 +339,7 @@ function DescribeDialog({
   nameLocked,
   areaId,
   obstacleId,
+  journalThemeKey,
   onClose,
   onSaved,
 }: {
@@ -299,6 +347,7 @@ function DescribeDialog({
   nameLocked: boolean;
   areaId: string | null;
   obstacleId: string | null;
+  journalThemeKey: string | null;
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -316,6 +365,7 @@ function DescribeDialog({
       aboutText: "",
       lifeAreaId: areaId,
       photoDataUrl: null,
+      journalThemeKey,
     });
     const item = next.items[0];
     if (!item) return;

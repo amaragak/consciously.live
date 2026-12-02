@@ -14,6 +14,8 @@ import {
   loadAppSidebarCollapsed,
   saveAppSidebarCollapsed,
 } from "@/lib/app-nav";
+import { DemoGuestBanner } from "@/components/demo-guest-banner";
+import { hydrateGuestDeviceSeedIfNeeded } from "@/lib/guest-device-seed-hydrate";
 import { installJournalSyncBootHooks } from "@/lib/journal-sync";
 
 type Props = {
@@ -42,6 +44,10 @@ export function AppChrome({ children }: Props) {
 
   useEffect(() => {
     installJournalSyncBootHooks();
+  }, []);
+
+  useEffect(() => {
+    void hydrateGuestDeviceSeedIfNeeded();
   }, []);
 
   useEffect(() => {
@@ -85,6 +91,7 @@ export function AppChrome({ children }: Props) {
   return (
     <AppPrimaryTabsProvider>
       <div className="flex h-dvh min-h-0 flex-1 flex-col overflow-hidden">
+        <DemoGuestBanner />
         <AppTopBar
           mobileSidebarOpen={mobileOpen}
           onToggleSidebar={() => setMobileOpen((v) => !v)}

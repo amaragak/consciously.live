@@ -571,7 +571,7 @@ export async function syncJournal(opts?: {
   await syncInFlight;
 }
 
-/** Debounced outbox flush after typing (~1s). */
+/** Debounced outbox flush after typing (~8s idle; immediate on blur/background). */
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 /** Back-off after a failed put (reconnect / foreground also retry). */
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -597,7 +597,7 @@ function scheduleJournalSyncRetry(): void {
   }, delayMs);
 }
 
-export function scheduleJournalOutboxFlush(delayMs = 1000): void {
+export function scheduleJournalOutboxFlush(delayMs = 8000): void {
   if (flushTimer) clearTimeout(flushTimer);
   if (!journalOutboxIsEmpty()) {
     setJournalCloudSaveStatus(

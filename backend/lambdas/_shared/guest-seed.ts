@@ -1,0 +1,474 @@
+/**
+ * Wipe + reseed a guest user partition from the hand-authored Sam fixture.
+ */
+
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import {
+  BatchWriteCommand,
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { randomUUID } from "crypto";
+import type { GuestUserRecord } from "./guest-account-types";
+import {
+  DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
+  guestEmailForIndex,
+  guestLabelForIndex,
+} from "./guest-account-types";
+import {
+  convertHandGuestFixture,
+  loadHandGuestFixture,
+  meditationHintKeywords,
+} from "./guest-hand-fixture";
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
+  marshallOptions: { removeUndefinedValues: true },
+});
+
+function tables() {
+  return {
+    users: process.env.USERS_TABLE_NAME?.trim() || "",
+    journal: process.env.JOURNAL_TABLE_NAME?.trim() || "",
+    ideate: process.env.IDEATE_TABLE_NAME?.trim() || "",
+    assistantChat: process.env.ASSISTANT_CHAT_TABLE_NAME?.trim() || "",
+    analytics: process.env.MEDITATION_ANALYTICS_TABLE_NAME?.trim() || "",
+    insights: process.env.JOURNAL_INSIGHTS_TABLE_NAME?.trim() || "",
+  };
+}
+
+async function queryAllKeys(
+  table: string,
+  pk: string,
+): Promise<Array<{ pk: string; sk: string }>> {
+  const keys: Array<{ pk: string; sk: string }> = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const r = await ddb.send(
+      new QueryCommand({
+        TableName: table,
+        KeyConditionExpression: "pk = :p",
+        ExpressionAttributeValues: { ":p": pk },
+        ProjectionExpression: "pk, sk",
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    for (const item of r.Items ?? []) {
+      if (typeof item.pk === "string" && typeof item.sk === "string") {
+        keys.push({ pk: item.pk, sk: item.sk });
+      }
+    }
+    startKey = r.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return keys;
+}
+
+async function deleteAllForPk(table: string, pk: string): Promise<number> {
+  const keys = await queryAllKeys(table, pk);
+  for (let i = 0; i < keys.length; i += 25) {
+    const chunk = keys.slice(i, i + 25);
+    await ddb.send(
+      new BatchWriteCommand({
+        RequestItems: {
+          [table]: chunk.map((k) => ({
+            DeleteRequest: { Key: { pk: k.pk, sk: k.sk } },
+          })),
+        },
+      }),
+    );
+  }
+  return keys.length;
+}
+
+async function putJournal(
+  userId: string,
+  items: Array<Record<string, unknown>>,
+): Promise<void> {
+  const { journal } = tables();
+  if (!journal) throw new Error("JOURNAL_TABLE_NAME is not set");
+  const puts = items.map((item) => ({
+    PutRequest: {
+      Item: {
+        pk: userId,
+        sk: `ENTRY#${item.id}`,
+        ...item,
+      },
+    },
+  }));
+  if (items.length) {
+    puts.push({
+      PutRequest: {
+        Item: {
+          pk: userId,
+          sk: "META",
+          activeEntryId: items[items.length - 1]!.id,
+        },
+      },
+    });
+  }
+  for (let i = 0; i < puts.length; i += 25) {
+    await ddb.send(
+      new BatchWriteCommand({
+        RequestItems: { [journal]: puts.slice(i, i + 25) },
+      }),
+    );
+  }
+}
+
+async function putChats(
+  userId: string,
+  chats: Array<Record<string, unknown>>,
+): Promise<void> {
+  const { assistantChat } = tables();
+  if (!assistantChat || !chats.length) return;
+  const now = new Date().toISOString();
+  const threads = chats.map((c) => ({
+    pk: userId,
+    sk: `THREAD#${c.id}`,
+    ...c,
+  }));
+  threads.push({
+    pk: userId,
+    sk: "META",
+    id: "META",
+    title: "",
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  });
+  for (let i = 0; i < threads.length; i += 25) {
+    await ddb.send(
+      new BatchWriteCommand({
+        RequestItems: {
+          [assistantChat]: threads.slice(i, i + 25).map((Item) => ({
+            PutRequest: { Item },
+          })),
+        },
+      }),
+    );
+  }
+}
+
+async function matchLibraryKeys(
+  hints: string[],
+  limit: number,
+): Promise<string[]> {
+  const { analytics } = tables();
+  if (!analytics) return [];
+  const matched: string[] = [];
+  const seen = new Set<string>();
+  let startKey: Record<string, unknown> | undefined;
+  const keywordSets = hints.map(meditationHintKeywords);
+  do {
+    const r = await ddb.send(
+      new QueryCommand({
+        TableName: analytics,
+        KeyConditionExpression: "pk = :p",
+        ExpressionAttributeValues: { ":p": "USER#_" },
+        ExclusiveStartKey: startKey,
+        Limit: 40,
+      }),
+    );
+    for (const item of r.Items ?? []) {
+      if (typeof item.sk !== "string" || seen.has(item.sk)) continue;
+      const hay = `${item.title ?? ""} ${item.name ?? ""} ${item.category ?? ""} ${item.tags ?? ""} ${item.style ?? ""}`
+        .toLowerCase();
+      const hit = keywordSets.some((ks) =>
+        ks.some((k) => hay.includes(k)),
+      );
+      if (hit || matched.length < limit) {
+        seen.add(item.sk);
+        matched.push(item.sk);
+        if (matched.length >= limit) return matched;
+      }
+    }
+    startKey = r.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey && matched.length < limit);
+  return matched;
+}
+
+async function copyLibrary(userId: string, keys: string[]): Promise<number> {
+  const { analytics } = tables();
+  if (!analytics || !keys.length) return 0;
+  let copied = 0;
+  for (const sk of keys) {
+    const got = await ddb.send(
+      new GetCommand({
+        TableName: analytics,
+        Key: { pk: "USER#_", sk },
+      }),
+    );
+    if (!got.Item) continue;
+    await ddb.send(
+      new PutCommand({
+        TableName: analytics,
+        Item: {
+          ...got.Item,
+          pk: `USER#${userId}`,
+          sk,
+          ownerId: userId,
+          isPublic: false,
+          visibility: "private",
+        },
+      }),
+    );
+    copied += 1;
+  }
+  return copied;
+}
+
+export type DeviceSeedPayload = {
+  heal: Record<string, unknown>;
+  focusSessions: Record<string, unknown>[];
+  seededAt: string;
+  fixtureVersion: number;
+  expectedThemes: Record<string, string[]>;
+  testHooks: string[];
+};
+
+export async function wipeGuestUserData(userId: string): Promise<void> {
+  const t = tables();
+  if (t.journal) await deleteAllForPk(t.journal, userId);
+  if (t.ideate) await deleteAllForPk(t.ideate, userId);
+  if (t.assistantChat) await deleteAllForPk(t.assistantChat, userId);
+  if (t.insights) await deleteAllForPk(t.insights, userId);
+  if (t.analytics) await deleteAllForPk(t.analytics, `USER#${userId}`);
+}
+
+export async function seedGuestUserFromFixture(params: {
+  userId: string;
+  email: string;
+}): Promise<{
+  counts: {
+    journal: number;
+    lifeAreas: number;
+    heal: number;
+    chats: number;
+    library: number;
+  };
+  deviceSeed: DeviceSeedPayload;
+}> {
+  const hand = loadHandGuestFixture();
+  const converted = convertHandGuestFixture(hand);
+  await wipeGuestUserData(params.userId);
+
+  const { ideate } = tables();
+  if (!ideate) throw new Error("IDEATE_TABLE_NAME is not set");
+
+  const journalItems = converted.journalItems.map((item) => ({
+    ...item,
+    pk: params.userId,
+  }));
+  await putJournal(params.userId, journalItems);
+  await putChats(params.userId, converted.chats);
+
+  const libraryKeys = await matchLibraryKeys(
+    converted.meditations.map((m) => m.library_audio_hint),
+    Math.max(5, converted.meditations.length),
+  );
+  const library = await copyLibrary(params.userId, libraryKeys);
+
+  const deviceSeed: DeviceSeedPayload = {
+    heal: converted.heal,
+    focusSessions: converted.focusSessions,
+    seededAt: new Date().toISOString(),
+    fixtureVersion: 1,
+    expectedThemes: converted.expectedThemes,
+    testHooks: converted.testHooks,
+  };
+
+  await ddb.send(
+    new PutCommand({
+      TableName: ideate,
+      Item: {
+        pk: params.userId,
+        sk: "STORE",
+        updatedAt: converted.ideateStore.updatedAt,
+        store: converted.ideateStore,
+        guestDeviceSeed: deviceSeed,
+      },
+    }),
+  );
+
+  return {
+    counts: {
+      journal: journalItems.length,
+      lifeAreas: hand.life_areas.length,
+      heal: Array.isArray(converted.heal.items)
+        ? converted.heal.items.length
+        : 0,
+      chats: converted.chats.length,
+      library,
+    },
+    deviceSeed,
+  };
+}
+
+export async function getGuestDeviceSeed(
+  userId: string,
+): Promise<DeviceSeedPayload | null> {
+  const { ideate } = tables();
+  if (!ideate) return null;
+  const got = await ddb.send(
+    new GetCommand({
+      TableName: ideate,
+      Key: { pk: userId, sk: "STORE" },
+    }),
+  );
+  const seed = got.Item?.guestDeviceSeed as DeviceSeedPayload | undefined;
+  return seed && seed.heal ? seed : null;
+}
+
+export async function upsertGuestUserRow(params: {
+  email: string;
+  userId?: string;
+  guestIndex: number;
+  displayName?: string;
+  aiSpendLimitUsd?: number;
+}): Promise<GuestUserRecord> {
+  const { users } = tables();
+  if (!users) throw new Error("USERS_TABLE_NAME is not set");
+  const email = params.email.trim().toLowerCase();
+  const now = new Date().toISOString();
+  const existing = await ddb.send(
+    new GetCommand({ TableName: users, Key: { email } }),
+  );
+  const userId =
+    (typeof existing.Item?.userId === "string" && existing.Item.userId.trim()) ||
+    params.userId ||
+    randomUUID();
+  const row: GuestUserRecord = {
+    email,
+    userId,
+    displayName: params.displayName?.trim() || "Sam",
+    createdAt:
+      typeof existing.Item?.createdAt === "string"
+        ? existing.Item.createdAt
+        : now,
+    updatedAt: now,
+    isGuestAccount: true,
+    isTestAccount: true,
+    guestIndex: params.guestIndex,
+    guestLabel: guestLabelForIndex(params.guestIndex),
+    lastResetAt:
+      typeof existing.Item?.lastResetAt === "string"
+        ? existing.Item.lastResetAt
+        : null,
+    aiSpendLimitUsd:
+      typeof params.aiSpendLimitUsd === "number"
+        ? params.aiSpendLimitUsd
+        : typeof existing.Item?.aiSpendLimitUsd === "number"
+          ? existing.Item.aiSpendLimitUsd
+          : DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
+    aiSpendSinceResetUsd:
+      typeof existing.Item?.aiSpendSinceResetUsd === "number"
+        ? existing.Item.aiSpendSinceResetUsd
+        : 0,
+  };
+  await ddb.send(new PutCommand({ TableName: users, Item: row }));
+  return row;
+}
+
+export async function markGuestReset(
+  email: string,
+  counts: Record<string, number>,
+): Promise<void> {
+  const { users } = tables();
+  if (!users) return;
+  const got = await ddb.send(
+    new GetCommand({ TableName: users, Key: { email } }),
+  );
+  if (!got.Item) return;
+  await ddb.send(
+    new PutCommand({
+      TableName: users,
+      Item: {
+        ...got.Item,
+        lastResetAt: new Date().toISOString(),
+        aiSpendSinceResetUsd: 0,
+        lastResetCounts: counts,
+        updatedAt: new Date().toISOString(),
+      },
+    }),
+  );
+}
+
+export async function listGuestUsers(): Promise<GuestUserRecord[]> {
+  const { users } = tables();
+  if (!users) return [];
+  const out: GuestUserRecord[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const r = await ddb.send(
+      new ScanCommand({
+        TableName: users,
+        FilterExpression: "isGuestAccount = :t",
+        ExpressionAttributeValues: { ":t": true },
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    for (const item of r.Items ?? []) {
+      if (typeof item.email !== "string" || typeof item.userId !== "string") {
+        continue;
+      }
+      if (!item.email.endsWith("@consciously.live")) continue;
+      if (!String(item.email).startsWith("guest")) continue;
+      out.push({
+        email: item.email,
+        userId: item.userId,
+        displayName:
+          typeof item.displayName === "string" ? item.displayName : "Sam",
+        createdAt: typeof item.createdAt === "string" ? item.createdAt : "",
+        updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : "",
+        isGuestAccount: true,
+        isTestAccount: true,
+        guestIndex:
+          typeof item.guestIndex === "number"
+            ? item.guestIndex
+            : guestEmailForIndex(1) === item.email
+              ? 1
+              : 99,
+        guestLabel:
+          typeof item.guestLabel === "string"
+            ? item.guestLabel
+            : guestLabelForIndex(
+                typeof item.guestIndex === "number" ? item.guestIndex : 1,
+              ),
+        lastResetAt:
+          typeof item.lastResetAt === "string" ? item.lastResetAt : null,
+        aiSpendLimitUsd:
+          typeof item.aiSpendLimitUsd === "number"
+            ? item.aiSpendLimitUsd
+            : DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
+        aiSpendSinceResetUsd:
+          typeof item.aiSpendSinceResetUsd === "number"
+            ? item.aiSpendSinceResetUsd
+            : 0,
+      });
+    }
+    startKey = r.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return out.sort((a, b) => a.guestIndex - b.guestIndex);
+}
+
+export async function deleteGuestUserRow(email: string): Promise<void> {
+  const { users } = tables();
+  if (!users) return;
+  await ddb.send(new DeleteCommand({ TableName: users, Key: { email } }));
+}
+
+export async function nextGuestIndex(): Promise<number> {
+  const guests = await listGuestUsers();
+  if (!guests.length) return 1;
+  return Math.max(...guests.map((g) => g.guestIndex)) + 1;
+}
+
+/** @deprecated Sonnet regenerate disabled — hand fixture is source of truth. */
+export async function saveActiveFixture(_fixture: unknown): Promise<void> {
+  throw new Error(
+    "Regenerate is disabled; edit backend/guest-data/sam-guest-fixture.json by hand.",
+  );
+}

@@ -13,7 +13,11 @@ import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
 import { loadIdeateVisionBoardStore } from "@/lib/ideate-vision-board";
 import { draftIsEmpty, loadManifestoStoryStore } from "@/lib/manifesto-story";
 import { isLibraryStoryItem } from "@/lib/manifesto-story-placement";
-import { listLibraryMeditations } from "@/lib/medimade-api";
+import { peekLibraryMeditationsCache } from "@/lib/library-list-cache";
+import {
+  listLibraryMeditations,
+  type LibraryMeditationItem,
+} from "@/lib/medimade-api";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { ensureTracker } from "@/lib/tracker-items";
 import {
@@ -323,20 +327,36 @@ export function detectGetSetUpDoneSync(
   };
 }
 
+function meditationDoneFromItems(items: LibraryMeditationItem[]): boolean {
+  return items.some(
+    (m) =>
+      m.catalogued &&
+      m.archived !== true &&
+      m.isDraft !== true &&
+      !isLibraryStoryItem(m),
+  );
+}
+
+/** Sync peek of library cache so Get set up can paint without an empty done-map. */
+export function peekHasMeditationFromCache(): boolean {
+  if (!isMedimadeSessionActive()) return false;
+  const cached = peekLibraryMeditationsCache();
+  if (!cached) return false;
+  return meditationDoneFromItems(cached);
+}
+
 export async function detectHasMeditation(): Promise<boolean> {
   if (!isMedimadeSessionActive()) return false;
   try {
-    const items = await listLibraryMeditations();
-    return items.some(
-      (m) =>
-        m.catalogued &&
-        m.archived !== true &&
-        m.isDraft !== true &&
-        !isLibraryStoryItem(m),
-    );
+    return meditationDoneFromItems(await listLibraryMeditations());
   } catch {
     return false;
   }
+}
+
+/** First-paint done map from local sync detections (+ library cache when present). */
+export function initialGetSetUpDoneMap(): GetSetUpDoneMap {
+  return detectGetSetUpDoneSync(peekHasMeditationFromCache());
 }
 
 export function buildGetSetUpSnapshot(

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AdminAssistantChatCosts } from "@/components/admin-assistant-chat-costs";
 import {
   getAdminAiCosts,
   setAdminAiCreditBalance,
@@ -318,6 +319,8 @@ export function AdminAiCostsPanel() {
           ))}
         </ul>
       ) : null}
+
+      <AdminAssistantChatCosts />
     </div>
   );
 }

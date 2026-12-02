@@ -65,6 +65,7 @@ type Props = {
   onStats?: (stats: { partialStreak: number; doneCount: number; totalCount: number }) => void;
 };
 
+/* Unused after localStatusNow first-paint init (homepage mobile CLS).
 function emptyStatus(): DailyStatus {
   return {
     gratitude: false,
@@ -79,6 +80,7 @@ function emptyStatus(): DailyStatus {
     partialStreakRecord: 0,
   };
 }
+*/
 
 function localStatusNow(): DailyStatus {
   const entries = withoutDemoJournalEntries(loadJournalStoreRaw()).entries.filter(
@@ -162,7 +164,8 @@ export function DailyHabitTracker({
 }: Props) {
   const router = useRouter();
   const todoPrefs = useDailyTodoPrefs();
-  const [status, setStatus] = useState<DailyStatus>(emptyStatus);
+  /* Local habits on first paint so onStats / streak don’t jump from zeros. */
+  const [status, setStatus] = useState<DailyStatus>(() => localStatusNow());
   const [dateLabel, setDateLabel] = useState("");
   const dateKey = localDateKey();
 

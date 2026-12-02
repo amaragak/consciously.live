@@ -16,10 +16,12 @@ const SECTIONS = [
   { href: "/admin/email", label: "Email" },
   { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/ai-costs", label: "AI costs" },
+  { href: "/admin/guest-accounts", label: "Guest accounts" },
   { href: "/admin/script-lab", label: "Script Lab" },
   { href: "/admin/stress-test", label: "Stress Test" },
   { href: "/admin/dev-ui", label: "Dev UI" },
   { href: "/admin/preprompts", label: "Pre-prompts" },
+  { href: "/admin/journal-themes", label: "Journal themes" },
   { href: "/admin/category-images", label: "Category images" },
   { href: "/admin/composition-covers", label: "Compositions" },
   {

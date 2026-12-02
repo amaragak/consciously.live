@@ -40,7 +40,26 @@ export function collectChatThreadArtifacts(
   };
 
   for (const msg of messages) {
-    if (msg.role !== "assistant" || !msg.actionResults?.length) continue;
+    if (msg.role !== "assistant") continue;
+    for (const src of msg.sources ?? []) {
+      push({
+        eyebrow: src.kind.replace("_", " "),
+        title: src.label,
+        href: src.href,
+        id: src.id,
+      });
+    }
+    for (const sug of msg.suggestions ?? []) {
+      if (sug.state === "created" && sug.createdHref) {
+        push({
+          eyebrow: "Created",
+          title: sug.title,
+          href: sug.createdHref,
+          id: sug.createdItemId ?? sug.id,
+        });
+      }
+    }
+    if (!msg.actionResults?.length) continue;
     for (const result of msg.actionResults) {
       if (result.items?.length) {
         for (const row of result.items) {

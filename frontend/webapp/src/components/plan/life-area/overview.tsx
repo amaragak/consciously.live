@@ -53,6 +53,8 @@ import {
   type ThoughtKind,
 } from "@/lib/plan-dreams";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
+import { startLifeAreaScopeSummaryScheduler } from "@/lib/life-area-scope-summary";
+
 function insightQuiet(dream: PlanDream, createdAt: string): boolean {
   const at = new Date(createdAt).getTime();
   if (!Number.isFinite(at)) return false;
@@ -82,6 +84,7 @@ export function LifeAreaOverview({
 }: Props) {
   const navigate = useNavigate();
   const mvp = useMvpFlags();
+  useEffect(() => startLifeAreaScopeSummaryScheduler(), []);
   const store = loadIdeateStore();
   const tracked = ensureTracker(store);
   const focusItem = inFocusItem(tracked, dream);
@@ -101,6 +104,7 @@ export function LifeAreaOverview({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
       <DreamPoster dream={dream} onPatch={onPatch} onCheckIn={onCheckIn} />
+      <ScopeSummaryLine dream={dream} onPatch={onPatch} />
       {dream.visionSuggestion ? (
         <VisionSuggestion dream={dream} onPatch={onPatch} />
       ) : null}
@@ -169,6 +173,79 @@ export function LifeAreaOverview({
         />
       </div>
     </div>
+  );
+}
+
+function ScopeSummaryLine({
+  dream,
+  onPatch,
+}: {
+  dream: PlanDream;
+  onPatch: (partial: Partial<PlanDream>) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(dream.scopeSummary ?? "");
+  useEffect(() => {
+    setDraft(dream.scopeSummary ?? "");
+  }, [dream.id, dream.scopeSummary]);
+  if (!dream.scopeSummary && !editing) {
+    return (
+      <button
+        type="button"
+        className="self-start text-[12px] font-semibold text-muted"
+        onClick={() => setEditing(true)}
+      >
+        Add a one-line scope
+      </button>
+    );
+  }
+  if (editing) {
+    return (
+      <div className="-mt-2 flex flex-wrap items-center gap-2">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          className="min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-[13px] text-muted outline-none"
+          placeholder="e.g. Home: the flat, bills, repairs"
+        />
+        <button
+          type="button"
+          className="text-[12px] font-semibold text-accent-link"
+          onClick={() => {
+            onPatch({
+              scopeSummary: draft.trim() || null,
+              scopeSummaryUserEdited: true,
+              scopeSummaryAt: new Date().toISOString(),
+            });
+            setEditing(false);
+          }}
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          className="text-[12px] font-semibold text-muted"
+          onClick={() => setEditing(false)}
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p className="-mt-2 flex flex-wrap items-baseline gap-2 text-[13px] text-muted">
+      <span>{dream.scopeSummary}</span>
+      <button
+        type="button"
+        className="font-semibold text-accent-link"
+        onClick={() => {
+          setDraft(dream.scopeSummary ?? "");
+          setEditing(true);
+        }}
+      >
+        Edit
+      </button>
+    </p>
   );
 }
 

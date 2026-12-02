@@ -101,9 +101,12 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
         environment: {
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
+          AUTH_JWT_SECRET_ARN: props.config.authJwtSecret.secretArn,
+          USERS_TABLE_NAME: props.database.users.tableName,
         },
       },
     );
+    props.database.users.grantReadWriteData(role);
 
     this.assistantChatUrl = assistantChat.addFunctionUrl({
       authType: lambda.FunctionUrlAuthType.NONE,
@@ -111,7 +114,11 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
       cors: {
         allowedOrigins: ["*"],
         allowedMethods: [lambda.HttpMethod.POST],
-        allowedHeaders: ["content-type"],
+        allowedHeaders: [
+          "content-type",
+          "authorization",
+          "x-consciously-authorization",
+        ],
       },
     });
 

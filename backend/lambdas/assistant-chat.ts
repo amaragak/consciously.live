@@ -8,6 +8,9 @@ import { ASSISTANT_CHAT_TITLE_SYSTEM } from "./_shared/assistant-chat-title-syst
 import { buildCachedMessagesRequestBody } from "./_shared/anthropic-prompt-cache";
 import { coerceClaudeModel, withClaudeThinkingOff } from "./_shared/anthropic-pricing";
 import { recordClaudeUsage } from "./_shared/ai-usage";
+import { parseBearer } from "./_shared/consciously-auth-http";
+import { verifyConsciouslyJwt } from "./_shared/consciously-jwt";
+import { guestAiSpendBlocked } from "./_shared/guest-ai-spend";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const TITLE_MODEL = "claude-haiku-5-5";
@@ -106,13 +109,15 @@ async function generateTitle(
 async function pipeAnthropicSseToClient(
   upstream: ReadableStream<Uint8Array>,
   out: awslambda.HttpResponseStream,
-  meter?: { model: string; feature: string },
+  meter?: { model: string; feature: string; email?: string | null },
 ): Promise<void> {
   const reader = upstream.getReader();
   const dec = new TextDecoder();
   let buf = "";
   let inputTokens = 0;
   let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheCreationTokens = 0;
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -136,6 +141,12 @@ async function pipeAnthropicSseToClient(
           const usage = msg?.usage as Record<string, unknown> | undefined;
           if (typeof usage?.input_tokens === "number") {
             inputTokens = usage.input_tokens;
+          }
+          if (typeof usage?.cache_read_input_tokens === "number") {
+            cacheReadTokens = usage.cache_read_input_tokens;
+          }
+          if (typeof usage?.cache_creation_input_tokens === "number") {
+            cacheCreationTokens = usage.cache_creation_input_tokens;
           }
         }
         if (data.type === "message_delta") {
@@ -165,15 +176,31 @@ async function pipeAnthropicSseToClient(
       }
     }
   }
-  out.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-  if (meter && (inputTokens > 0 || outputTokens > 0)) {
+  out.write(
+    `data: ${JSON.stringify({
+      done: true,
+      usage: {
+        inputTokens,
+        outputTokens,
+        cacheReadTokens,
+        cacheCreationTokens,
+        model: meter?.model ?? null,
+      },
+    })}\n\n`,
+  );
+  if (meter && (inputTokens > 0 || outputTokens > 0 || cacheReadTokens > 0)) {
     void recordClaudeUsage({
       model: meter.model,
-      inputTokens,
-      outputTokens,
       feature: meter.feature,
       source: "user",
       reason: meter.feature,
+      email: meter.email,
+      usage: {
+        input_tokens: inputTokens,
+        output_tokens: outputTokens,
+        cache_read_input_tokens: cacheReadTokens,
+        cache_creation_input_tokens: cacheCreationTokens,
+      },
     });
   }
 }
@@ -204,6 +231,32 @@ async function streamHandler(
     const msg = e instanceof Error ? e.message : "Secret lookup failed";
     writeJsonError(responseStream, 500, { error: msg });
     return;
+  }
+
+  let guestEmail: string | null = null;
+  try {
+    const bearer = parseBearer(event);
+    if (bearer) {
+      const claims = await verifyConsciouslyJwt(bearer);
+      guestEmail =
+        claims && typeof claims.email === "string"
+          ? claims.email.trim().toLowerCase()
+          : null;
+      if (guestEmail) {
+        const gate = await guestAiSpendBlocked({ email: guestEmail });
+        if (gate.blocked) {
+          writeJsonError(responseStream, 402, {
+            error: "out_of_credits",
+            detail: "Guest AI spend limit reached for this reset.",
+            spent: gate.spent,
+            limit: gate.limit,
+          });
+          return;
+        }
+      }
+    }
+  } catch {
+    /* unauthenticated chat still allowed for non-guest paths */
   }
 
   let body: {
@@ -328,6 +381,7 @@ async function streamHandler(
     await pipeAnthropicSseToClient(upstream.body, out, {
       model,
       feature: "assistant-chat",
+      email: guestEmail,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Stream failed";

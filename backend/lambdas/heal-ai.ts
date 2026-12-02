@@ -359,6 +359,78 @@ export async function handler(
       return json(200, { text: str(parsed.text, 2000) || text });
     }
 
+    if (action === "practice-chat") {
+      const practiceId = str(body.practiceId, 40);
+      const stepIndex = Math.max(0, Math.min(20, Number(body.stepIndex) || 0));
+      const stepLabel = str(body.stepLabel, 120);
+      const stepCount = Math.max(1, Math.min(20, Number(body.stepCount) || 1));
+      const thought = str(body.thought, 800);
+      const thoughtRows = str(body.thoughtRows, 1200);
+      const journal = str(body.journal, 2000);
+      const history = Array.isArray(body.messages)
+        ? body.messages
+            .filter((row): row is { role?: unknown; text?: unknown } => !!row && typeof row === "object")
+            .slice(-16)
+            .map((row) => {
+              const role = row.role === "user" ? "user" : "assistant";
+              return `${role}: ${str(row.text, 1200)}`;
+            })
+            .join("\n")
+        : "";
+      const userText = str(body.userText, 2000);
+      const isOpening = body.opening === true || !userText;
+      const practiceHints: Record<string, string> = {
+        question_thought:
+          "Guide Inquiry into the thought in four steps. Never state the thought as fact — say \"you said it feels…\". End step 4 by reflecting their turned-around statement in their words.",
+        friend:
+          "Help them write what they'd say to a friend carrying this, then invite them to read it back to themselves. End with their own words as \"What I'd tell a friend\".",
+        unsent_letter:
+          "Help them write a private unsent letter. Ask who it is for, then let them write. Do not send or advise contact.",
+        let_it_go:
+          "Short release sequence: notice, name, let it pass. Keep replies under 40 words. Usable any time it flares up.",
+        find_thought:
+          "Short setup chat (~5 questions) to find the thought behind this item: the thought itself, what brings it up, where in the body they feel it, and what it stops them doing. At the end propose a draft they can confirm.",
+      };
+      const hint = practiceHints[practiceId] || "Guide a short reflective chat in plain words.";
+      const parsed = (await haikuJson(
+        [
+          system,
+          hint,
+          "Never use therapy jargon. Answers stay in the user's words.",
+          "Never state their thought as fact.",
+          "Reply with one short message only (2–4 sentences).",
+          "When the practice is complete, set done true and put the final user-owned result in resultText.",
+          'JSON {"reply":"","done":false,"resultText":"","advance":false}',
+          "advance true when the user's last answer clearly finishes the current step so the UI can move to the next.",
+        ].join(" "),
+        [
+          `Practice: ${practiceId}`,
+          `Step ${stepIndex + 1} of ${stepCount}: ${stepLabel || "(n/a)"}`,
+          thought ? `Thought: ${thought}` : "Thought: (not yet)",
+          thoughtRows ? `Rows:\n${thoughtRows}` : "",
+          journal ? `Journal snippets:\n${journal}` : "",
+          history ? `Chat so far:\n${history}` : "",
+          isOpening
+            ? "Open this step with one warm question. No preamble about being an AI."
+            : `User just said:\n${userText}`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        700,
+      )) as {
+        reply?: unknown;
+        done?: unknown;
+        resultText?: unknown;
+        advance?: unknown;
+      };
+      return json(200, {
+        reply: str(parsed.reply, 1200),
+        done: parsed.done === true,
+        resultText: str(parsed.resultText, 2000),
+        advance: parsed.advance === true,
+      });
+    }
+
     if (action === "match-obstacle") {
       const obstacle = str(body.obstacle, 200);
       const items = Array.isArray(body.items) ? body.items.slice(0, 20) : [];

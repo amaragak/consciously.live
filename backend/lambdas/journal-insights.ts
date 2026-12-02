@@ -743,7 +743,90 @@ type EntryAnalysisResult = {
   themes: Array<{ theme: string; sentences: string[]; tone: number }>;
   notableSentences: string[];
   lifeAreaHint: string | null;
+  debug?: {
+    rawThemes: string[];
+    mappings: Array<{
+      raw: string;
+      canonical: string;
+      reason: "alias" | "normalize" | "stoplist";
+      similarity?: number;
+    }>;
+    model: string;
+    inputTokens?: number;
+    outputTokens?: number;
+  };
 };
+
+const THEME_STOPLIST = new Set([
+  "life",
+  "feelings",
+  "feeling",
+  "work",
+  "day",
+  "today",
+  "things",
+  "stuff",
+  "thoughts",
+  "thinking",
+  "everything",
+  "nothing",
+  "general",
+  "misc",
+  "miscellaneous",
+  "introduction",
+  "greeting",
+  "hello",
+  "test",
+  "testing",
+]);
+
+function canonicalizeThemeKey(raw: string): string {
+  let s = raw.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!s) return "";
+  s = s.replace(/^my\s+/i, "");
+  s = s.replace(/\bbreak\s*[- ]?\s*ups?\b/g, "break-up");
+  s = s.replace(/\s+/g, " ").trim();
+  const parts = s.split(" ").filter(Boolean);
+  if (!parts.length) return "";
+  const last = parts[parts.length - 1]!;
+  let singular = last;
+  if (
+    last.length >= 4 &&
+    !/ss$/i.test(last) &&
+    !/us$/i.test(last) &&
+    !/is$/i.test(last)
+  ) {
+    if (/ies$/i.test(last)) singular = last.replace(/ies$/i, "y");
+    else if (/ses$/i.test(last)) singular = last.replace(/ses$/i, "s");
+    else if (/s$/i.test(last)) singular = last.replace(/s$/i, "");
+  }
+  return [...parts.slice(0, -1), singular].join(" ");
+}
+
+function matchKnownTheme(
+  key: string,
+  known: string[],
+): { canonical: string; reason: "alias" | "normalize" } | null {
+  const exact = known.find((k) => canonicalizeThemeKey(k) === key);
+  if (exact) return { canonical: canonicalizeThemeKey(exact), reason: "normalize" };
+  // Light alias: shared significant tokens
+  const keyTok = new Set(key.split(/[\s-]+/).filter((t) => t.length > 2));
+  if (!keyTok.size) return null;
+  let best: { name: string; score: number } | null = null;
+  for (const k of known) {
+    const ck = canonicalizeThemeKey(k);
+    const toks = ck.split(/[\s-]+/).filter((t) => t.length > 2);
+    if (!toks.length) continue;
+    let hit = 0;
+    for (const t of toks) if (keyTok.has(t)) hit += 1;
+    const score = hit / Math.max(keyTok.size, toks.length);
+    if (score >= 0.85 && (!best || score > best.score)) {
+      best = { name: ck, score };
+    }
+  }
+  if (!best) return null;
+  return { canonical: best.name, reason: "alias" };
+}
 
 function clampTone(n: unknown): number {
   const x = typeof n === "number" ? n : Number(n);
@@ -760,6 +843,8 @@ async function analyzeOneEntry(params: {
   mood?: string;
   entryDate?: string;
   knownThemes: string[];
+  healTitles?: string[];
+  lifeAreaTitles?: string[];
 }): Promise<EntryAnalysisResult> {
   const entryId = params.entryId.trim();
   if (!entryId) throw new Error("Missing entryId");
@@ -776,20 +861,23 @@ async function analyzeOneEntry(params: {
     };
   }
   const system = [
-    "You analyse one journal entry for a meditation app.",
+    "You tag one journal entry with short specific themes for a meditation app.",
     "Return ONLY JSON (no markdown fences) with this shape:",
-    '{"tone":0,"themes":[{"theme":"The album","sentences":["…"],"tone":0.2}],"notableSentences":["…"],"lifeAreaHint":null}',
+    '{"tone":0,"themes":[{"theme":"the album","sentences":["…"],"tone":0.2}],"notableSentences":["…"],"lifeAreaHint":null}',
     "tone is -1 (negative) to 1 (positive) for the whole entry.",
-    "themes: concrete topics the user actually wrote about (people, projects, places, habits). Reuse knownThemes names when the same topic appears; merge near-duplicates. Never invent topics. Return an empty themes array for greetings, introductions, test text, task lists, or an entry that is only a few words. A theme has to be something they actually spent time on.",
-    "For each theme, include the sentence(s) from the entry that mention it, and a tone for those sentences.",
-    "notableSentences: a high bar. Copy a line only when it is worth reading back — a realisation, a decision, a clearly stated feeling, or something specific and personal. Skip greetings, introductions, test text, one-word or very short lines, task lists, and neutral statements of fact.",
-    "Returning no notableSentences is a normal, expected answer. Do not aim for a fixed count. At most 3, and only lines that qualify. Each line must be a complete thought.",
-    "lifeAreaHint: optional short life-area label if obvious (e.g. Music, Work), else null.",
+    "themes: 1–5 concrete topics the user actually wrote about (people, projects, places, habits). Write theme names in lowercase. Reuse knownThemes / Heal / life-area names when the same topic appears; only invent a new theme if nothing fits. Never use broad themes like life, feelings, work, or day. Empty themes is correct for greetings, tests, task lists, or very short entries.",
+    "For each theme, include the sentence(s) from the entry that support it (a short quote), and a tone for those sentences.",
+    "notableSentences: a high bar. Copy a line only when it is worth reading back. At most 3. Returning none is normal.",
+    "lifeAreaHint: optional short life-area label if obvious, else null.",
     "Use only what is in the entry. No diagnosis.",
   ].join("\n");
   const user = [
     "KNOWN_THEMES (prefer these names when matching):",
     JSON.stringify(params.knownThemes.slice(0, 80)),
+    "HEAL_ITEMS:",
+    JSON.stringify((params.healTitles ?? []).slice(0, 40)),
+    "LIFE_AREAS:",
+    JSON.stringify((params.lifeAreaTitles ?? []).slice(0, 40)),
     "",
     "ENTRY_META:",
     JSON.stringify({
@@ -801,7 +889,7 @@ async function analyzeOneEntry(params: {
     "ENTRY_TEXT:",
     plain,
   ].join("\n");
-  const { jsonText } = await callClaudeForInsights({
+  const { jsonText, usage } = await callClaudeForInsights({
     apiKey: params.apiKey,
     system,
     user,
@@ -819,30 +907,52 @@ async function analyzeOneEntry(params: {
     throw new Error("Claude returned invalid entry analysis JSON");
   }
   const themesRaw = Array.isArray(parsed.themes) ? parsed.themes : [];
-  const themes = themesRaw
-    .map((t) => {
-      const o = t as {
-        theme?: unknown;
-        sentences?: unknown;
-        tone?: unknown;
-      };
-      const theme = typeof o.theme === "string" ? o.theme.trim() : "";
-      if (!theme) return null;
-      const sentences = Array.isArray(o.sentences)
-        ? o.sentences
-            .filter((s): s is string => typeof s === "string")
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .slice(0, 4)
-        : [];
-      return { theme, sentences, tone: clampTone(o.tone) };
-    })
-    .filter((t): t is { theme: string; sentences: string[]; tone: number } =>
-      Boolean(t),
-    )
-    .slice(0, 8);
+  const knownCanon = params.knownThemes.map(canonicalizeThemeKey).filter(Boolean);
+  const rawThemes: string[] = [];
+  const mappings: NonNullable<EntryAnalysisResult["debug"]>["mappings"] = [];
+  const themes: Array<{ theme: string; sentences: string[]; tone: number }> = [];
+  const seen = new Set<string>();
+  for (const t of themesRaw) {
+    const o = t as {
+      theme?: unknown;
+      sentences?: unknown;
+      tone?: unknown;
+    };
+    const themeRaw = typeof o.theme === "string" ? o.theme.trim() : "";
+    if (!themeRaw) continue;
+    rawThemes.push(themeRaw);
+    const key = canonicalizeThemeKey(themeRaw);
+    if (!key) continue;
+    if (THEME_STOPLIST.has(key) || THEME_STOPLIST.has(key.replace(/-/g, " "))) {
+      mappings.push({ raw: themeRaw, canonical: key, reason: "stoplist" });
+      continue;
+    }
+    const matched = matchKnownTheme(key, knownCanon);
+    const canonical = matched?.canonical ?? key;
+    if (matched && matched.canonical !== key) {
+      mappings.push({
+        raw: themeRaw,
+        canonical: matched.canonical,
+        reason: "alias",
+        similarity: 0.9,
+      });
+    } else if (canonical !== themeRaw.toLowerCase()) {
+      mappings.push({ raw: themeRaw, canonical, reason: "normalize" });
+    }
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    const sentences = Array.isArray(o.sentences)
+      ? o.sentences
+          .filter((s): s is string => typeof s === "string")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 4)
+      : [];
+    themes.push({ theme: canonical, sentences, tone: clampTone(o.tone) });
+    if (themes.length >= 5) break;
+  }
   const entryWords = plain.split(/\s+/).filter(Boolean).length;
-  const substantial = entryWords >= 40;
+  const substantial = entryWords >= 30;
   const lineWords = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
   const notable = substantial && Array.isArray(parsed.notableSentences)
     ? parsed.notableSentences
@@ -865,6 +975,17 @@ async function analyzeOneEntry(params: {
       parsed.lifeAreaHint.trim()
         ? parsed.lifeAreaHint.trim()
         : null,
+    debug: {
+      rawThemes,
+      mappings,
+      model: "haiku",
+      ...(usage
+        ? {
+            inputTokens: usage.input_tokens,
+            outputTokens: usage.output_tokens,
+          }
+        : {}),
+    },
   };
 }
 
@@ -1014,6 +1135,14 @@ export async function handler(
           typeof bodyObj.entryDate === "string" ? bodyObj.entryDate : undefined,
         knownThemes: Array.isArray(bodyObj.knownThemes)
           ? bodyObj.knownThemes.filter((t): t is string => typeof t === "string")
+          : [],
+        healTitles: Array.isArray(bodyObj.healTitles)
+          ? bodyObj.healTitles.filter((t): t is string => typeof t === "string")
+          : [],
+        lifeAreaTitles: Array.isArray(bodyObj.lifeAreaTitles)
+          ? bodyObj.lifeAreaTitles.filter(
+              (t): t is string => typeof t === "string",
+            )
           : [],
       });
       await ddb.send(

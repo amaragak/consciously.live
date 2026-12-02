@@ -292,9 +292,22 @@ export function getMedimadeSessionUserId(): string | null {
 /** Shared Continue-as-guest account (JWT session + cloud stores). */
 export const MEDIMADE_GUEST_ACCOUNT_EMAIL = "alexmaragakis@hotmail.co.uk";
 
+/** Password demo guests: guest@ / guest02@consciously.live (Sam persona). */
+export function isDemoGuestAccountEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return /^guest(?:0*[1-9]\d*)?@consciously\.live$/i.test(email.trim());
+}
+
+export function isDemoGuestAccount(): boolean {
+  return isDemoGuestAccountEmail(getMedimadeSessionEmail());
+}
+
 export function isMedimadeGuestAccount(): boolean {
   const email = getMedimadeSessionEmail()?.trim().toLowerCase();
-  return email === MEDIMADE_GUEST_ACCOUNT_EMAIL.toLowerCase();
+  return (
+    email === MEDIMADE_GUEST_ACCOUNT_EMAIL.toLowerCase() ||
+    isDemoGuestAccountEmail(email)
+  );
 }
 
 export function getMedimadeSessionDisplayName(): string | null {

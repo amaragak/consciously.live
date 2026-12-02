@@ -70,6 +70,14 @@ export function isProvisionalAssistantChatTitle(
 /**
  * Streams assistant-chat SSE (`{d}` / `{done}` / `{error}`), same shape as coach chat.
  */
+export type AssistantChatStreamUsage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  model?: string | null;
+};
+
 export async function streamAssistantChat(
   params: {
     messages: AssistantChatTurn[];
@@ -77,6 +85,7 @@ export async function streamAssistantChat(
     systemSupplement?: string;
   },
   onDelta: (chunk: string) => void,
+  onUsage?: (usage: AssistantChatStreamUsage) => void,
 ): Promise<string> {
   const url = getAssistantChatUrl();
   if (!url) {
@@ -136,12 +145,18 @@ export async function streamAssistantChat(
         if (!line.startsWith("data:")) continue;
         const raw = line.replace(/^data:\s*/, "").trim();
         if (!raw) continue;
-        let data: { d?: string; done?: boolean; error?: string };
+        let data: {
+          d?: string;
+          done?: boolean;
+          error?: string;
+          usage?: AssistantChatStreamUsage;
+        };
         try {
           data = JSON.parse(raw) as {
             d?: string;
             done?: boolean;
             error?: string;
+            usage?: AssistantChatStreamUsage;
           };
         } catch {
           continue;
@@ -151,6 +166,7 @@ export async function streamAssistantChat(
           full += data.d;
           onDelta(data.d);
         }
+        if (data.done && data.usage) onUsage?.(data.usage);
       }
     }
   }

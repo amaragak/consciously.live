@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAiCostsPanel } from "./components/admin-ai-costs-panel";
+import { AdminGuestAccountsPanel } from "./components/admin-guest-accounts-panel";
 import { AdminCompositionCoversPanel } from "./components/admin-composition-covers-panel";
 import { AdminAnalyticsPanel } from "./components/admin-analytics-panel";
 import { AdminReadPanel } from "./components/admin-blog-panel";
@@ -10,6 +11,7 @@ import { AdminWaitlistPanel } from "./components/admin-waitlist-panel";
 import { AdminEmailPanel } from "./components/admin-email-panel";
 import { AdminDevUiPanel } from "./components/admin-dev-ui-panel";
 import { AdminPrepromptsPanel } from "./components/admin-preprompts-panel";
+import { AdminJournalThemesPanel } from "./components/admin-journal-themes-panel";
 import { AdminLibraryCategoriesPanel } from "./components/admin-library-categories-panel";
 import { AdminProgramsPanel } from "./components/admin-programs-panel";
 import { AdminScriptLabPanel } from "./components/admin-script-lab-panel";
@@ -239,11 +241,13 @@ export function App() {
           <Route path="email" element={<AdminEmailPanel />} />
           <Route path="analytics" element={<AdminAnalyticsPanel />} />
           <Route path="ai-costs" element={<AdminAiCostsPanel />} />
+          <Route path="guest-accounts" element={<AdminGuestAccountsPanel />} />
           <Route path="script-lab" element={<AdminScriptLabPanel />} />
           <Route path="stress-test" element={<AdminStressTestPanel />} />
           <Route path="dev-ui" element={<AdminDevUiPanel />} />
           <Route path="preprompts" element={<AdminPrepromptsPanel />} />
           <Route path="preprompts/:entryId" element={<AdminPrepromptsPanel />} />
+          <Route path="journal-themes" element={<AdminJournalThemesPanel />} />
           <Route
             path="category-images"
             element={<AdminLibraryCategoriesPanel />}

@@ -32,6 +32,8 @@ import {
   backfillJournalEntryAnalyses,
   invalidateJournalInsightsOptInCache,
 } from "@/lib/journal-entry-analysis-scheduler";
+import { resolveThemeCanonical } from "@/lib/journal-theme-aliases";
+import { themeDisplayName } from "@/lib/journal-theme-normalize";
 
 const INSIGHTS_HREF = "/journal/insights";
 
@@ -590,7 +592,15 @@ function ThemeDetail({
       const a = analyses.get(e.id);
       if (!a) continue;
       for (const th of a.themes) {
-        if (th.theme.toLowerCase() !== row.name.toLowerCase()) continue;
+        const canon = resolveThemeCanonical(th.theme);
+        const display = themeDisplayName(canon);
+        if (
+          display.toLowerCase() !== row.name.toLowerCase() &&
+          th.theme.toLowerCase() !== row.name.toLowerCase() &&
+          canon.toLowerCase() !== row.name.toLowerCase()
+        ) {
+          continue;
+        }
         for (const s of th.sentences) {
           out.push({
             date: (e.entryDate || e.createdAt || "").slice(0, 10),
@@ -698,6 +708,20 @@ function ThemeDetail({
                 className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-[12px] font-semibold text-foreground"
               >
                 Create meditation
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const q = new URLSearchParams({
+                    describe: "1",
+                    name: row.name,
+                    theme: resolveThemeCanonical(row.name),
+                  });
+                  navigate(`/heal?${q.toString()}`);
+                }}
+                className="inline-flex h-8 items-center rounded-full border border-border bg-card px-3 text-[12px] font-semibold text-foreground"
+              >
+                Work on this in Heal
               </button>
             </div>
           </Card>

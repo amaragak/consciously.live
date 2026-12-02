@@ -7,6 +7,7 @@ import * as lambda_nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as cr from "aws-cdk-lib/custom-resources";
 import type { Construct } from "constructs";
+import type { ConsciouslyAuthNestedStack } from "./auth-nested-stack";
 import type { ConsciouslyConfigNestedStack } from "./config-nested-stack";
 import type { ConsciouslyDatabaseNestedStack } from "./database-nested-stack";
 import type { ConsciouslyMediaNestedStack } from "./media-nested-stack";
@@ -23,6 +24,7 @@ export type ConsciouslyApiAdminNestedStackProps = cdk.NestedStackProps & {
   config: ConsciouslyConfigNestedStack;
   database: ConsciouslyDatabaseNestedStack;
   media: ConsciouslyMediaNestedStack;
+  auth: ConsciouslyAuthNestedStack;
   ffmpegLayer: lambda.ILayerVersion;
   fastembedLayer: lambda.ILayerVersion;
   pedalboardLayer: lambda.ILayerVersion;
@@ -65,6 +67,11 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
     const ideateTable = props.database.ideate;
     const meditationAnalyticsTable = props.database.meditationAnalytics;
     const aiUsageTable = props.database.aiUsage;
+    const usersTable = props.database.users;
+    const refreshTable = props.database.refresh;
+    const assistantChatTable = props.database.assistantChat;
+    const guestAccountPassword = props.config.guestAccountPassword;
+    const userPool = props.auth.userPool;
 
     const authWebappOrigin = resolveAuthWebappOrigin(this);
     const authEmailFrom = resolveAuthEmailFrom(this);
@@ -99,11 +106,27 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
         ],
       }),
     );
-    journalTable.grantReadData(role);
-    journalInsightsTable.grantReadData(role);
-    ideateTable.grantReadData(role);
-    meditationAnalyticsTable.grantReadData(role);
+    journalTable.grantReadWriteData(role);
+    journalInsightsTable.grantReadWriteData(role);
+    ideateTable.grantReadWriteData(role);
+    meditationAnalyticsTable.grantReadWriteData(role);
     aiUsageTable.grantReadWriteData(role);
+    usersTable.grantReadWriteData(role);
+    refreshTable.grantReadWriteData(role);
+    assistantChatTable.grantReadWriteData(role);
+    guestAccountPassword.grantRead(role);
+    guestAccountPassword.grantWrite(role);
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: [
+          "cognito-idp:AdminCreateUser",
+          "cognito-idp:AdminDeleteUser",
+          "cognito-idp:AdminSetUserPassword",
+          "cognito-idp:ListUsers",
+        ],
+        resources: [userPool.userPoolArn],
+      }),
+    );
 
     const fishTts = new lambda_nodejs.NodejsFunction(this, "FishTtsFunction", {
       entry: path.join(__dirname, "../../lambdas/fish-tts.ts"),
@@ -421,6 +444,66 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
       integration: new integrations.HttpLambdaIntegration(
         "AdminAiCostsIntegration",
         adminAiCosts,
+      ),
+    });
+
+    const adminGuestAccounts = new lambda_nodejs.NodejsFunction(
+      this,
+      "AdminGuestAccountsFunction",
+      {
+        entry: path.join(__dirname, "../../lambdas/admin-guest-accounts.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(300),
+        memorySize: 1024,
+        role,
+        bundling: {
+          commandHooks: {
+            beforeBundling(): string[] {
+              return [];
+            },
+            beforeInstall(): string[] {
+              return [];
+            },
+            afterBundling(_inputDir: string, outputDir: string): string[] {
+              const guestData = path.join(__dirname, "../../guest-data");
+              return [
+                `mkdir -p "${outputDir}/guest-data"`,
+                `cp -R "${guestData}/." "${outputDir}/guest-data/"`,
+              ];
+            },
+          },
+        },
+        environment: {
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+          ADMIN_EMAILS: adminEmails,
+          USERS_TABLE_NAME: usersTable.tableName,
+          REFRESH_TABLE_NAME: refreshTable.tableName,
+          JOURNAL_TABLE_NAME: journalTable.tableName,
+          JOURNAL_INSIGHTS_TABLE_NAME: journalInsightsTable.tableName,
+          IDEATE_TABLE_NAME: ideateTable.tableName,
+          ASSISTANT_CHAT_TABLE_NAME: assistantChatTable.tableName,
+          MEDITATION_ANALYTICS_TABLE_NAME: meditationAnalyticsTable.tableName,
+          VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
+          AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
+          COGNITO_USER_POOL_ID: userPool.userPoolId,
+          GUEST_ACCOUNT_PASSWORD_SECRET_ARN: guestAccountPassword.secretArn,
+          CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
+          AUTH_WEBAPP_ORIGIN: authWebappOrigin,
+        },
+      },
+    );
+    addNestHttpRoutes(this, httpApi, {
+      id: "AdminGuestAccountsRoute",
+      path: "/admin/guest-accounts",
+      methods: [
+        apigwv2.HttpMethod.GET,
+        apigwv2.HttpMethod.POST,
+        apigwv2.HttpMethod.OPTIONS,
+      ],
+      integration: new integrations.HttpLambdaIntegration(
+        "AdminGuestAccountsIntegration",
+        adminGuestAccounts,
       ),
     });
 
