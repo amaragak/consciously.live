@@ -7,6 +7,7 @@ import { healTypeLabel } from "@/lib/heal-copy";
 import {
   checkinsForItem,
   formatHealDate,
+  loadHealStore,
   practiceRunsForItem as storePracticeRuns,
   type HealCheckin,
   type HealGuidedPracticeId,
@@ -379,6 +380,34 @@ export function listHealThemeOptions(): Array<{ key: string; name: string }> {
     key: resolveThemeCanonical(row.name),
     name: row.name,
   }));
+}
+
+/** Recurring journal themes that do not yet have a linked Heal item. */
+export function listOpenHealJournalThemes(): Array<{
+  key: string;
+  name: string;
+  entryCount: number;
+}> {
+  try {
+    const entries = loadJournalStore().entries;
+    const analyses = new Map(listEntryAnalyses().map((a) => [a.entryId, a]));
+    const linked = new Set(
+      loadHealStore()
+        .items.map((i) => i.journalThemeKey)
+        .filter((k): k is string => Boolean(k))
+        .map((k) => resolveThemeCanonical(k)),
+    );
+    return buildThemeRows(entries, analyses, "all")
+      .filter((row) => row.entryCount >= 2)
+      .filter((row) => !linked.has(resolveThemeCanonical(row.name)))
+      .map((row) => ({
+        key: resolveThemeCanonical(row.name),
+        name: row.name,
+        entryCount: row.entryCount,
+      }));
+  } catch {
+    return [];
+  }
 }
 
 export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {

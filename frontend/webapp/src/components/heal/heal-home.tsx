@@ -1,5 +1,5 @@
-import { Heart, Leaf, Mic } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Leaf, Mic } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spa-nav";
 import { DictationMicButton } from "@/components/dictation-mic-button";
 import { appendSpokenText } from "@/hooks/use-whisper-dictation";
@@ -24,6 +24,7 @@ import {
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
+import { listOpenHealJournalThemes } from "@/lib/heal-deeper";
 import {
   HEAL_OUTLINE,
   HEAL_PAGE,
@@ -32,8 +33,29 @@ import {
   HealOverlay,
   useHealStore,
 } from "@/components/heal/heal-bits";
+import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
+
+const HOW_IT_WORKS = [
+  {
+    title: "Name it",
+    body: "A short guided chat finds the thought behind it: what brings it up, where you feel it, what it stops you doing.",
+  },
+  {
+    title: "Work on it",
+    body: "Guided practices, a few minutes each: question the thought, write a letter you won't send, say what you'd tell a friend.",
+  },
+  {
+    title: "See it change",
+    body: "Quick check-ins and how often it comes up in your journal, shown over weeks. Meditations made from it.",
+  },
+] as const;
+
+type Intake = {
+  seedText: string;
+  journalThemeKey: string | null;
+};
 
 export function HealHome() {
   const rootRef = useOverviewEntrance("heal");
@@ -52,21 +74,41 @@ export function HealHome() {
     nameLocked: boolean;
     journalThemeKey: string | null;
   } | null>(null);
-  const [name, setName] = useState("");
+  const [intake, setIntake] = useState<Intake | null>(null);
+  const [heroDraft, setHeroDraft] = useState("");
   const openedDescribe = useRef(false);
+  const journalSuggest = useMemo(() => listOpenHealJournalThemes()[0] ?? null, [store]);
 
   useEffect(() => {
     if (openedDescribe.current || params.get("describe") !== "1") return;
     openedDescribe.current = true;
-    setDescribe({
-      name: params.get("name") ?? "",
-      areaId: params.get("area"),
-      obstacleId: params.get("obstacle"),
-      nameLocked: Boolean(params.get("name")),
-      journalThemeKey: params.get("theme"),
+    const name = params.get("name") ?? "";
+    const theme = params.get("theme");
+    // Deep links from Insights open the new Name-it chat (not the old describe sheet).
+    setIntake({
+      seedText: name,
+      journalThemeKey: theme,
     });
     router.replace("/heal");
   }, [params, router]);
+
+  if (intake) {
+    return (
+      <HealNewThoughtChat
+        seedText={intake.seedText}
+        journalThemeKey={intake.journalThemeKey}
+        onClose={() => setIntake(null)}
+        onCreated={() => {
+          setStore(loadHealStore());
+          setIntake(null);
+        }}
+      />
+    );
+  }
+
+  function startIntake(seedText = "", journalThemeKey: string | null = null) {
+    setIntake({ seedText: seedText.trim(), journalThemeKey });
+  }
 
   return (
     <div
@@ -74,61 +116,97 @@ export function HealHome() {
       className="overview-entrance mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(58px+env(safe-area-inset-bottom,0px)+16px)] pt-6 sm:px-6 sm:pb-10"
     >
       {isEmpty ? (
-        <section
-          data-dash-reveal
-          className="relative flex flex-col overflow-hidden rounded-[22px] px-5 py-[22px] shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:py-6"
-          style={{ backgroundColor: "#0F1B2D" }}
-        >
-          <div className="navy-paisley-plate" aria-hidden />
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 88% 18%, rgba(217,184,124,0.22) 0, rgba(217,184,124,0) 38%)",
-            }}
-            aria-hidden
-          />
-          <div className="relative flex flex-col gap-3">
-            <h2 className="font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
-              What&apos;s hurting or holding you back?
-            </h2>
-            <p className="max-w-xl text-[15px] leading-[1.55] text-[rgb(246_241_231_/_0.82)]">
-              A breakup, a loss, a regret, a thought you can&apos;t shake. Write it how you&apos;d say
-              it, negative included. It&apos;s private.
-            </p>
-            <form
-              className="mt-1 flex flex-col gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!name.trim()) return;
-                setDescribe({
-                  name: name.trim(),
-                  areaId: null,
-                  obstacleId: null,
-                  nameLocked: true,
-                  journalThemeKey: null,
-                });
-              }}
+        <>
+          <section
+            data-dash-reveal
+            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 py-[22px] md:px-7 md:py-6"
+            style={{ backgroundColor: "#0F1B2D" }}
+          >
+            <div className="relative flex flex-col gap-3">
+              <h2 className="font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
+                Work through what&apos;s weighing on you
+              </h2>
+              <p className="max-w-xl text-[15px] leading-[1.55] text-[rgb(246_241_231_/_0.82)]">
+                A break-up, a loss, a regret, or a thought about yourself that keeps
+                coming back. Heal gives each one its own place to work through, step
+                by step.
+              </p>
+              {/* Mobile: Start only. Desktop: one-line field + Start. */}
+              <form
+                className="mt-1 flex flex-col gap-3 md:flex-row md:items-center"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  startIntake(heroDraft);
+                }}
+              >
+                <input
+                  value={heroDraft}
+                  onChange={(event) => setHeroDraft(event.target.value)}
+                  placeholder="What's weighing on you? In a few words"
+                  className="hidden h-12 min-w-0 flex-1 rounded-xl border border-[rgb(246_241_231_/_0.28)] bg-[rgb(246_241_231_/_0.08)] px-3.5 text-base text-[#F6F1E7] outline-none placeholder:text-[rgb(246_241_231_/_0.5)] md:block"
+                />
+                <button
+                  type="submit"
+                  className={`${HEAL_PRIMARY} h-12 w-full text-[15.5px] md:w-auto md:shrink-0 md:px-6`}
+                >
+                  Start
+                </button>
+              </form>
+            </div>
+          </section>
+
+          {journalSuggest ? (
+            <button
+              type="button"
+              data-dash-reveal
+              onClick={() =>
+                startIntake(journalSuggest.name, journalSuggest.key)
+              }
+              className="mt-3 flex w-full cursor-pointer flex-col gap-1 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3.5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:mt-4"
             >
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="e.g. A recent breakup"
-                className="h-12 min-w-0 w-full rounded-xl border border-[rgb(246_241_231_/_0.28)] bg-[rgb(246_241_231_/_0.08)] px-3.5 text-base text-[#F6F1E7] outline-none backdrop-blur-[8px] placeholder:text-[rgb(246_241_231_/_0.5)]"
-              />
-              <button type="submit" className={`${HEAL_PRIMARY} h-12 w-full text-[15.5px]`}>
-                Start
-              </button>
-            </form>
-            <p className="text-[13.5px] leading-[1.5] text-[rgb(246_241_231_/_0.65)]">
-              Next you&apos;ll describe what happened. Day-to-day thoughts belong in{" "}
-              <Link href="/journal" className="font-semibold text-[#F6F1E7]">
-                Journal
-              </Link>
-              .
+              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-heal-accent">
+                From your journal
+              </span>
+              <span className="text-[15px] leading-snug text-foreground">
+                <strong className="font-semibold">{journalSuggest.name}</strong> has
+                come up in {journalSuggest.entryCount} entries. Start with that?
+              </span>
+            </button>
+          ) : null}
+
+          <section data-dash-reveal className="mt-6 sm:mt-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-heal-accent">
+              How it works
             </p>
-          </div>
-        </section>
+            <ul className="mt-3 flex flex-col gap-2 md:grid md:grid-cols-3 md:gap-3">
+              {HOW_IT_WORKS.map((step, index) => (
+                <li
+                  key={step.title}
+                  className="rounded-2xl border border-border bg-card px-4 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+                >
+                  <p className="font-display text-[18px] leading-snug text-foreground">
+                    <span className="text-heal-accent">{index + 1}. </span>
+                    {step.title}
+                  </p>
+                  <p className="mt-2 text-[14px] leading-relaxed text-muted">
+                    {step.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <p
+            data-dash-reveal
+            className="mt-6 text-[12.5px] leading-relaxed text-muted sm:mt-8"
+          >
+            Heal is support, not therapy. If you&apos;re struggling, talk to someone:
+            Samaritans 116 123, free, any time.{" "}
+            <Link href="/heal/support" className="font-semibold text-accent-link">
+              More support
+            </Link>
+          </p>
+        </>
       ) : (
         <section data-dash-reveal>
           <div className="flex items-center justify-between gap-3">
@@ -138,17 +216,9 @@ export function HealHome() {
             <button
               type="button"
               className="cursor-pointer text-[13px] font-semibold text-heal-accent"
-              onClick={() =>
-                setDescribe({
-                  name: "",
-                  areaId: null,
-                  obstacleId: null,
-                  nameLocked: false,
-                  journalThemeKey: null,
-                })
-              }
+              onClick={() => startIntake()}
             >
-              + Add something
+              + New
             </button>
           </div>
           <ul className="mt-3 flex flex-col gap-2">
@@ -159,43 +229,70 @@ export function HealHome() {
         </section>
       )}
 
+      {/* Previous empty-state paisley navy hero — replaced by consciously-heal-first-visit.
+      <section
+        data-dash-reveal
+        className="relative flex flex-col overflow-hidden rounded-[22px] px-5 py-[22px] shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:py-6"
+        style={{ backgroundColor: "#0F1B2D" }}
+      >
+        <div className="navy-paisley-plate" aria-hidden />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 88% 18%, rgba(217,184,124,0.22) 0, rgba(217,184,124,0) 38%)",
+          }}
+          aria-hidden
+        />
+        <div className="relative flex flex-col gap-3">
+          <h2 className="font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
+            What&apos;s hurting or holding you back?
+          </h2>
+          <p className="max-w-xl text-[15px] leading-[1.55] text-[rgb(246_241_231_/_0.82)]">
+            A breakup, a loss, a regret, a thought you can&apos;t shake. Write it how you&apos;d say
+            it, negative included. It&apos;s private.
+          </p>
+          <form
+            className="mt-1 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!name.trim()) return;
+              setDescribe({
+                name: name.trim(),
+                areaId: null,
+                obstacleId: null,
+                nameLocked: true,
+                journalThemeKey: null,
+              });
+            }}
+          >
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. A recent breakup"
+              className="h-12 min-w-0 w-full rounded-xl border border-[rgb(246_241_231_/_0.28)] bg-[rgb(246_241_231_/_0.08)] px-3.5 text-base text-[#F6F1E7] outline-none backdrop-blur-[8px] placeholder:text-[rgb(246_241_231_/_0.5)]"
+            />
+            <button type="submit" className={`${HEAL_PRIMARY} h-12 w-full text-[15.5px]`}>
+              Start
+            </button>
+          </form>
+          <p className="text-[13.5px] leading-[1.5] text-[rgb(246_241_231_/_0.65)]">
+            Next you&apos;ll describe what happened. Day-to-day thoughts belong in{" "}
+            <Link href="/journal" className="font-semibold text-[#F6F1E7]">
+              Journal
+            </Link>
+            .
+          </p>
+        </div>
+      </section>
+      */}
+
       {/* Previous empty-state white card — replaced by paisley navy hero.
       <section
         data-dash-reveal
         className="rounded-2xl border border-border bg-card p-4 md:p-8"
       >
-        <h2 className="font-display text-[22px] leading-[1.2] text-foreground md:text-[30px]">
-          What&apos;s hurting or holding you back?
-        </h2>
-        <p className="mt-2 max-w-xl text-[15px] leading-[1.55] text-foreground">
-          A breakup, a loss, a regret, a thought you can&apos;t shake. Write it how you&apos;d say
-          it, negative included. It&apos;s private.
-        </p>
-        <form
-          className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!name.trim()) return;
-            setDescribe({ name: name.trim(), areaId: null, obstacleId: null, nameLocked: true });
-          }}
-        >
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. A recent breakup"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 font-display text-[17px] italic text-foreground outline-none placeholder:text-muted"
-          />
-          <button type="submit" className={`${HEAL_PRIMARY} h-11 w-full sm:w-auto`}>
-            Start
-          </button>
-        </form>
-        <p className="mt-3 text-[13px] text-muted">
-          Next you&apos;ll describe what happened. Day-to-day thoughts belong in{" "}
-          <Link href="/journal" className="font-semibold text-foreground">
-            Journal
-          </Link>
-          .
-        </p>
+        ...
       </section>
       */}
 
@@ -255,6 +352,21 @@ export function HealHome() {
         </section>
       ) : null}
 
+      {/* Previous support card — first-visit uses muted line under How it works; list view keeps a compact line. */}
+      {!isEmpty ? (
+        <p
+          data-dash-reveal
+          className="mt-6 text-[12.5px] leading-relaxed text-muted sm:mt-8"
+        >
+          Heal is support, not therapy. If you&apos;re struggling, talk to someone:
+          Samaritans 116 123, free, any time.{" "}
+          <Link href="/heal/support" className="font-semibold text-accent-link">
+            More support
+          </Link>
+        </p>
+      ) : null}
+
+      {/* Previous support card with Heart icon:
       <section
         data-dash-reveal
         className="mt-3 flex items-start gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-[13px] text-muted sm:mt-8"
@@ -268,6 +380,7 @@ export function HealHome() {
           </Link>
         </p>
       </section>
+      */}
 
       {describe ? (
         <DescribeDialog
@@ -399,7 +512,7 @@ function DescribeDialog({
           />
         )}
         <h2 className="mt-3 font-display text-[26px] leading-tight text-foreground">
-          What happened, and what's still on your mind?
+          What happened, and what&apos;s still on your mind?
         </h2>
         <p className="mt-1 text-[13px] text-muted">Type or speak. A few sentences is enough.</p>
         <div className="relative mt-3">
