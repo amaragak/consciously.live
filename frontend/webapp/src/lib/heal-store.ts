@@ -105,9 +105,21 @@ export type HealAction = {
   id: string;
   itemId: string;
   text: string;
+  /** Own-words variant when steps were suggested with dual wording. */
+  textOwn: string | null;
   done: boolean;
   trackerItemId: string | null;
   createdAt: string;
+  /** Sort among next steps (lower first). */
+  sortOrder: number;
+  /** When the step was marked done (next steps). */
+  doneAt: string | null;
+  /** Check-in score recorded with "I did it". */
+  feelAfter: number | null;
+  checkinId: string | null;
+  journalEntryId: string | null;
+  /** Parent tracker goal for this item's next-steps group. */
+  trackerParentId: string | null;
 };
 
 export type HealLens = "kind" | "forgive" | "accept" | "gave";
@@ -121,13 +133,57 @@ export type HealPerspective = {
   createdAt: string;
 };
 
-/** Thought-behind card (consciously-heal-deeper). */
+/** Prior value kept when a setup piece is updated. */
+export type HealPieceHistoryEntry = {
+  text: string;
+  at: string;
+};
+
+/** Tidied vs own-words pair for a setup field (heal-card-wording). */
+export type HealWordingPair = {
+  tidy: string;
+  own: string;
+};
+
+export type HealThoughtFieldKey =
+  | "thought"
+  | "whatHappened"
+  | "broughtUpBy"
+  | "whereYouFeelIt"
+  | "stopsYouFrom"
+  | "whoYouWereThen"
+  | "whatYouDidntKnow"
+  | "whatYouMiss"
+  | "whatYouDont"
+  | "whatYouWantToKeep"
+  | "whereBeliefFrom";
+
+/** Thought-behind / setup card (deeper + setup-update-v4 + card-wording). */
 export type HealThoughtBehind = {
   thought: string;
+  /** What happened (setup piece extract / tidied). */
+  whatHappened: string;
+  /** When it hits. */
   broughtUpBy: string;
   whereYouFeelIt: string;
   stopsYouFrom: string;
+  /** Regret: who you were then. */
+  whoYouWereThen: string;
+  /** Regret: what you didn't know yet. */
+  whatYouDidntKnow: string;
+  /** Break-up: what you miss. */
+  whatYouMiss: string;
+  /** Break-up: what you don't. */
+  whatYouDont: string;
+  /** Loss: what you'd want to keep. */
+  whatYouWantToKeep: string;
+  /** Self-doubt: where the belief comes from. */
+  whereBeliefFrom: string;
   updatedAt: string;
+  /** Prior versions by field key (thought, broughtUpBy, …). */
+  history: Record<string, HealPieceHistoryEntry[]>;
+  /** Both tidied + own-words versions per field. */
+  wording: Partial<Record<HealThoughtFieldKey, HealWordingPair>>;
 };
 
 export type HealGuidedPracticeId =
@@ -135,7 +191,13 @@ export type HealGuidedPracticeId =
   | "friend"
   | "unsent_letter"
   | "let_it_go"
-  | "write15";
+  | "write15"
+  | "then_and_now";
+
+export type HealSetupMessage = {
+  role: "user" | "assistant";
+  text: string;
+};
 
 export type HealPracticeRun = {
   id: string;
@@ -146,6 +208,42 @@ export type HealPracticeRun = {
   resultLabel: string;
   checkinBefore: number | null;
   checkinAfter: number | null;
+  /** Transcript for read-only reopen. */
+  messages: HealSetupMessage[];
+};
+
+/** Named feeling from "What it meant" (heal-qualities). */
+export type HealQuality = {
+  id: string;
+  /** Tidied label. */
+  label: string;
+  /** User's own phrasing when different. */
+  labelOwn: string | null;
+};
+
+export type HealQualityAnswer = "no" | "a_bit" | "yes";
+
+/** Per-quality answers after trying a fill-it idea. */
+export type HealQualityCheckin = {
+  id: string;
+  itemId: string;
+  ideaId: string | null;
+  /** qualityId → answer */
+  answers: Record<string, HealQualityAnswer>;
+  note: string | null;
+  createdAt: string;
+};
+
+/** Where you're finding these feelings again (was fill-it). */
+export type HealFillItIdea = {
+  id: string;
+  text: string;
+  textOwn: string | null;
+  /** Already in their life vs something to try (heal-item-page-v4). */
+  kind: "already" | "to_try";
+  /** Legacy; not shown/edited on item page (no per-feeling tags). */
+  qualityIds: string[];
+  createdAt: string;
 };
 
 export type HealItem = {
@@ -155,7 +253,10 @@ export type HealItem = {
   /** Readable URL slug (title-based); history keeps prior slugs for redirects. */
   urlSlug?: string;
   urlSlugHistory?: string[];
+  /** Approximate when it happened (ISO date when parseable). */
   since: string | null;
+  /** Human phrase when "since January"-style, else null (eyebrow uses since). */
+  sinceApprox: string | null;
   photoId: string | null;
   aboutText: string;
   seeingText: string;
@@ -184,11 +285,29 @@ export type HealItem = {
   journalThemeKey: string | null;
   /** Thought behind it — filled by find-thought chat. */
   thoughtBehind: HealThoughtBehind | null;
+  /** Setup chat transcript (Name-it / Update). */
+  setupMessages: HealSetupMessage[];
+  /** When setup first completed. */
+  setupAt: string | null;
+  /** When Update last reopened setup. */
+  setupReopenedAt: string | null;
   /** User dismissed the Released offer once. */
   releasedOfferDismissedAt: string | null;
   /** Last practice result shown under the slider on bad days. */
   lastPracticeResult: string | null;
   lastPracticeResultAt: string | null;
+  /** Then and now result ("What you'd say to you back then"). */
+  thenAndNowText: string | null;
+  thenAndNowAt: string | null;
+  /** Prefer user's own phrases over tidied summaries when showing fields. */
+  useOwnWords: boolean;
+  /** Named feelings from "What it meant" (regret / loss). */
+  qualities: HealQuality[];
+  /** Narrative under qualities (legacy "what it gave you" / setup extract). */
+  whatItMeantText: string | null;
+  whatItMeantTextOwn: string | null;
+  /** Where you're finding these feelings again — first idea may come from setup. */
+  fillItIdeas: HealFillItIdea[];
 };
 
 export type HealEntry = {
@@ -221,6 +340,8 @@ export type HealStoreV1 = {
   exercises: HealExercise[];
   actions: HealAction[];
   checkins: HealCheckin[];
+  /** Per-quality check-ins after trying a fill-it idea. */
+  qualityCheckins: HealQualityCheckin[];
   practiceRuns: HealPracticeRun[];
   photos: Record<string, string>;
   shareWithChat: boolean;
@@ -242,6 +363,7 @@ function emptyStore(): HealStoreV1 {
     exercises: [],
     actions: [],
     checkins: [],
+    qualityCheckins: [],
     practiceRuns: [],
     photos: {},
     shareWithChat: false,
@@ -314,6 +436,42 @@ function asStatus(v: unknown): HealStatus {
   return "active";
 }
 
+function normalizePieceHistory(raw: unknown): Record<string, HealPieceHistoryEntry[]> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, HealPieceHistoryEntry[]> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(val)) continue;
+    const rows = val
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === "object")
+      .map((r) => ({
+        text: typeof r.text === "string" ? r.text : "",
+        at: typeof r.at === "string" ? r.at : nowIso(),
+      }))
+      .filter((r) => r.text.trim());
+    if (rows.length) out[key] = rows;
+  }
+  return out;
+}
+
+function normalizeWordingMap(
+  raw: unknown,
+): Partial<Record<HealThoughtFieldKey, HealWordingPair>> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Partial<Record<HealThoughtFieldKey, HealWordingPair>> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== "object") continue;
+    const row = val as Record<string, unknown>;
+    const tidy = typeof row.tidy === "string" ? row.tidy : "";
+    const own = typeof row.own === "string" ? row.own : "";
+    if (!tidy.trim() && !own.trim()) continue;
+    out[key as HealThoughtFieldKey] = {
+      tidy: tidy.trim(),
+      own: own.trim() || tidy.trim(),
+    };
+  }
+  return out;
+}
+
 function normalizeThoughtBehind(x: unknown): HealThoughtBehind | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
@@ -321,10 +479,22 @@ function normalizeThoughtBehind(x: unknown): HealThoughtBehind | null {
   if (!thought.trim()) return null;
   return {
     thought,
+    whatHappened: typeof o.whatHappened === "string" ? o.whatHappened : "",
     broughtUpBy: typeof o.broughtUpBy === "string" ? o.broughtUpBy : "",
     whereYouFeelIt: typeof o.whereYouFeelIt === "string" ? o.whereYouFeelIt : "",
     stopsYouFrom: typeof o.stopsYouFrom === "string" ? o.stopsYouFrom : "",
+    whoYouWereThen: typeof o.whoYouWereThen === "string" ? o.whoYouWereThen : "",
+    whatYouDidntKnow:
+      typeof o.whatYouDidntKnow === "string" ? o.whatYouDidntKnow : "",
+    whatYouMiss: typeof o.whatYouMiss === "string" ? o.whatYouMiss : "",
+    whatYouDont: typeof o.whatYouDont === "string" ? o.whatYouDont : "",
+    whatYouWantToKeep:
+      typeof o.whatYouWantToKeep === "string" ? o.whatYouWantToKeep : "",
+    whereBeliefFrom:
+      typeof o.whereBeliefFrom === "string" ? o.whereBeliefFrom : "",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : nowIso(),
+    history: normalizePieceHistory(o.history),
+    wording: normalizeWordingMap(o.wording),
   };
 }
 
@@ -334,11 +504,20 @@ function asGuidedPracticeId(v: unknown): HealGuidedPracticeId | null {
     v === "friend" ||
     v === "unsent_letter" ||
     v === "let_it_go" ||
-    v === "write15"
+    v === "write15" ||
+    v === "then_and_now"
   ) {
     return v;
   }
   return null;
+}
+
+function normalizeSetupMessage(x: unknown): HealSetupMessage | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (o.role !== "user" && o.role !== "assistant") return null;
+  if (typeof o.text !== "string" || !o.text.trim()) return null;
+  return { role: o.role, text: o.text };
 }
 
 function normalizePracticeRun(x: unknown): HealPracticeRun | null {
@@ -361,6 +540,11 @@ function normalizePracticeRun(x: unknown): HealPracticeRun | null {
     resultLabel: typeof o.resultLabel === "string" ? o.resultLabel : "",
     checkinBefore: scoreOrNull(o.checkinBefore),
     checkinAfter: scoreOrNull(o.checkinAfter),
+    messages: Array.isArray(o.messages)
+      ? o.messages
+          .map(normalizeSetupMessage)
+          .filter((m): m is HealSetupMessage => m != null)
+      : [],
   };
 }
 
@@ -395,6 +579,7 @@ function normalizeItem(x: unknown): HealItem | null {
     type: asType(o.type),
     title: o.title,
     since: typeof o.since === "string" ? o.since : null,
+    sinceApprox: typeof o.sinceApprox === "string" ? o.sinceApprox : null,
     photoId: typeof o.photoId === "string" ? o.photoId : null,
     aboutText: typeof o.aboutText === "string" ? o.aboutText : "",
     seeingText: typeof o.seeingText === "string" ? o.seeingText : "",
@@ -444,12 +629,82 @@ function normalizeItem(x: unknown): HealItem | null {
       : [],
     journalThemeKey: typeof o.journalThemeKey === "string" ? o.journalThemeKey : null,
     thoughtBehind: normalizeThoughtBehind(o.thoughtBehind),
+    setupMessages: Array.isArray(o.setupMessages)
+      ? o.setupMessages
+          .map(normalizeSetupMessage)
+          .filter((m): m is HealSetupMessage => m != null)
+          .slice(-40)
+      : [],
+    setupAt: typeof o.setupAt === "string" ? o.setupAt : null,
+    setupReopenedAt:
+      typeof o.setupReopenedAt === "string" ? o.setupReopenedAt : null,
     releasedOfferDismissedAt:
       typeof o.releasedOfferDismissedAt === "string" ? o.releasedOfferDismissedAt : null,
     lastPracticeResult:
       typeof o.lastPracticeResult === "string" ? o.lastPracticeResult : null,
     lastPracticeResultAt:
       typeof o.lastPracticeResultAt === "string" ? o.lastPracticeResultAt : null,
+    thenAndNowText:
+      typeof o.thenAndNowText === "string" ? o.thenAndNowText : null,
+    thenAndNowAt: typeof o.thenAndNowAt === "string" ? o.thenAndNowAt : null,
+    useOwnWords: o.useOwnWords === true,
+    qualities: normalizeQualities(o.qualities),
+    whatItMeantText:
+      typeof o.whatItMeantText === "string" ? o.whatItMeantText : null,
+    whatItMeantTextOwn:
+      typeof o.whatItMeantTextOwn === "string" ? o.whatItMeantTextOwn : null,
+    fillItIdeas: Array.isArray(o.fillItIdeas)
+      ? o.fillItIdeas
+          .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+          .map((row) => ({
+            id: typeof row.id === "string" ? row.id : newHealId("fill"),
+            text: typeof row.text === "string" ? row.text : "",
+            textOwn: typeof row.textOwn === "string" ? row.textOwn : null,
+            kind:
+              row.kind === "to_try" || row.kind === "already"
+                ? row.kind
+                : ("already" as const),
+            qualityIds: Array.isArray(row.qualityIds)
+              ? row.qualityIds.filter((id): id is string => typeof id === "string")
+              : [],
+            createdAt:
+              typeof row.createdAt === "string" ? row.createdAt : nowIso(),
+          }))
+          .filter((row) => row.text.trim())
+      : [],
+  };
+}
+
+function normalizeQualities(raw: unknown): HealQuality[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+    .map((row) => ({
+      id: typeof row.id === "string" ? row.id : newHealId("qual"),
+      label: typeof row.label === "string" ? row.label.trim() : "",
+      labelOwn: typeof row.labelOwn === "string" ? row.labelOwn.trim() || null : null,
+    }))
+    .filter((q) => q.label);
+}
+
+function normalizeQualityCheckin(x: unknown): HealQualityCheckin | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (typeof o.id !== "string" || typeof o.itemId !== "string") return null;
+  if (typeof o.createdAt !== "string") return null;
+  const answers: Record<string, HealQualityAnswer> = {};
+  if (o.answers && typeof o.answers === "object") {
+    for (const [k, v] of Object.entries(o.answers as Record<string, unknown>)) {
+      if (v === "no" || v === "a_bit" || v === "yes") answers[k] = v;
+    }
+  }
+  return {
+    id: o.id,
+    itemId: o.itemId,
+    ideaId: typeof o.ideaId === "string" ? o.ideaId : null,
+    answers,
+    note: typeof o.note === "string" ? o.note : null,
+    createdAt: o.createdAt,
   };
 }
 
@@ -595,16 +850,138 @@ function normalizeAction(x: unknown): HealAction | null {
     id: o.id,
     itemId: o.itemId,
     text: o.text,
+    textOwn: typeof o.textOwn === "string" ? o.textOwn : null,
     done: o.done === true,
     trackerItemId: typeof o.trackerItemId === "string" ? o.trackerItemId : null,
     createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+    sortOrder:
+      typeof o.sortOrder === "number" && Number.isFinite(o.sortOrder)
+        ? o.sortOrder
+        : 0,
+    doneAt: typeof o.doneAt === "string" ? o.doneAt : null,
+    feelAfter:
+      typeof o.feelAfter === "number" && Number.isFinite(o.feelAfter)
+        ? o.feelAfter
+        : null,
+    checkinId: typeof o.checkinId === "string" ? o.checkinId : null,
+    journalEntryId: typeof o.journalEntryId === "string" ? o.journalEntryId : null,
+    trackerParentId:
+      typeof o.trackerParentId === "string" ? o.trackerParentId : null,
   };
+}
+
+function backfillThoughtWording(tb: HealThoughtBehind): HealThoughtBehind {
+  const wording = { ...tb.wording };
+  let changed = false;
+  for (const key of THOUGHT_FIELDS) {
+    const val = (tb[key] ?? "").trim();
+    if (!val) continue;
+    const pair = wording[key];
+    if (!pair || (!pair.tidy.trim() && !pair.own.trim())) {
+      wording[key] = { tidy: val, own: val };
+      changed = true;
+    } else if (!pair.tidy.trim() || !pair.own.trim()) {
+      wording[key] = {
+        tidy: pair.tidy.trim() || pair.own.trim() || val,
+        own: pair.own.trim() || pair.tidy.trim() || val,
+      };
+      changed = true;
+    }
+  }
+  return changed ? { ...tb, wording } : tb;
+}
+
+/** Parse "about three years ago" / "since January" into an ISO date when possible. */
+export function parseRoughlyWhenToIso(raw: string): string | null {
+  const t = raw.trim().toLowerCase();
+  if (!t) return null;
+  const now = new Date();
+  const years = t.match(
+    /(?:about|around|roughly)?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+years?\s+ago/,
+  );
+  if (years) {
+    const map: Record<string, number> = {
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+      eight: 8,
+      nine: 9,
+      ten: 10,
+    };
+    const n = map[years[1]!] ?? Number(years[1]);
+    if (Number.isFinite(n) && n > 0) {
+      const d = new Date(now);
+      d.setFullYear(d.getFullYear() - n);
+      return d.toISOString();
+    }
+  }
+  const months = t.match(
+    /(?:about|around|roughly)?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+months?\s+ago/,
+  );
+  if (months) {
+    const map: Record<string, number> = {
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+      eight: 8,
+      nine: 9,
+      ten: 10,
+      eleven: 11,
+      twelve: 12,
+    };
+    const n = map[months[1]!] ?? Number(months[1]);
+    if (Number.isFinite(n) && n > 0) {
+      const d = new Date(now);
+      d.setMonth(d.getMonth() - n);
+      return d.toISOString();
+    }
+  }
+  const sinceMonth = t.match(
+    /since\s+(january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+(\d{4}))?/,
+  );
+  if (sinceMonth) {
+    const monthNames = [
+      "january",
+      "february",
+      "march",
+      "april",
+      "may",
+      "june",
+      "july",
+      "august",
+      "september",
+      "october",
+      "november",
+      "december",
+    ];
+    const mi = monthNames.indexOf(sinceMonth[1]!);
+    const year = sinceMonth[2] ? Number(sinceMonth[2]) : now.getFullYear();
+    if (mi >= 0) {
+      const d = new Date(year, mi, 1);
+      if (d.getTime() > now.getTime()) d.setFullYear(year - 1);
+      return d.toISOString();
+    }
+  }
+  return null;
 }
 
 function migrateHealStore(store: HealStoreV1): HealStoreV1 {
   let updates = [...store.updates];
   let views = [...store.views];
   const items = store.items.map((item) => {
+    let next = item;
+    if (next.thoughtBehind) {
+      const tb = backfillThoughtWording(next.thoughtBehind);
+      if (tb !== next.thoughtBehind) next = { ...next, thoughtBehind: tb };
+    }
     if (item.aboutText.trim() && !updates.some((row) => row.itemId === item.id)) {
       updates.push({
         id: newHealId("update"),
@@ -638,11 +1015,11 @@ function migrateHealStore(store: HealStoreV1): HealStoreV1 {
         createdAt: reframe.createdAt,
       });
     }
-    if (item.sourceObstacleId || item.linkedObstacles.length) return item;
-    const link = store.manifestLinks.find((row) => row.itemId === item.id && row.target === "obstacle");
-    if (!link?.lifeAreaId || !link.targetId) return item;
+    if (next.sourceObstacleId || next.linkedObstacles.length) return next;
+    const link = store.manifestLinks.find((row) => row.itemId === next.id && row.target === "obstacle");
+    if (!link?.lifeAreaId || !link.targetId) return next;
     return {
-      ...item,
+      ...next,
       sourceObstacleId: `${link.lifeAreaId}::${link.targetId}`,
       linkedObstacles: [{ lifeAreaId: link.lifeAreaId, label: link.targetId }],
     };
@@ -699,6 +1076,11 @@ export function loadHealStore(): HealStoreV1 {
         ? parsed.checkins
             .map(normalizeCheckin)
             .filter((c): c is HealCheckin => c != null)
+        : [],
+      qualityCheckins: Array.isArray(parsed.qualityCheckins)
+        ? parsed.qualityCheckins
+            .map(normalizeQualityCheckin)
+            .filter((c): c is HealQualityCheckin => c != null)
         : [],
       practiceRuns: Array.isArray(parsed.practiceRuns)
         ? parsed.practiceRuns
@@ -818,6 +1200,7 @@ export function createHealItem(
     title,
     urlSlug,
     since: input.since,
+    sinceApprox: null,
     photoId,
     aboutText: input.aboutText.trim(),
     seeingText: input.seeingText?.trim() ?? "",
@@ -843,11 +1226,197 @@ export function createHealItem(
     write15Days: [],
     journalThemeKey: input.journalThemeKey?.trim() || null,
     thoughtBehind: null,
+    setupMessages: [],
+    setupAt: null,
+    setupReopenedAt: null,
     releasedOfferDismissedAt: null,
     lastPracticeResult: null,
     lastPracticeResultAt: null,
+    thenAndNowText: null,
+    thenAndNowAt: null,
+    useOwnWords: false,
+    qualities: [],
+    whatItMeantText: null,
+    whatItMeantTextOwn: null,
+    fillItIdeas: [],
   };
   return { ...store, photos, items: [item, ...store.items] };
+}
+
+export function addHealFillItIdea(
+  store: HealStoreV1,
+  itemId: string,
+  text: string,
+  textOwn?: string | null,
+  qualityIds: string[] = [],
+  kind: "already" | "to_try" = "already",
+): HealStoreV1 {
+  const tidy = text.trim();
+  if (!tidy) return store;
+  const own = textOwn?.trim() || null;
+  const idea: HealFillItIdea = {
+    id: newHealId("fill"),
+    text: tidy,
+    textOwn: own && own !== tidy ? own : own,
+    kind,
+    qualityIds: [...new Set(qualityIds.filter(Boolean))],
+    createdAt: nowIso(),
+  };
+  return patchHealItem(store, itemId, {
+    fillItIdeas: [
+      idea,
+      ...(store.items.find((i) => i.id === itemId)?.fillItIdeas ?? []),
+    ],
+  });
+}
+
+export function setHealItemQualities(
+  store: HealStoreV1,
+  itemId: string,
+  qualities: HealQuality[],
+  whatItMeantText?: string | null,
+  whatItMeantTextOwn?: string | null,
+): HealStoreV1 {
+  const cleaned = qualities
+    .map((q) => ({
+      id: q.id || newHealId("qual"),
+      label: q.label.trim(),
+      labelOwn: q.labelOwn?.trim() || null,
+    }))
+    .filter((q) => q.label)
+    .slice(0, 8);
+  return patchHealItem(store, itemId, {
+    qualities: cleaned,
+    ...(whatItMeantText !== undefined
+      ? { whatItMeantText: whatItMeantText?.trim() || null }
+      : {}),
+    ...(whatItMeantTextOwn !== undefined
+      ? { whatItMeantTextOwn: whatItMeantTextOwn?.trim() || null }
+      : {}),
+  });
+}
+
+export function patchHealFillItIdea(
+  store: HealStoreV1,
+  itemId: string,
+  ideaId: string,
+  patch: Partial<
+    Pick<HealFillItIdea, "text" | "textOwn" | "qualityIds" | "kind">
+  >,
+): HealStoreV1 {
+  const item = store.items.find((i) => i.id === itemId);
+  if (!item) return store;
+  return patchHealItem(store, itemId, {
+    fillItIdeas: item.fillItIdeas.map((idea) =>
+      idea.id === ideaId
+        ? {
+            ...idea,
+            ...patch,
+            qualityIds: patch.qualityIds
+              ? [...new Set(patch.qualityIds.filter(Boolean))]
+              : idea.qualityIds,
+          }
+        : idea,
+    ),
+  });
+}
+
+export function qualityCheckinsForItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealQualityCheckin[] {
+  return (store.qualityCheckins ?? [])
+    .filter((row) => row.itemId === itemId)
+    .slice()
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+/** Last N answers for a quality: true when A bit or Yes. */
+export function qualityRecentFelt(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+  n = 5,
+): boolean[] {
+  const rows = qualityCheckinsForItem(store, itemId)
+    .filter((row) => row.answers[qualityId] != null)
+    .slice(0, n);
+  return rows.map((row) => {
+    const a = row.answers[qualityId];
+    return a === "yes" || a === "a_bit";
+  });
+}
+
+export function addHealQualityCheckin(
+  store: HealStoreV1,
+  input: {
+    itemId: string;
+    ideaId?: string | null;
+    answers: Record<string, HealQualityAnswer>;
+    note?: string | null;
+  },
+): HealStoreV1 {
+  const row: HealQualityCheckin = {
+    id: newHealId("qcheck"),
+    itemId: input.itemId,
+    ideaId: input.ideaId ?? null,
+    answers: { ...input.answers },
+    note: input.note?.trim() || null,
+    createdAt: nowIso(),
+  };
+  return {
+    ...store,
+    qualityCheckins: [row, ...(store.qualityCheckins ?? [])],
+  };
+}
+
+export function qualityLabel(
+  item: HealItem,
+  quality: HealQuality,
+): string {
+  if (item.useOwnWords && quality.labelOwn?.trim()) return quality.labelOwn;
+  return quality.label;
+}
+
+/** Qualities never felt (A bit/Yes) in the last N quality check-ins that mention them. */
+export function qualitiesNotComeBack(
+  store: HealStoreV1,
+  item: HealItem,
+  n = 5,
+): HealQuality[] {
+  return item.qualities.filter((q) => {
+    const felt = qualityRecentFelt(store, item.id, q.id, n);
+    if (!felt.length) return true;
+    return felt.every((v) => !v);
+  });
+}
+
+/** Feeling-return state from per-quality check-ins (heal-item-page-v2). */
+export type QualityFeelingState = "not_yet" | "coming_back" | "back";
+
+export function qualityFeelingState(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+  n = 5,
+): QualityFeelingState {
+  const felt = qualityRecentFelt(store, itemId, qualityId, n);
+  if (!felt.length) return "not_yet";
+  const yesCount = felt.filter(Boolean).length;
+  if (yesCount === 0) return "not_yet";
+  const most = Math.ceil(felt.length / 2);
+  if (yesCount >= most && yesCount >= Math.min(3, felt.length)) return "back";
+  return "coming_back";
+}
+
+export function fillItIdeaTried(
+  store: HealStoreV1,
+  itemId: string,
+  ideaId: string,
+): boolean {
+  return qualityCheckinsForItem(store, itemId).some(
+    (row) => row.ideaId === ideaId,
+  );
 }
 
 export function patchHealItem(
@@ -873,20 +1442,131 @@ export function setHealItemStatus(
   return patchHealItem(store, itemId, { status, restedAt });
 }
 
+function emptyThoughtBehind(): HealThoughtBehind {
+  return {
+    thought: "",
+    whatHappened: "",
+    broughtUpBy: "",
+    whereYouFeelIt: "",
+    stopsYouFrom: "",
+    whoYouWereThen: "",
+    whatYouDidntKnow: "",
+    whatYouMiss: "",
+    whatYouDont: "",
+    whatYouWantToKeep: "",
+    whereBeliefFrom: "",
+    updatedAt: nowIso(),
+    history: {},
+    wording: {},
+  };
+}
+
+/** Preferred wording for a thought field (own vs tidy). */
+export function resolveThoughtField(
+  tb: HealThoughtBehind | null | undefined,
+  key: HealThoughtFieldKey,
+  useOwnWords: boolean,
+): string {
+  if (!tb) return "";
+  const pair = tb.wording?.[key];
+  if (pair) {
+    const preferred = useOwnWords ? pair.own : pair.tidy;
+    if (preferred.trim()) return preferred;
+    if (pair.tidy.trim()) return pair.tidy;
+    if (pair.own.trim()) return pair.own;
+  }
+  return tb[key] ?? "";
+}
+
+export function healActionDisplayText(
+  action: HealAction,
+  useOwnWords: boolean,
+): string {
+  if (useOwnWords && action.textOwn?.trim()) return action.textOwn.trim();
+  return action.text;
+}
+
+const THOUGHT_FIELDS = [
+  "thought",
+  "whatHappened",
+  "broughtUpBy",
+  "whereYouFeelIt",
+  "stopsYouFrom",
+  "whoYouWereThen",
+  "whatYouDidntKnow",
+  "whatYouMiss",
+  "whatYouDont",
+  "whatYouWantToKeep",
+  "whereBeliefFrom",
+] as const;
+
+/** Set/replace thought-behind; keeps prior text in history when a field changes. */
 export function setHealThoughtBehind(
   store: HealStoreV1,
   itemId: string,
-  thought: Omit<HealThoughtBehind, "updatedAt">,
+  thought: Partial<Omit<HealThoughtBehind, "updatedAt" | "history">> & {
+    thought: string;
+  },
+  opts?: { keepHistory?: boolean },
 ): HealStoreV1 {
-  return patchHealItem(store, itemId, {
-    thoughtBehind: {
-      thought: thought.thought.trim(),
-      broughtUpBy: thought.broughtUpBy.trim(),
-      whereYouFeelIt: thought.whereYouFeelIt.trim(),
-      stopsYouFrom: thought.stopsYouFrom.trim(),
-      updatedAt: nowIso(),
-    },
-  });
+  const item = store.items.find((i) => i.id === itemId);
+  const prev = item?.thoughtBehind ?? emptyThoughtBehind();
+  const keepHistory = opts?.keepHistory !== false;
+  const history = { ...prev.history };
+  const next: HealThoughtBehind = {
+    ...prev,
+    thought: thought.thought.trim(),
+    wording: thought.wording != null ? thought.wording : prev.wording,
+    whatHappened:
+      thought.whatHappened != null
+        ? thought.whatHappened.trim()
+        : prev.whatHappened,
+    broughtUpBy:
+      thought.broughtUpBy != null
+        ? thought.broughtUpBy.trim()
+        : prev.broughtUpBy,
+    whereYouFeelIt:
+      thought.whereYouFeelIt != null
+        ? thought.whereYouFeelIt.trim()
+        : prev.whereYouFeelIt,
+    stopsYouFrom:
+      thought.stopsYouFrom != null
+        ? thought.stopsYouFrom.trim()
+        : prev.stopsYouFrom,
+    whoYouWereThen:
+      thought.whoYouWereThen != null
+        ? thought.whoYouWereThen.trim()
+        : prev.whoYouWereThen,
+    whatYouDidntKnow:
+      thought.whatYouDidntKnow != null
+        ? thought.whatYouDidntKnow.trim()
+        : prev.whatYouDidntKnow,
+    whatYouMiss:
+      thought.whatYouMiss != null ? thought.whatYouMiss.trim() : prev.whatYouMiss,
+    whatYouDont:
+      thought.whatYouDont != null ? thought.whatYouDont.trim() : prev.whatYouDont,
+    whatYouWantToKeep:
+      thought.whatYouWantToKeep != null
+        ? thought.whatYouWantToKeep.trim()
+        : prev.whatYouWantToKeep,
+    whereBeliefFrom:
+      thought.whereBeliefFrom != null
+        ? thought.whereBeliefFrom.trim()
+        : prev.whereBeliefFrom,
+    updatedAt: nowIso(),
+    history,
+  };
+  if (keepHistory && item?.thoughtBehind) {
+    for (const key of THOUGHT_FIELDS) {
+      const before = prev[key]?.trim() ?? "";
+      const after = next[key]?.trim() ?? "";
+      if (before && before !== after) {
+        history[key] = [...(history[key] ?? []), { text: before, at: prev.updatedAt }];
+      }
+    }
+    next.history = history;
+  }
+  return patchHealItem(store, itemId, { thoughtBehind: next });
 }
 
 export function addHealPracticeRun(
@@ -902,6 +1582,7 @@ export function addHealPracticeRun(
     resultLabel: input.resultLabel.trim(),
     checkinBefore: input.checkinBefore,
     checkinAfter: input.checkinAfter,
+    messages: input.messages ?? [],
   };
   const next = patchHealItem(
     { ...store, practiceRuns: [run, ...store.practiceRuns] },
@@ -1292,7 +1973,10 @@ export function exercisesForItem(store: HealStoreV1, itemId: string): HealExerci
 export function actionsForItem(store: HealStoreV1, itemId: string): HealAction[] {
   return store.actions
     .filter((row) => row.itemId === itemId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    .sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
 }
 
 export function addHealExercises(
@@ -1317,18 +2001,73 @@ export function patchHealExercise(
   };
 }
 
-export function addHealAction(store: HealStoreV1, itemId: string, text: string): HealStoreV1 {
+export function addHealAction(
+  store: HealStoreV1,
+  itemId: string,
+  text: string,
+  textOwn?: string | null,
+): HealStoreV1 {
   const trimmed = text.trim();
   if (!trimmed) return store;
+  const siblings = actionsForItem(store, itemId);
+  const own = textOwn?.trim() || null;
   const row: HealAction = {
     id: newHealId("action"),
     itemId,
     text: trimmed,
+    textOwn: own && own !== trimmed ? own : own,
     done: false,
     trackerItemId: null,
     createdAt: nowIso(),
+    sortOrder: siblings.length
+      ? Math.max(...siblings.map((s) => s.sortOrder)) + 1
+      : 0,
+    doneAt: null,
+    feelAfter: null,
+    checkinId: null,
+    journalEntryId: null,
+    trackerParentId: siblings[0]?.trackerParentId ?? null,
   };
   return { ...store, actions: [...store.actions, row] };
+}
+
+export function addHealActions(
+  store: HealStoreV1,
+  itemId: string,
+  texts: Array<string | { tidy: string; own?: string }>,
+): HealStoreV1 {
+  let next = store;
+  for (const row of texts) {
+    if (typeof row === "string") {
+      next = addHealAction(next, itemId, row);
+    } else {
+      next = addHealAction(next, itemId, row.tidy, row.own ?? row.tidy);
+    }
+  }
+  return next;
+}
+
+export function deleteHealAction(store: HealStoreV1, actionId: string): HealStoreV1 {
+  return {
+    ...store,
+    actions: store.actions.filter((row) => row.id !== actionId),
+  };
+}
+
+export function reorderHealActions(
+  store: HealStoreV1,
+  itemId: string,
+  orderedIds: string[],
+): HealStoreV1 {
+  const rank = new Map(orderedIds.map((id, i) => [id, i]));
+  return {
+    ...store,
+    actions: store.actions.map((row) => {
+      if (row.itemId !== itemId) return row;
+      const sortOrder = rank.get(row.id);
+      return sortOrder == null ? row : { ...row, sortOrder };
+    }),
+  };
 }
 
 export function patchHealAction(
@@ -1340,6 +2079,29 @@ export function patchHealAction(
     ...store,
     actions: store.actions.map((row) => (row.id === actionId ? { ...row, ...patch, id: row.id } : row)),
   };
+}
+
+/** Mark a next step done and attach check-in metadata. */
+export function completeHealNextStep(
+  store: HealStoreV1,
+  actionId: string,
+  score: number,
+  note: string | null,
+): { store: HealStoreV1; checkinId: string | null } {
+  const action = store.actions.find((a) => a.id === actionId);
+  if (!action) return { store, checkinId: null };
+  let next = addHealCheckin(store, action.itemId, score, note);
+  const checkin = [...next.checkins]
+    .reverse()
+    .find((c) => c.itemId === action.itemId);
+  const checkinId = checkin?.id ?? null;
+  next = patchHealAction(next, actionId, {
+    done: true,
+    doneAt: nowIso(),
+    feelAfter: score,
+    checkinId,
+  });
+  return { store: next, checkinId };
 }
 
 export function healItemForObstacle(

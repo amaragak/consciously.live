@@ -1,29 +1,35 @@
 /**
- * Bad day → good day continuum check-in (consciously-heal-deeper).
+ * Kind-aware continuum check-in (consciously-heal-deeper + setup-update-v4).
  */
 
 import {
   continuumIndexToScore,
-  HEAL_FEEL_OPTIONS,
   scoreToContinuumIndex,
-  scoreToFeelLabel,
-  type HealFeelLabel,
 } from "@/lib/heal-deeper";
+import {
+  checkInLabelsForKind,
+  type HealSetupKind,
+} from "@/lib/heal-setup-kinds";
 
 export function HealFeelSlider({
   score,
   onChange,
-  title = "Right now it feels",
+  title = "Today",
   dark = true,
+  setupKind = "other",
+  streakDays = 0,
 }: {
   score: number | null;
   onChange: (score: number) => void;
   title?: string;
   dark?: boolean;
+  setupKind?: HealSetupKind;
+  /** Consecutive check-in days; shown when ≥ 2. */
+  streakDays?: number;
 }) {
+  const labels = checkInLabelsForKind(setupKind);
   const index = score == null ? 3 : scoreToContinuumIndex(score);
-  const label: HealFeelLabel =
-    score == null ? "Mostly good" : scoreToFeelLabel(score);
+  const valueLabel = labels.values[index] ?? labels.values[2]!;
 
   return (
     <section
@@ -42,7 +48,9 @@ export function HealFeelSlider({
           {title}
         </h2>
       ) : null}
-      <p className={`${title ? "mt-3" : ""} font-display text-[22px] leading-none`}>{label}</p>
+      <p className={`${title ? "mt-3" : ""} font-display text-[22px] leading-none`}>
+        {valueLabel}
+      </p>
       <input
         type="range"
         min={0}
@@ -54,13 +62,22 @@ export function HealFeelSlider({
         className="mt-4 w-full accent-[#C8A46A]"
       />
       <div
-        className={`mt-1 flex justify-between text-[11px] ${
+        className={`mt-1 flex justify-between gap-3 text-[11px] ${
           dark ? "text-[rgb(243_237_226_/_0.5)]" : "text-muted"
         }`}
       >
-        <span>Bad day</span>
-        <span>Good day</span>
+        <span className="max-w-[45%]">{labels.left}</span>
+        <span className="max-w-[45%] text-right">{labels.right}</span>
       </div>
+      {streakDays >= 2 ? (
+        <p
+          className={`mt-3 text-[12px] ${
+            dark ? "text-[rgb(243_237_226_/_0.55)]" : "text-muted"
+          }`}
+        >
+          Checked in {streakDays} days in a row. Takes a second.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -69,13 +86,21 @@ export function HealFeelBeforeAfter({
   before,
   after,
   onChange,
+  setupKind = "other",
 }: {
   before: number | null;
   after: number | null;
   onChange: (score: number) => void;
+  setupKind?: HealSetupKind;
 }) {
-  const beforeLabel = before != null ? scoreToFeelLabel(before) : "—";
-  const afterLabel = after != null ? scoreToFeelLabel(after) : "—";
+  const labels = checkInLabelsForKind(setupKind);
+  const labelFor = (score: number | null) => {
+    if (score == null) return "—";
+    const i = scoreToContinuumIndex(score);
+    return labels.values[i] ?? "—";
+  };
+  const beforeLabel = labelFor(before);
+  const afterLabel = labelFor(after);
   return (
     <section className="rounded-2xl bg-[#1E232E] p-4 text-[#F3EDE2] shadow-[0_2px_10px_rgb(15_27_45_/_0.06)]">
       <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[rgb(243_237_226_/_0.55)]">
@@ -85,7 +110,13 @@ export function HealFeelBeforeAfter({
         Before: {beforeLabel} → Now: {afterLabel}
       </p>
       <div className="mt-3">
-        <HealFeelSlider score={after} onChange={onChange} title="" dark />
+        <HealFeelSlider
+          score={after}
+          onChange={onChange}
+          title=""
+          dark
+          setupKind={setupKind}
+        />
       </div>
     </section>
   );

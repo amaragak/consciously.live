@@ -6,28 +6,47 @@
 import { useState } from "react";
 import {
   buildHealChangeSnapshot,
+  HEAL_GUIDED_PRACTICES,
   itemEyebrow,
   latestRunForPractice,
   linkedThemeDisplay,
   listHealThemeOptions,
   practiceStatusLine,
   practicesForItem,
+  HEAL_WORK_ON_IT_IDS,
   practiceRunsForItem,
   suggestedNextPractice,
   thoughtIsEmpty,
   type HealGuidedPracticeId,
+  type HealPracticeRun,
 } from "@/lib/heal-deeper";
 import {
+  piecesForSetupKind,
+  setupKindFromHealType,
+} from "@/lib/heal-setup-kinds";
+import {
+  formatHealDate,
   patchHealItem,
+  qualitiesNotComeBack,
+  qualityFeelingState,
+  qualityLabel,
+  resolveThoughtField,
+  type HealFillItIdea,
   type HealItem,
   type HealStoreV1,
+  type HealThoughtBehind,
+  type HealThoughtFieldKey,
 } from "@/lib/heal-store";
 import { HEAL_OUTLINE, HEAL_PRIMARY } from "@/components/heal/heal-bits";
+import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 
 export function HealItemHeader({ item }: { item: HealItem }) {
   return (
     <header className="mb-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-heal-accent">
+      <p
+        className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+        style={{ color: HEAL_SETUP_GOLD }}
+      >
         {itemEyebrow(item)}
       </p>
       <h1 className="mt-1 font-display text-[28px] leading-[1.1] text-foreground lg:text-[36px]">
@@ -66,7 +85,7 @@ export function HealChangeCard({
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
           How it&apos;s changing
         </h2>
         {snap.sinceLabel ? (
@@ -84,6 +103,42 @@ export function HealChangeCard({
           aria-hidden
           height={48}
         >
+          {snap.stepMarks.map((m) => {
+            const x = m.t * w;
+            const scores = snap.checkinPoints.map((p) => p.score);
+            const yApprox =
+              scores.length < 2
+                ? h / 2
+                : (() => {
+                    const i = m.t * (scores.length - 1);
+                    const i0 = Math.floor(i);
+                    const i1 = Math.min(scores.length - 1, i0 + 1);
+                    const f = i - i0;
+                    const score =
+                      scores[i0]! * (1 - f) + scores[i1]! * f;
+                    return h - ((score - min) / (max - min)) * (h - 8) - 4;
+                  })();
+            return (
+              <g key={m.key}>
+                <line
+                  x1={x}
+                  y1={0}
+                  x2={x}
+                  y2={h}
+                  stroke="var(--heal-accent)"
+                  strokeWidth="1"
+                  strokeDasharray="3 3"
+                  opacity={0.55}
+                />
+                <circle
+                  cx={x}
+                  cy={yApprox}
+                  r={3.5}
+                  fill="var(--heal-accent)"
+                />
+              </g>
+            );
+          })}
           <polyline
             points={pts}
             fill="none"
@@ -99,6 +154,16 @@ export function HealChangeCard({
           <span key={p.key}>{p.label}</span>
         ))}
       </div>
+      {snap.stepMarks.length ? (
+        <ul className="mt-3 space-y-1 border-t border-border/70 pt-3">
+          {snap.stepMarks.map((m) => (
+            <li key={m.key} className="text-[12px] text-muted">
+              <span className="text-foreground">{m.label}</span>
+              {m.dateLabel ? ` · ${m.dateLabel}` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="mt-4 text-[12px] font-semibold text-muted">
         Journal entries about it
       </p>
@@ -118,33 +183,75 @@ export function HealChangeCard({
   );
 }
 
+type ThoughtDraft = {
+  thought: string;
+  whatHappened: string;
+  broughtUpBy: string;
+  whereYouFeelIt: string;
+  stopsYouFrom: string;
+  whoYouWereThen: string;
+  whatYouDidntKnow: string;
+  whatYouMiss: string;
+  whatYouDont: string;
+  whatYouWantToKeep: string;
+  whereBeliefFrom: string;
+};
+
+function draftFromBehind(
+  tb: HealThoughtBehind | null | undefined,
+  useOwnWords: boolean,
+): ThoughtDraft {
+  const field = (key: HealThoughtFieldKey) =>
+    resolveThoughtField(tb, key, useOwnWords);
+  return {
+    thought: field("thought"),
+    whatHappened: field("whatHappened"),
+    broughtUpBy: field("broughtUpBy"),
+    whereYouFeelIt: field("whereYouFeelIt"),
+    stopsYouFrom: field("stopsYouFrom"),
+    whoYouWereThen: field("whoYouWereThen"),
+    whatYouDidntKnow: field("whatYouDidntKnow"),
+    whatYouMiss: field("whatYouMiss"),
+    whatYouDont: field("whatYouDont"),
+    whatYouWantToKeep: field("whatYouWantToKeep"),
+    whereBeliefFrom: field("whereBeliefFrom"),
+  };
+}
+
+function historyLine(
+  tb: HealThoughtBehind | null | undefined,
+  key: string,
+): string | null {
+  const rows = tb?.history?.[key];
+  const last = rows?.[rows.length - 1];
+  if (!last?.text) return null;
+  const when = last.at ? formatHealDate(last.at) : "";
+  return when ? `${last.text} · ${when}` : last.text;
+}
+
 export function HealThoughtCard({
   item,
   onFind,
   onSave,
+  onToggleOwnWords,
 }: {
   item: HealItem;
   onFind: () => void;
-  onSave: (next: {
-    thought: string;
-    broughtUpBy: string;
-    whereYouFeelIt: string;
-    stopsYouFrom: string;
-  }) => void;
+  onSave: (next: ThoughtDraft) => void;
+  onToggleOwnWords?: (next: boolean) => void;
 }) {
   const empty = thoughtIsEmpty(item.thoughtBehind);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({
-    thought: item.thoughtBehind?.thought ?? "",
-    broughtUpBy: item.thoughtBehind?.broughtUpBy ?? "",
-    whereYouFeelIt: item.thoughtBehind?.whereYouFeelIt ?? "",
-    stopsYouFrom: item.thoughtBehind?.stopsYouFrom ?? "",
-  });
+  const [draft, setDraft] = useState(() =>
+    draftFromBehind(item.thoughtBehind, item.useOwnWords),
+  );
+  const kind = setupKindFromHealType(item.type);
+  const pieces = piecesForSetupKind(kind);
 
   if (empty && !editing) {
     return (
       <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
           The thought behind it
         </h2>
         <p className="mt-3 text-sm text-muted">
@@ -158,30 +265,56 @@ export function HealThoughtCard({
     );
   }
 
-  const t = editing ? draft : {
-    thought: item.thoughtBehind?.thought ?? "",
-    broughtUpBy: item.thoughtBehind?.broughtUpBy ?? "",
-    whereYouFeelIt: item.thoughtBehind?.whereYouFeelIt ?? "",
-    stopsYouFrom: item.thoughtBehind?.stopsYouFrom ?? "",
-  };
+  const t = editing
+    ? draft
+    : draftFromBehind(item.thoughtBehind, item.useOwnWords);
+  const extraFields: Array<{ key: keyof ThoughtDraft; histKey: string; label: string }> = [
+    { key: "whatHappened", histKey: "whatHappened", label: "What happened" },
+    { key: "broughtUpBy", histKey: "broughtUpBy", label: "When it hits" },
+    { key: "stopsYouFrom", histKey: "stopsYouFrom", label: "Stops you from" },
+  ];
+  for (const p of pieces) {
+    if (
+      p.key === "whatHappened" ||
+      p.key === "howYouFeel" ||
+      p.key === "whenItHits" ||
+      p.key === "whatItStops" ||
+      p.key === "whatItMeant" ||
+      p.key === "aWayToFillIt"
+    ) {
+      continue;
+    }
+    const map: Record<string, keyof ThoughtDraft> = {
+      whoYouWereThen: "whoYouWereThen",
+      whatYouDidntKnow: "whatYouDidntKnow",
+      whatYouMiss: "whatYouMiss",
+      whatYouDont: "whatYouDont",
+      whatYouWantToKeep: "whatYouWantToKeep",
+      whereBeliefFrom: "whereBeliefFrom",
+    };
+    const key = map[p.key];
+    if (key) extraFields.push({ key, histKey: key, label: p.label });
+  }
+  const visibleExtra = editing
+    ? extraFields
+    : extraFields.filter((f) => Boolean(t[f.key]?.trim()));
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">
-          The thought behind it
+        <h2
+          className="text-xs font-semibold uppercase tracking-[1.6px]"
+          style={{ color: HEAL_SETUP_GOLD }}
+        >
+          What you said
         </h2>
         {!editing ? (
           <button
             type="button"
-            className="cursor-pointer text-[13px] font-semibold text-heal-accent"
+            className="cursor-pointer text-[13px] font-semibold"
+            style={{ color: HEAL_SETUP_GOLD }}
             onClick={() => {
-              setDraft({
-                thought: item.thoughtBehind?.thought ?? "",
-                broughtUpBy: item.thoughtBehind?.broughtUpBy ?? "",
-                whereYouFeelIt: item.thoughtBehind?.whereYouFeelIt ?? "",
-                stopsYouFrom: item.thoughtBehind?.stopsYouFrom ?? "",
-              });
+              setDraft(draftFromBehind(item.thoughtBehind, item.useOwnWords));
               setEditing(true);
             }}
           >
@@ -197,22 +330,17 @@ export function HealThoughtCard({
               value={draft.thought}
               onChange={(e) => setDraft((d) => ({ ...d, thought: e.target.value }))}
               rows={2}
-              className="mt-1 w-full resize-none rounded-xl border border-border bg-background px-3 py-2 font-display text-[16px] outline-none"
+              className="mt-1 w-full resize-none whitespace-pre-wrap break-words rounded-xl border border-border bg-background px-3 py-2 font-display text-[16px] leading-snug outline-none"
             />
           </label>
-          {(
-            [
-              ["broughtUpBy", "Brought up by"],
-              ["whereYouFeelIt", "Where you feel it"],
-              ["stopsYouFrom", "Stops you from"],
-            ] as const
-          ).map(([key, label]) => (
+          {visibleExtra.map(({ key, label }) => (
             <label key={key} className="block text-[12px] font-semibold text-muted">
               {label}
-              <input
+              <textarea
                 value={draft[key]}
                 onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none"
+                rows={2}
+                className="mt-1 w-full resize-none whitespace-pre-wrap break-words rounded-xl border border-border bg-background px-3 py-2 text-sm leading-snug outline-none"
               />
             </label>
           ))}
@@ -238,27 +366,256 @@ export function HealThoughtCard({
         </div>
       ) : (
         <>
-          <p className="mt-3 font-display text-[18px] italic leading-snug text-foreground">
+          <p className="mt-3 whitespace-pre-wrap break-words text-[16px] leading-snug text-foreground">
             &ldquo;{t.thought}&rdquo;
           </p>
+          {historyLine(item.thoughtBehind, "thought") ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-[12px] text-muted line-through">
+              {historyLine(item.thoughtBehind, "thought")}
+            </p>
+          ) : null}
           <dl className="mt-4 space-y-3">
-            {(
-              [
-                ["Brought up by", t.broughtUpBy],
-                ["Where you feel it", t.whereYouFeelIt],
-                ["Stops you from", t.stopsYouFrom],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-[11px] font-semibold uppercase tracking-[1.2px] text-muted">
+            {visibleExtra.map(({ key, histKey, label }) => (
+              <div key={key}>
+                <dt
+                  className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+                  style={{ color: HEAL_SETUP_GOLD }}
+                >
                   {label}
                 </dt>
-                <dd className="mt-0.5 text-sm text-foreground">{value || "—"}</dd>
+                <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-snug text-foreground">
+                  {t[key]}
+                </dd>
+                {historyLine(item.thoughtBehind, histKey) ? (
+                  <dd className="mt-0.5 text-[12px] text-muted line-through">
+                    {historyLine(item.thoughtBehind, histKey)}
+                  </dd>
+                ) : null}
               </div>
             ))}
           </dl>
+          {onToggleOwnWords && item.thoughtBehind ? (
+            <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-[13px] text-foreground">
+              <input
+                type="checkbox"
+                checked={item.useOwnWords}
+                onChange={(e) => onToggleOwnWords(e.target.checked)}
+                className="size-4 rounded border-border accent-[#C8A46A]"
+              />
+              Use my own words
+            </label>
+          ) : null}
         </>
       )}
+    </section>
+  );
+}
+
+export function HealWhatItMeantCard({
+  store,
+  item,
+}: {
+  store: HealStoreV1;
+  item: HealItem;
+}) {
+  if (!item.qualities.length) return null;
+  const missing = qualitiesNotComeBack(store, item, 5);
+  const desc =
+    item.useOwnWords && item.whatItMeantTextOwn?.trim()
+      ? item.whatItMeantTextOwn
+      : item.whatItMeantText;
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        What it meant
+      </h2>
+      <p className="mt-1 text-[13px] text-muted">
+        How each one is coming back, from your check-ins.
+      </p>
+      {desc?.trim() ? (
+        <p className="mt-2 text-[14px] leading-snug text-foreground/80">{desc}</p>
+      ) : null}
+      <ul className="mt-4 space-y-3">
+        {item.qualities.map((q) => {
+          const state = qualityFeelingState(store, item.id, q.id, 5);
+          const label =
+            state === "back"
+              ? "Back"
+              : state === "coming_back"
+                ? "Coming back"
+                : "Not yet";
+          const dot =
+            state === "back"
+              ? "var(--success, #3d8b6e)"
+              : state === "coming_back"
+                ? HEAL_SETUP_GOLD
+                : "rgb(15 27 45 / 0.22)";
+          return (
+            <li
+              key={q.id}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="flex min-w-0 items-center gap-2.5 text-[15px] font-medium text-foreground">
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: dot }}
+                  aria-hidden
+                />
+                <span className="min-w-0 break-words">
+                  {qualityLabel(item, q)}
+                </span>
+              </span>
+              <span className="shrink-0 text-[13px] text-muted">{label}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {missing.length ? (
+        <p className="mt-4 text-[14px] text-muted">
+          {qualityLabel(item, missing[0]!)} hasn&apos;t come back yet.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Legacy full-page list — hero now owns this (heal-item-page-v4). Kept for Something else. */
+export function HealWaysToFillIt({
+  item,
+  onAdd,
+  onTried,
+}: {
+  store: HealStoreV1;
+  item: HealItem;
+  onAdd: () => void;
+  onTried: (idea: HealFillItIdea) => void;
+  onStore: (next: HealStoreV1) => void;
+}) {
+  const show =
+    item.type === "regret" ||
+    item.type === "grief" ||
+    item.fillItIdeas.length > 0 ||
+    item.qualities.length > 0;
+  if (!show) return null;
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        Where you&apos;re finding these feelings again
+      </h2>
+      {item.fillItIdeas.length ? (
+        <ul className="mt-3 space-y-4">
+          {item.fillItIdeas.map((idea) => {
+            const text =
+              item.useOwnWords && idea.textOwn?.trim()
+                ? idea.textOwn
+                : idea.text;
+            const already = idea.kind !== "to_try";
+            return (
+              <li
+                key={idea.id}
+                className="border-b border-border/50 pb-4 last:border-0 last:pb-0"
+              >
+                <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-foreground">
+                  {text}
+                  <span className="text-muted">
+                    {" "}
+                    · {already ? "Already in your life" : "To try"}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+                  onClick={() => onTried(idea)}
+                >
+                  {already ? "How's it been lately?" : "I tried this"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-muted">
+          Nothing here yet. When something gives even a bit of that feeling, add
+          it.
+        </p>
+      )}
+      <button
+        type="button"
+        className="mt-4 cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+        onClick={onAdd}
+      >
+        + Add
+      </button>
+    </section>
+  );
+}
+
+export function HealUpdateRow({ onUpdate }: { onUpdate: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onUpdate}
+      className="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-2xl border border-border bg-card px-5 py-4 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+    >
+      <span className="text-sm font-semibold text-foreground">Update this item</span>
+      <span className="text-[12px] text-muted">
+        Reopens the setup chat to say what&apos;s changed
+      </span>
+    </button>
+  );
+}
+
+export function HealThenAndNowCard({ text }: { text: string }) {
+  if (!text.trim()) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        What you&apos;d say to you back then
+      </h2>
+      <p className="mt-3 font-display text-[17px] italic leading-snug text-foreground">
+        &ldquo;{text}&rdquo;
+      </p>
+    </section>
+  );
+}
+
+export function HealPracticesDone({
+  store,
+  item,
+  onOpen,
+}: {
+  store: HealStoreV1;
+  item: HealItem;
+  onOpen: (run: HealPracticeRun) => void;
+}) {
+  const runs = practiceRunsForItem(store, item.id);
+  if (!runs.length) return null;
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        Practices done
+      </h2>
+      <ul className="mt-2">
+        {runs.map((run) => {
+          const def = HEAL_GUIDED_PRACTICES.find((p) => p.id === run.practiceId);
+          const name = def?.name || run.resultLabel || run.practiceId;
+          const day = formatHealDate(run.completedAt) || "";
+          return (
+            <li key={run.id}>
+              <button
+                type="button"
+                onClick={() => onOpen(run)}
+                className="flex w-full cursor-pointer items-baseline justify-between gap-3 border-b border-border/70 py-3 text-left last:border-b-0"
+              >
+                <span className="text-sm font-semibold text-foreground">{name}</span>
+                <span className="shrink-0 text-[12px] text-muted">{day}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -272,13 +629,15 @@ export function HealWorkOnItList({
   item: HealItem;
   onOpen: (id: HealGuidedPracticeId) => void;
 }) {
-  const defs = practicesForItem(item);
+  const defs = practicesForItem(item).filter((d) =>
+    HEAL_WORK_ON_IT_IDS.includes(d.id),
+  );
   const runs = practiceRunsForItem(store, item.id);
   const suggested = suggestedNextPractice(item, runs);
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
         Work on it
       </h2>
       <ul className="mt-2">
@@ -296,15 +655,28 @@ export function HealWorkOnItList({
               <button
                 type="button"
                 onClick={() => onOpen(def.id)}
-                className="flex w-full cursor-pointer flex-col items-start gap-0.5 border-b border-border/70 py-3 text-left last:border-b-0"
+                className="flex w-full cursor-pointer items-start justify-between gap-3 border-b border-border/70 py-3 text-left last:border-b-0"
               >
-                {isSuggested ? (
-                  <span className="text-[11px] font-semibold uppercase tracking-[1.2px] text-heal-accent">
-                    Suggested next
+                <span className="min-w-0 flex-1">
+                  {isSuggested ? (
+                    <span className="text-[11px] font-semibold uppercase tracking-[1.2px] text-[#C8A46A]">
+                      Suggested next
+                    </span>
+                  ) : null}
+                  <span
+                    className={`block text-sm font-semibold text-foreground ${
+                      isSuggested ? "mt-0.5" : ""
+                    }`}
+                  >
+                    {def.name}
                   </span>
-                ) : null}
-                <span className="text-sm font-semibold text-foreground">{def.name}</span>
-                <span className="text-[12px] text-muted">{status}</span>
+                  <span className="mt-0.5 block text-[12px] text-muted">
+                    {status}
+                  </span>
+                </span>
+                <span className="mt-1 text-muted" aria-hidden>
+                  ›
+                </span>
               </button>
             </li>
           );
@@ -340,7 +712,7 @@ export function HealThemeLink({
         </div>
         <button
           type="button"
-          className="cursor-pointer text-[13px] font-semibold text-heal-accent"
+          className="cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
           onClick={() => setOpen((v) => !v)}
         >
           {linked ? "Change" : "Pick a theme"}
@@ -384,11 +756,12 @@ export function HealReleasedOffer({
   return (
     <section className="rounded-2xl border border-heal-border bg-heal-tint p-4">
       <p className="text-sm text-foreground">
-        Check-ins have stayed on good days for a few weeks. Mark this as Released?
+        What it meant has been coming back in most check-ins lately. Mark this as
+        resolved?
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={HEAL_PRIMARY} onClick={onMark}>
-          Mark as Released
+          Mark as resolved
         </button>
         <button type="button" className={HEAL_OUTLINE} onClick={onDismiss}>
           Not yet

@@ -990,7 +990,12 @@ async function handleIntakeTurn(
     ? followUpCounts[askingId] ?? 0
     : 0;
 
-  const system = `You help someone describe the life they want.
+  const toneLive = await loadLivePrepromptText(PREPROMPT_ID.conversationalTone);
+  const toneBlock = toneLive.text.trim()
+    ? `\n\nConversational tone (apply to ack / followUp / nextQuestion wording):\n${toneLive.text.trim()}\n`
+    : "";
+
+  const system = `You help someone describe the life they want.${toneBlock}
 After each user message, re-evaluate coverage over the WHOLE conversation (not only the latest message), then return JSON only:
 {
   "ack": "few words only — e.g. Got it. / Lovely. / Nice. Never paraphrase their answer back",

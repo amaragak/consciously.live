@@ -5683,6 +5683,135 @@ export async function adminGuestAccountsList(): Promise<{
   };
 }
 
+export type HealCheckFlagKind =
+  | "prescribed"
+  | "on_paper"
+  | "events_not_feelings"
+  | "foreign_framing"
+  | "quoted_direction"
+  | "multi_question"
+  | "repeated_question";
+
+export type HealCheckFlag = {
+  kind: HealCheckFlagKind;
+  line: string;
+  note: string;
+};
+
+export type HealCheckScore = {
+  pass: boolean;
+  flags: HealCheckFlag[];
+  summary: string;
+};
+
+export type HealCheckMessage = {
+  role: "user" | "assistant";
+  text: string;
+};
+
+export type HealCheckRun = {
+  id: string;
+  at: string;
+  label: string;
+  source: string;
+  personaId?: string | null;
+  fixtureId?: string | null;
+  guestLabel?: string | null;
+  messages: HealCheckMessage[];
+  pass: boolean;
+  summary: string;
+  flags: HealCheckFlag[];
+  prepromptVersions?: Record<string, number>;
+};
+
+export type HealCheckPersona = {
+  id: string;
+  label: string;
+  setupKind: string;
+  turnCount: number;
+};
+
+export type HealCheckFixture = {
+  id: string;
+  label: string;
+  expectedPass: boolean;
+  messageCount: number;
+};
+
+export async function adminHealCheckList(): Promise<{
+  personas: HealCheckPersona[];
+  fixtures: HealCheckFixture[];
+  runs: HealCheckRun[];
+}> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/heal-check`, {
+    headers: medimadeApiAuthHeaders(),
+  });
+  const data = (await res.json()) as {
+    personas?: HealCheckPersona[];
+    fixtures?: HealCheckFixture[];
+    runs?: HealCheckRun[];
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return {
+    personas: Array.isArray(data.personas) ? data.personas : [],
+    fixtures: Array.isArray(data.fixtures) ? data.fixtures : [],
+    runs: Array.isArray(data.runs) ? data.runs : [],
+  };
+}
+
+export async function adminHealCheckScore(body: {
+  messages?: HealCheckMessage[];
+  fixtureId?: string;
+  label?: string;
+  guestLabel?: string;
+}): Promise<{ run: HealCheckRun; score: HealCheckScore }> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/heal-check/score`, {
+    method: "POST",
+    headers: {
+      ...medimadeApiAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as {
+    run?: HealCheckRun;
+    score?: HealCheckScore;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  if (!data.run || !data.score) throw new Error("Heal check score returned empty");
+  return { run: data.run, score: data.score };
+}
+
+export async function adminHealCheckRun(body: {
+  personaId: string;
+  guestLabel?: string;
+}): Promise<{ run: HealCheckRun; score: HealCheckScore }> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/heal-check/run`, {
+    method: "POST",
+    headers: {
+      ...medimadeApiAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json()) as {
+    run?: HealCheckRun;
+    score?: HealCheckScore;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  if (!data.run || !data.score) throw new Error("Heal check run returned empty");
+  return { run: data.run, score: data.score };
+}
+
 export async function adminAlwaysNewWipe(): Promise<AdminAlwaysNewAccountRow | null> {
   const data = await adminGuestAccountsPost({ action: "wipe-always-new" });
   const row = data.alwaysNew;

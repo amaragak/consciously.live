@@ -1383,18 +1383,18 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
   display: none;
 }
 
-/** User message fill — accent-soft by default; hybrid uses sidebar surface-2. */
+/**
+ * User message fill — mist-blue soft (same family as Heal tint), shared by
+ * Chat / Story / Shape / Heal via ChatThreadMessage.
+ */
 .chat-user-bubble {
-  background-color: var(--accent-soft);
-}
-:root:not(.dark):not(.hybrid) .chat-user-bubble.chat-user-bubble--modern {
-  background-color: rgb(0 0 0 / 0.028);
+  background-color: color-mix(in srgb, var(--heal-tint) 80%, white);
 }
 :root.dark .chat-user-bubble {
-  background-color: var(--accent-soft);
+  background-color: color-mix(in srgb, var(--heal-accent) 28%, var(--card));
 }
 :root.hybrid .chat-user-bubble {
-  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--heal-tint) 80%, white);
 }
 
 /* SPA mobile menu: two-line hamburger → X (matches marketing). */

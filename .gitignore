@@ -66,6 +66,9 @@ docs/design/heal-start-hero/
 docs/design/consciously-heal-deeper/
 docs/design/heal-first-visit/
 docs/design/heal-first-visit-copy/
+docs/design/heal-hero-copy-v2/
+docs/design/heal-new-screen-fix/
+docs/design/heal-name-it-chat-v3/
 docs/design/new-account/
 docs/design/consciously-chat-suggest-items-cost-v2/
 docs/design/consciously-guest-accounts-v3/
@@ -142,3 +145,21 @@ tools/meditation-harvester/__pycache__/
 
 # Local one-off debug dumps (never ship)
 backend/scripts/_dump-*.ts
+docs/design/chat-feature-slots/
+docs/design/heal-name-it-coverage-fix/
+docs/design/heal-next-steps/
+docs/design/heal-setup-update-v4/
+docs/design/heal-card-wording/
+docs/design/heal-card-wording-v3/
+docs/design/heal-intention/
+docs/design/heal-qualities/
+docs/design/heal-meaning-fix/
+docs/design/heal-strip-match/
+docs/design/heal-after-setup/
+docs/design/heal-item-page-v2/
+docs/design/heal-overview-v5/
+docs/design/heal-item-page-v4/
+frontend/webapp/docs/design/heal-after-setup/
+frontend/webapp/docs/design/heal-item-page-v2/
+frontend/webapp/docs/design/heal-overview-v5/
+frontend/webapp/docs/design/heal-item-page-v4/

@@ -19,6 +19,7 @@ const SECTIONS = [
   { href: "/admin/guest-accounts", label: "Guest accounts" },
   { href: "/admin/script-lab", label: "Script Lab" },
   { href: "/admin/stress-test", label: "Stress Test" },
+  { href: "/admin/heal-check", label: "Heal check" },
   { href: "/admin/dev-ui", label: "Dev UI" },
   { href: "/admin/preprompts", label: "Pre-prompts" },
   { href: "/admin/journal-themes", label: "Journal themes" },

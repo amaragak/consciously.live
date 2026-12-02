@@ -15,45 +15,89 @@ import {
   useHealStore,
 } from "@/components/heal/heal-bits";
 import {
-  HealBadDayResult,
-  HealChangeCard,
-  HealItemHeader,
+  // Was: main-page long sections (heal-item-page-v2 moves these behind rows).
+  // HealBadDayResult,
+  // HealChangeCard,
+  // HealItemHeader,
+  HealPracticesDone,
   HealReleasedOffer,
+  // HealThenAndNowCard,
   HealThemeLink,
   HealThoughtCard,
+  // HealUpdateRow,
+  // HealWhatItMeantCard,
+  HealWaysToFillIt,
   HealWorkOnItList,
 } from "@/components/heal/heal-deeper-sections";
 import { HealFeelSlider } from "@/components/heal/heal-feel-slider";
+import {
+  HealFillItReflectSheet,
+  HealItemHeroCard,
+  // Was: HealItemNavRows, HealOneThingNextCard (heal-item-page-v4).
+  HealSomethingElseSheet,
+  HealWhatYouSaidPage,
+} from "@/components/heal/heal-item-page-v2";
+import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
+import { HealNextStepsCard } from "@/components/heal/heal-next-steps-card";
 import { HealPracticeChatView } from "@/components/heal/heal-practice-chat";
 import { HealPracticeDialog } from "@/components/heal/heal-practices";
+import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
 import {
   buildHealChangeSnapshot,
-  isBadDayScore,
+  HEAL_GUIDED_PRACTICES,
   journalLinesForReleased,
   latestCheckinScore,
   shouldOfferReleased,
+  thoughtIsEmpty,
   type HealGuidedPracticeId,
+  type HealPracticeRun,
 } from "@/lib/heal-deeper";
+import { completeNextStepWithNote } from "@/lib/heal-next-steps";
 import { healItemHref } from "@/lib/entity-href";
 import {
   addHealCheckin,
+  addHealFillItIdea,
+  addHealQualityCheckin,
   currentView,
+  formatHealDate,
+  healActionDisplayText,
   healItemById,
   loadHealStore,
   patchHealItem,
+  qualityLabel,
+  resolveThoughtField,
   setHealItemStatus,
   setHealThoughtBehind,
   staysHeavy,
+  type HealAction,
+  type HealFillItIdea,
   type HealItem,
+  type HealQualityAnswer,
   type HealStoreV1,
 } from "@/lib/heal-store";
+import {
+  loadJournalStore,
+  newJournalEntry,
+  saveJournalStore,
+} from "@/lib/journal-storage";
+import { newJournalLink } from "@/lib/journal-links";
 import { useRouter } from "@/lib/spa-nav";
+
+function thoughtIsEmptyLocal(item: HealItem): boolean {
+  return thoughtIsEmpty(item.thoughtBehind);
+}
 
 type Mode =
   | { kind: "item" }
   | { kind: "practice"; id: HealGuidedPracticeId | "find_thought" }
   | { kind: "write15" }
-  | { kind: "released" };
+  | { kind: "update" }
+  | { kind: "practice_read"; run: HealPracticeRun }
+  | { kind: "released" }
+  | { kind: "said" }
+  | { kind: "ways" }
+  | { kind: "steps" }
+  | { kind: "practices" };
 
 export function HealItemDeeperView({ itemId }: { itemId: string }) {
   const [store, setStore] = useHealStore();
@@ -64,19 +108,113 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
   const mobileMenuBtn = useRef<HTMLButtonElement>(null);
   const [mobileMenuPos, setMobileMenuPos] = useState({ top: 0, right: 0 });
   const [restOpen, setRestOpen] = useState(false);
+  const [triedIdea, setTriedIdea] = useState<HealFillItIdea | null>(null);
+  const [qualityAnswers, setQualityAnswers] = useState<
+    Record<string, HealQualityAnswer>
+  >({});
+  const [triedNote, setTriedNote] = useState("");
+  const [somethingElse, setSomethingElse] = useState(false);
+  const [reflectOpen, setReflectOpen] = useState(false);
+  const [reflectText, setReflectText] = useState("");
+  const [reflectKind, setReflectKind] = useState<"already" | "to_try">(
+    "already",
+  );
+  const [didOpenStep, setDidOpenStep] = useState<HealAction | null>(null);
+  const [stepFeel, setStepFeel] = useState(7);
+  const [stepNote, setStepNote] = useState("");
   const router = useRouter();
-  const feelTimer = useRef<number | null>(null);
+  const [savedFeelFlash, setSavedFeelFlash] = useState(false);
 
   useEffect(() => {
     if (!item) return;
     const latest = latestCheckinScore(store, item.id);
-    setFeel(latest?.score ?? 7);
+    setFeel(latest?.score ?? null);
   }, [item?.id]);
 
   useEffect(() => {
     if (!item || item.status !== "released") return;
     setMode({ kind: "released" });
   }, [item?.id, item?.status]);
+
+  function saveThoughtDraft(draft: {
+    thought: string;
+    whatHappened: string;
+    broughtUpBy: string;
+    whereYouFeelIt: string;
+    stopsYouFrom: string;
+    whoYouWereThen: string;
+    whatYouDidntKnow: string;
+    whatYouMiss: string;
+    whatYouDont: string;
+    whatYouWantToKeep: string;
+    whereBeliefFrom: string;
+  }) {
+    if (!item) return;
+    const prev = item.thoughtBehind;
+    const wording = { ...(prev?.wording ?? {}) };
+    const sync = (
+      key:
+        | "thought"
+        | "whatHappened"
+        | "broughtUpBy"
+        | "whereYouFeelIt"
+        | "stopsYouFrom"
+        | "whoYouWereThen"
+        | "whatYouDidntKnow"
+        | "whatYouMiss"
+        | "whatYouDont"
+        | "whatYouWantToKeep"
+        | "whereBeliefFrom",
+      value: string,
+    ) => {
+      // Manual edits show in both modes (heal-item-page-v4).
+      wording[key] = { tidy: value, own: value };
+    };
+    sync("thought", draft.thought);
+    sync("whatHappened", draft.whatHappened);
+    sync("broughtUpBy", draft.broughtUpBy);
+    sync("whereYouFeelIt", draft.whereYouFeelIt);
+    sync("stopsYouFrom", draft.stopsYouFrom);
+    sync("whoYouWereThen", draft.whoYouWereThen);
+    sync("whatYouDidntKnow", draft.whatYouDidntKnow);
+    sync("whatYouMiss", draft.whatYouMiss);
+    sync("whatYouDont", draft.whatYouDont);
+    sync("whatYouWantToKeep", draft.whatYouWantToKeep);
+    sync("whereBeliefFrom", draft.whereBeliefFrom);
+    commit(
+      setHealThoughtBehind(loadHealStore(), item.id, {
+        ...draft,
+        wording,
+      }),
+    );
+  }
+
+  function toggleOwnWords(next: boolean) {
+    if (!item) return;
+    const tb = item.thoughtBehind;
+    if (!tb) {
+      commit(patchHealItem(loadHealStore(), item.id, { useOwnWords: next }));
+      return;
+    }
+    let storeNext = patchHealItem(loadHealStore(), item.id, {
+      useOwnWords: next,
+    });
+    storeNext = setHealThoughtBehind(storeNext, item.id, {
+      thought: resolveThoughtField(tb, "thought", next) || tb.thought,
+      whatHappened: resolveThoughtField(tb, "whatHappened", next),
+      broughtUpBy: resolveThoughtField(tb, "broughtUpBy", next),
+      whereYouFeelIt: resolveThoughtField(tb, "whereYouFeelIt", next),
+      stopsYouFrom: resolveThoughtField(tb, "stopsYouFrom", next),
+      whoYouWereThen: resolveThoughtField(tb, "whoYouWereThen", next),
+      whatYouDidntKnow: resolveThoughtField(tb, "whatYouDidntKnow", next),
+      whatYouMiss: resolveThoughtField(tb, "whatYouMiss", next),
+      whatYouDont: resolveThoughtField(tb, "whatYouDont", next),
+      whatYouWantToKeep: resolveThoughtField(tb, "whatYouWantToKeep", next),
+      whereBeliefFrom: resolveThoughtField(tb, "whereBeliefFrom", next),
+      wording: tb.wording,
+    });
+    commit(storeNext);
+  }
 
   if (!item) {
     return (
@@ -94,6 +232,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     setFeel(score);
     const next = addHealCheckin(loadHealStore(), item!.id, score, null);
     commit(next);
+    setSavedFeelFlash(true);
+    window.setTimeout(() => setSavedFeelFlash(false), 1800);
   }
 
   if (mode.kind === "practice") {
@@ -103,6 +243,29 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         practiceId={mode.id}
         store={store}
         onStore={commit}
+        onClose={() => setMode({ kind: "item" })}
+      />
+    );
+  }
+
+  if (mode.kind === "update") {
+    return (
+      <HealNewThoughtChat
+        updateItemId={item.id}
+        onClose={() => setMode({ kind: "item" })}
+        onCreated={() => {
+          commit(loadHealStore());
+          setMode({ kind: "item" });
+        }}
+      />
+    );
+  }
+
+  if (mode.kind === "practice_read") {
+    return (
+      <PracticeReadOnly
+        item={item}
+        run={mode.run}
         onClose={() => setMode({ kind: "item" })}
       />
     );
@@ -122,9 +285,132 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
-  const latest = latestCheckinScore(store, item.id);
-  const showBadResult =
-    isBadDayScore(feel ?? latest?.score) && Boolean(item.lastPracticeResult?.trim());
+  if (mode.kind === "said") {
+    return (
+      <div className={HEAL_PAGE}>
+        <HealWhatYouSaidPage
+          item={item}
+          onBack={() => setMode({ kind: "item" })}
+          onUpdate={() => setMode({ kind: "update" })}
+          onSave={saveThoughtDraft}
+          onToggleOwnWords={toggleOwnWords}
+        />
+      </div>
+    );
+  }
+
+  if (mode.kind === "ways") {
+    return (
+      <div className={HEAL_PAGE}>
+        <button
+          type="button"
+          className="mb-4 cursor-pointer text-[13px] font-semibold text-heal-accent"
+          onClick={() => setMode({ kind: "item" })}
+        >
+          ← Back
+        </button>
+        <HealWaysToFillIt
+          store={store}
+          item={item}
+          onStore={commit}
+          onTried={(idea) => {
+            const init: Record<string, HealQualityAnswer> = {};
+            for (const q of item.qualities) init[q.id] = "no";
+            setQualityAnswers(init);
+            setTriedNote("");
+            setTriedIdea(idea);
+          }}
+          onAdd={() => {
+            setReflectText("");
+            setReflectKind("already");
+            setReflectOpen(true);
+          }}
+        />
+        <HealFillItReflectSheet
+          open={reflectOpen}
+          qualityLabelText=""
+          value={reflectText}
+          onChange={setReflectText}
+          kind={reflectKind}
+          onKindChange={setReflectKind}
+          onClose={() => {
+            setReflectOpen(false);
+            setReflectText("");
+          }}
+          onSave={() => {
+            const text = reflectText.trim();
+            if (!text) return;
+            commit(
+              addHealFillItIdea(
+                loadHealStore(),
+                item.id,
+                text,
+                text,
+                [],
+                reflectKind,
+              ),
+            );
+            setReflectOpen(false);
+            setReflectText("");
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (mode.kind === "steps") {
+    return (
+      <div className={HEAL_PAGE}>
+        <button
+          type="button"
+          className="mb-4 cursor-pointer text-[13px] font-semibold text-heal-accent"
+          onClick={() => setMode({ kind: "item" })}
+        >
+          ← Back
+        </button>
+        <HealNextStepsCard store={store} item={item} onStore={commit} />
+      </div>
+    );
+  }
+
+  if (mode.kind === "practices") {
+    return (
+      <div className={HEAL_PAGE}>
+        <button
+          type="button"
+          className="mb-4 cursor-pointer text-[13px] font-semibold text-heal-accent"
+          onClick={() => setMode({ kind: "item" })}
+        >
+          ← Back
+        </button>
+        <div className="flex flex-col gap-4">
+          <HealWorkOnItList
+            store={store}
+            item={item}
+            onOpen={(id) => {
+              if (id === "write15") {
+                setMode({ kind: "write15" });
+                return;
+              }
+              if (!item.aiEnabled) {
+                commit(
+                  patchHealItem(loadHealStore(), item.id, { aiEnabled: true }),
+                );
+              }
+              setMode({ kind: "practice", id });
+            }}
+          />
+          <HealPracticesDone
+            store={store}
+            item={item}
+            onOpen={(run) => setMode({ kind: "practice_read", run })}
+          />
+          <HealThemeLink store={store} item={item} onStore={commit} />
+        </div>
+      </div>
+    );
+  }
+
   const offerReleased = shouldOfferReleased(store, item);
   const heavy = staysHeavy(store, item.id);
 
@@ -207,29 +493,36 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
-          <HealItemHeader item={item} />
-          <HealFeelSlider
+          <HealItemHeroCard
+            store={store}
+            item={item}
             score={feel}
-            onChange={(score) => {
-              setFeel(score);
-              if (feelTimer.current != null) window.clearTimeout(feelTimer.current);
-              feelTimer.current = window.setTimeout(() => saveFeel(score), 450);
+            onCheckIn={saveFeel}
+            onTried={(idea) => {
+              const init: Record<string, HealQualityAnswer> = {};
+              for (const q of item.qualities) init[q.id] = "no";
+              setQualityAnswers(init);
+              setTriedNote("");
+              setTriedIdea(idea);
+            }}
+            onHowsItBeen={(idea) => {
+              const init: Record<string, HealQualityAnswer> = {};
+              for (const q of item.qualities) init[q.id] = "no";
+              setQualityAnswers(init);
+              setTriedNote("");
+              setTriedIdea(idea);
+            }}
+            onAddFinding={() => {
+              setReflectText("");
+              setReflectKind("already");
+              setReflectOpen(true);
             }}
           />
-          {showBadResult && item.lastPracticeResult ? (
-            <HealBadDayResult text={item.lastPracticeResult} />
-          ) : null}
-          <HealChangeCard store={store} item={item} />
+          {savedFeelFlash ? null : null}
+          {/* Was: HealOneThingNextCard (heal-item-page-v4). */}
         </div>
 
         <div className="flex flex-col gap-4">
-          <HealThoughtCard
-            item={item}
-            onFind={() => setMode({ kind: "practice", id: "find_thought" })}
-            onSave={(draft) =>
-              commit(setHealThoughtBehind(loadHealStore(), item.id, draft))
-            }
-          />
           <HealWorkOnItList
             store={store}
             item={item}
@@ -239,20 +532,51 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
                 return;
               }
               if (!item.aiEnabled) {
-                commit(patchHealItem(loadHealStore(), item.id, { aiEnabled: true }));
+                commit(
+                  patchHealItem(loadHealStore(), item.id, { aiEnabled: true }),
+                );
               }
               setMode({ kind: "practice", id });
             }}
           />
-          <HealThemeLink store={store} item={item} onStore={commit} />
+          <HealNextStepsCard store={store} item={item} onStore={commit} />
           <HealMeditationLite
-            item={item}
             onCreate={() =>
               router.push(
                 `/meditate/create?step=shape&fromHeal=${encodeURIComponent(item.urlSlug || item.id)}`,
               )
             }
           />
+          <button
+            type="button"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+            onClick={() =>
+              setMode(
+                thoughtIsEmptyLocal(item)
+                  ? { kind: "update" }
+                  : { kind: "said" },
+              )
+            }
+          >
+            <span className="min-w-0">
+              <span className="block text-[11px] font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+                What you said
+              </span>
+              <span className="mt-1 block whitespace-pre-wrap break-words text-[15px] leading-snug text-foreground">
+                &ldquo;
+                {resolveThoughtField(
+                  item.thoughtBehind,
+                  "thought",
+                  item.useOwnWords,
+                ) || "Add the thought behind it"}
+                &rdquo;
+              </span>
+            </span>
+            <span className="text-muted" aria-hidden>
+              ›
+            </span>
+          </button>
+          {/* Was: HealItemNavRows / Ways to fill it standalone (heal-item-page-v4). */}
           {heavy ? (
             <section className="rounded-2xl border border-heal-border bg-heal-tint p-4">
               <p className="text-sm text-foreground">
@@ -298,32 +622,303 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           }}
         />
       ) : null}
+
+      <HealSomethingElseSheet
+        open={somethingElse}
+        onClose={() => setSomethingElse(false)}
+        onWays={() => setMode({ kind: "ways" })}
+        onSteps={() => setMode({ kind: "steps" })}
+        onPractice={() => setMode({ kind: "practices" })}
+        onSaid={() =>
+          setMode(
+            thoughtIsEmptyLocal(item) ? { kind: "update" } : { kind: "said" },
+          )
+        }
+      />
+
+      <HealFillItReflectSheet
+        open={reflectOpen}
+        qualityLabelText=""
+        value={reflectText}
+        onChange={setReflectText}
+        kind={reflectKind}
+        onKindChange={setReflectKind}
+        onClose={() => {
+          setReflectOpen(false);
+          setReflectText("");
+        }}
+        onSave={() => {
+          const text = reflectText.trim();
+          if (!text) return;
+          commit(
+            addHealFillItIdea(
+              loadHealStore(),
+              item.id,
+              text,
+              text,
+              [],
+              reflectKind,
+            ),
+          );
+          setReflectOpen(false);
+          setReflectText("");
+        }}
+      />
+
+      <BottomSheet
+        open={!!didOpenStep}
+        onClose={() => setDidOpenStep(null)}
+        title="How did it go?"
+        top={120}
+        footer={
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              className={HEAL_PRIMARY}
+              onClick={() => {
+                if (!didOpenStep) return;
+                commit(
+                  completeNextStepWithNote({
+                    actionId: didOpenStep.id,
+                    score: stepFeel,
+                    note: stepNote,
+                    item,
+                  }),
+                );
+                setDidOpenStep(null);
+              }}
+            >
+              Save
+            </button>
+          </div>
+        }
+      >
+        {didOpenStep ? (
+          <div className="flex flex-col gap-4 px-1 pb-2">
+            <p className="whitespace-pre-wrap break-words text-[15px] text-foreground">
+              {healActionDisplayText(didOpenStep, item.useOwnWords)}
+            </p>
+            <HealFeelSlider
+              score={stepFeel}
+              onChange={setStepFeel}
+              title="How you feel now"
+              dark={false}
+            />
+            <textarea
+              value={stepNote}
+              onChange={(e) => setStepNote(e.target.value)}
+              rows={3}
+              placeholder="Anything worth remembering? (optional)"
+              className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-heal-accent"
+            />
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        open={!!triedIdea}
+        onClose={() => setTriedIdea(null)}
+        title="How was it?"
+        top={100}
+        footer={
+          <button
+            type="button"
+            className={HEAL_PRIMARY}
+            onClick={() => {
+              if (!triedIdea) return;
+              let next = addHealQualityCheckin(loadHealStore(), {
+                itemId: item.id,
+                ideaId: triedIdea.id,
+                answers: qualityAnswers,
+                note: triedNote,
+              });
+              const note = triedNote.trim();
+              if (note) {
+                const ideaText =
+                  item.useOwnWords && triedIdea.textOwn?.trim()
+                    ? triedIdea.textOwn
+                    : triedIdea.text;
+                const entry = newJournalEntry({
+                  title: ideaText.slice(0, 80),
+                  contentHtml: `<p>${note
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")}</p>`,
+                });
+                entry.links = [
+                  newJournalLink({
+                    entryId: entry.id,
+                    targetType: "heal_item",
+                    targetId: item.id,
+                    label: item.title,
+                  }),
+                ];
+                const j = loadJournalStore();
+                saveJournalStore({
+                  ...j,
+                  entries: [entry, ...j.entries],
+                });
+                next = patchHealItem(next, item.id, {
+                  journalEntryIds: [
+                    entry.id,
+                    ...item.journalEntryIds.filter((id) => id !== entry.id),
+                  ],
+                });
+              }
+              commit(next);
+              setTriedIdea(null);
+            }}
+          >
+            Save
+          </button>
+        }
+      >
+        {triedIdea ? (
+          <div className="flex flex-col gap-4 px-1 pb-2">
+            <p className="text-[15px] text-foreground">
+              After:{" "}
+              {(item.useOwnWords && triedIdea.textOwn?.trim()
+                ? triedIdea.textOwn
+                : triedIdea.text
+              ).replace(/\.$/, "")}
+              . Did you feel any of these?
+            </p>
+            {item.qualities.length ? (
+              <ul className="space-y-3">
+                {item.qualities.map((q) => (
+                  <li
+                    key={q.id}
+                    className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span className="text-[15px] text-foreground">
+                      {qualityLabel(item, q)}
+                    </span>
+                    <div className="flex overflow-hidden rounded-full border border-border">
+                      {(
+                        [
+                          ["no", "No"],
+                          ["a_bit", "A bit"],
+                          ["yes", "Yes"],
+                        ] as const
+                      ).map(([value, label]) => {
+                        const on = qualityAnswers[q.id] === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            className={`min-w-[4.5rem] cursor-pointer px-3 py-1.5 text-[13px] font-medium ${
+                              on
+                                ? "bg-sky-500 text-white"
+                                : "bg-background text-muted"
+                            }`}
+                            onClick={() =>
+                              setQualityAnswers((prev) => ({
+                                ...prev,
+                                [q.id]: value,
+                              }))
+                            }
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">
+                No qualities on this item yet.
+              </p>
+            )}
+            <label className="block">
+              <span className="text-[13px] text-muted">
+                What was it like? (optional)
+              </span>
+              <textarea
+                value={triedNote}
+                onChange={(e) => setTriedNote(e.target.value)}
+                rows={3}
+                className="mt-1.5 w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-heal-accent"
+              />
+            </label>
+          </div>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }
 
-function HealMeditationLite({
+function PracticeReadOnly({
   item,
-  onCreate,
+  run,
+  onClose,
 }: {
   item: HealItem;
-  onCreate: () => void;
+  run: HealPracticeRun;
+  onClose: () => void;
 }) {
+  const def = HEAL_GUIDED_PRACTICES.find((p) => p.id === run.practiceId);
+  const title = def?.name || run.resultLabel || "Practice";
+  const day = formatHealDate(run.completedAt) || "";
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-heal-accent">
-        Meditation
-      </h2>
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="text-sm text-foreground">Create a meditation from how you see this now.</p>
-        <button type="button" className={HEAL_OUTLINE} onClick={onCreate}>
-          Create meditation
-        </button>
-      </div>
-      <p className="mt-2 text-[12px] text-muted">
-        Opens Shape with {item.title} attached.
+    <div className={HEAL_PAGE}>
+      <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-muted">
+        {title}
+        {day ? ` · ${day}` : ""}
       </p>
-    </section>
+      <h1 className="mt-2 font-display text-[26px] leading-tight">
+        Saved with {item.title}
+      </h1>
+      {run.resultText ? (
+        <section className="mt-5 rounded-2xl border border-border bg-card p-5">
+          <p className="font-display text-[18px] italic leading-snug">
+            &ldquo;{run.resultText}&rdquo;
+          </p>
+        </section>
+      ) : null}
+      {run.messages.length ? (
+        <ul className="mt-5 space-y-3">
+          {run.messages.map((m, i) => (
+            <li
+              key={`${m.role}-${i}`}
+              className={`rounded-2xl px-4 py-3 text-[15px] leading-snug ${
+                m.role === "user"
+                  ? "ml-6 bg-heal-tint text-foreground"
+                  : "mr-6 border border-border bg-card text-foreground"
+              }`}
+            >
+              {m.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <button type="button" className={`${HEAL_OUTLINE} mt-6`} onClick={onClose}>
+        Back to {item.title}
+      </button>
+    </div>
+  );
+}
+
+function HealMeditationLite({ onCreate }: { onCreate: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onCreate}
+      className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+    >
+      <span className="min-w-0">
+        <span className="block text-[11px] font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+          Create meditation
+        </span>
+        <span className="mt-1 block text-[15px] text-foreground">
+          Made from this item
+        </span>
+      </span>
+      <span className="text-muted" aria-hidden>
+        ›
+      </span>
+    </button>
   );
 }
 
@@ -378,21 +973,38 @@ function HealReleasedLookBack({
   const lines = journalLinesForReleased(item);
   const good = currentView(store, item.id, "good");
   const thought = item.thoughtBehind?.thought;
-  const nowSee = item.lastPracticeResult || good?.text || "";
+  const oldThought =
+    item.thoughtBehind?.history?.thought?.[
+      (item.thoughtBehind.history.thought?.length ?? 0) - 1
+    ]?.text || null;
+  const nowSee =
+    item.thenAndNowText || item.lastPracticeResult || good?.text || "";
 
   return (
     <div className={HEAL_PAGE}>
-      <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-heal-accent">
-        Released
+      <p
+        className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+        style={{ color: "#C8A46A" }}
+      >
+        Resolved
       </p>
       <h1 className="mt-1 font-display text-[28px] leading-tight">{item.title}</h1>
 
-      {thought ? (
+      {oldThought || thought ? (
         <section className="mt-5 rounded-2xl border border-border bg-card p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[1.2px] text-muted">
-            The old thought
+            Thought behind it
           </p>
-          <p className="mt-2 font-display text-[18px] italic">&ldquo;{thought}&rdquo;</p>
+          {oldThought ? (
+            <p className="mt-2 font-display text-[16px] italic text-muted line-through">
+              &ldquo;{oldThought}&rdquo;
+            </p>
+          ) : null}
+          {thought ? (
+            <p className="mt-2 font-display text-[18px] italic">
+              &ldquo;{thought}&rdquo;
+            </p>
+          ) : null}
         </section>
       ) : null}
 

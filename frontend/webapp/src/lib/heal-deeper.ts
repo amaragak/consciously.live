@@ -5,10 +5,12 @@
 
 import { healTypeLabel } from "@/lib/heal-copy";
 import {
+  actionsForItem,
   checkinsForItem,
   formatHealDate,
   loadHealStore,
   practiceRunsForItem as storePracticeRuns,
+  qualityCheckinsForItem,
   type HealCheckin,
   type HealGuidedPracticeId,
   type HealItem,
@@ -45,6 +47,14 @@ export type HealPracticeDef = {
 
 export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
   {
+    id: "then_and_now",
+    name: "Then and now",
+    mode: "chat",
+    minutes: 10,
+    statusHint: "What you'd say to the you back then · about 10 min",
+    kinds: ["regret"],
+  },
+  {
     id: "question_thought",
     name: "Question the thought",
     mode: "chat",
@@ -56,8 +66,8 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     id: "friend",
     name: "If a friend were carrying this",
     mode: "chat",
-    minutes: 8,
-    statusHint: "A guided chat · about 8 min",
+    minutes: 5,
+    statusHint: "A guided chat · about 5 min",
     kinds: "all",
   },
   {
@@ -65,7 +75,7 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     name: "Unsent letter",
     mode: "chat",
     minutes: 12,
-    statusHint: "A guided chat · about 12 min",
+    statusHint: "To yourself back then",
     kinds: ["grief", "heartbreak", "resentment", "regret", "other"],
   },
   {
@@ -73,7 +83,7 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     name: "Let it go",
     mode: "chat",
     minutes: 3,
-    statusHint: "About 3 min · any time it flares up",
+    statusHint: "3 min · any time it hits",
     kinds: "all",
   },
   {
@@ -84,6 +94,14 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     statusHint: "Timed writing · 15 min",
     kinds: "all",
   },
+];
+
+/** Practices shown on the item page Work on it card (heal-item-page-v4). */
+export const HEAL_WORK_ON_IT_IDS: HealGuidedPracticeId[] = [
+  "then_and_now",
+  "friend",
+  "unsent_letter",
+  "let_it_go",
 ];
 
 export type HealFeelLabel =
@@ -135,8 +153,53 @@ export function scoreToContinuumIndex(score: number): number {
   return HEAL_FEEL_OPTIONS.indexOf(label);
 }
 
+const YEAR_WORDS = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+];
+
+/** Relative "how long ago" for hero eyebrow (heal-item-page-v2). */
+export function howLongAgoLabel(since: string | null | undefined): string | null {
+  if (!since) return null;
+  const d = new Date(since);
+  if (Number.isNaN(d.getTime())) return null;
+  const ms = Date.now() - d.getTime();
+  if (ms < 0) return null;
+  const years = Math.floor(ms / (365.25 * 24 * 60 * 60 * 1000));
+  if (years >= 1) {
+    const w = YEAR_WORDS[years - 1];
+    const base = w ? `${w} years ago` : `${years} years ago`;
+    return years === 1 ? "one year ago" : base;
+  }
+  const months = Math.floor(ms / (30 * 24 * 60 * 60 * 1000));
+  if (months >= 1) {
+    return months === 1 ? "one month ago" : `${months} months ago`;
+  }
+  const weeks = Math.floor(ms / (7 * 24 * 60 * 60 * 1000));
+  if (weeks >= 1) {
+    return weeks === 1 ? "one week ago" : `${weeks} weeks ago`;
+  }
+  return "recently";
+}
+
 export function itemEyebrow(item: HealItem): string {
   const kind = healTypeLabel(item.type);
+  const ago = howLongAgoLabel(item.since);
+  if (ago) return `${kind} · about ${ago}`;
+  if (item.sinceApprox?.trim()) {
+    const phrase = item.sinceApprox.trim();
+    return phrase.toLowerCase().startsWith("since")
+      ? `${kind} · ${phrase}`
+      : `${kind} · ${phrase}`;
+  }
   if (item.since) {
     const d = new Date(item.since);
     if (!Number.isNaN(d.getTime())) {
@@ -202,6 +265,9 @@ export function suggestedNextPractice(
   const itemRuns = practiceRunsForItem(runs, item.id);
   const lastId = itemRuns[0]?.practiceId ?? null;
   const done = new Set(itemRuns.map((r) => r.practiceId));
+  if (item.type === "regret" && !done.has("then_and_now")) {
+    return "then_and_now";
+  }
   const candidates = defs.filter((d) => !done.has(d.id) && d.id !== lastId);
   if (candidates[0]) return candidates[0].id;
   const anyUndone = defs.find((d) => !done.has(d.id));
@@ -223,6 +289,8 @@ export type HealChangeSnapshot = {
   sinceLabel: string | null;
   checkinPoints: Array<{ key: string; label: string; score: number }>;
   journalBars: Array<{ key: string; label: string; count: number }>;
+  /** Completed next steps to mark on the check-in line. */
+  stepMarks: Array<{ key: string; label: string; dateLabel: string; t: number }>;
 };
 
 function avg(nums: number[]): number {
@@ -313,27 +381,82 @@ export function buildHealChangeSnapshot(
     }
   }
 
-  const sentence =
+  const doneSteps = actionsForItem(store, item.id).filter(
+    (a) => a.done && a.doneAt,
+  );
+  let stepBit = "";
+  if (doneSteps.length >= 2 && late > early + 0.4) {
+    stepBit = ` Your check-ins went up after both steps you took`;
+  } else if (doneSteps.length === 1 && late > early + 0.4) {
+    stepBit = ` Your check-ins went up after the step you took`;
+  }
+
+  const thoughtHist = item.thoughtBehind?.history?.thought ?? [];
+  const lastThoughtChange = thoughtHist[thoughtHist.length - 1];
+  let thoughtBit = "";
+  if (lastThoughtChange?.at) {
+    const when = formatHealDate(lastThoughtChange.at);
+    if (when) thoughtBit = ` The thought behind it changed on ${when}`;
+  }
+
+  const base =
     from === to
       ? `Still mostly ${to}${writingBit}.`
       : `From ${from} days to ${to}${writingBit}.`;
+  const withThought = thoughtBit
+    ? `${base.replace(/\.$/, "")}.${thoughtBit}.`
+    : base;
+  const sentence = stepBit
+    ? `${withThought.replace(/\.$/, "")}.${stepBit}.`
+    : withThought;
 
   const first = checkins[0]!;
   const sinceLabel = formatHealDate(first.createdAt) || null;
+  const t0 = Date.parse(first.createdAt);
+  const t1 = Date.parse(checkins[checkins.length - 1]!.createdAt);
+  const span = Math.max(1, t1 - t0);
+  const stepMarks = doneSteps.map((a) => {
+    const t = Date.parse(a.doneAt!);
+    return {
+      key: a.id,
+      label: a.text,
+      dateLabel: formatHealDate(a.doneAt!) || "",
+      t: Number.isFinite(t) ? Math.min(1, Math.max(0, (t - t0) / span)) : 0.5,
+    };
+  });
 
-  return { sentence, sinceLabel, checkinPoints, journalBars };
+  return { sentence, sinceLabel, checkinPoints, journalBars, stepMarks };
 }
 
-/** 3 weeks of good-day check-ins (score ≥ 7). */
+/**
+ * Released when every quality has been felt (A bit or Yes) in most of the
+ * last few weeks' quality check-ins. Falls back to score ≥ 7 when no qualities.
+ */
 export function shouldOfferReleased(
   store: HealStoreV1,
   item: HealItem,
 ): boolean {
   if (item.status !== "active") return false;
   if (item.releasedOfferDismissedAt) return false;
+  const cutoff = Date.now() - 21 * 86_400_000;
+
+  if (item.qualities.length > 0) {
+    const rows = qualityCheckinsForItem(store, item.id).filter(
+      (r) => Date.parse(r.createdAt) >= cutoff,
+    );
+    if (rows.length < 3) return false;
+    return item.qualities.every((q) => {
+      const answers = rows
+        .map((r) => r.answers[q.id])
+        .filter((a): a is NonNullable<typeof a> => a != null);
+      if (answers.length < 2) return false;
+      const felt = answers.filter((a) => a === "yes" || a === "a_bit").length;
+      return felt / answers.length >= 0.6;
+    });
+  }
+
   const rows = checkinsForItem(store, item.id);
   if (rows.length < 3) return false;
-  const cutoff = Date.now() - 21 * 86_400_000;
   const recent = rows.filter((r) => Date.parse(r.createdAt) >= cutoff);
   if (recent.length < 3) return false;
   return recent.every((r) => r.score >= 7);
@@ -412,6 +535,12 @@ export function listOpenHealJournalThemes(): Array<{
 
 export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {
   switch (practiceId) {
+    case "then_and_now":
+      return [
+        "Who were you then?",
+        "What did you believe?",
+        "What would you say now?",
+      ];
     case "question_thought":
       return [
         "Does it feel true?",
@@ -435,6 +564,8 @@ export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {
 
 export function practiceResultLabel(practiceId: HealGuidedPracticeId): string {
   switch (practiceId) {
+    case "then_and_now":
+      return "What you'd say to you back then";
     case "question_thought":
       return "How you see it now";
     case "friend":
@@ -446,6 +577,36 @@ export function practiceResultLabel(practiceId: HealGuidedPracticeId): string {
     case "write15":
       return "Writing";
   }
+}
+
+/** Consecutive calendar days with a check-in, ending today or yesterday. */
+export function checkInStreakDays(
+  store: HealStoreV1,
+  itemId: string,
+): number {
+  const rows = checkinsForItem(store, itemId);
+  if (!rows.length) return 0;
+  const days = new Set(
+    rows.map((r) => {
+      const d = new Date(r.createdAt);
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    }),
+  );
+  const start = new Date();
+  const keyOf = (d: Date) =>
+    `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  // Allow streak to count if last check-in was yesterday (not yet today).
+  if (!days.has(keyOf(start))) {
+    start.setDate(start.getDate() - 1);
+    if (!days.has(keyOf(start))) return 0;
+  }
+  let streak = 0;
+  const cursor = new Date(start);
+  while (days.has(keyOf(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
 }
 
 /** Journal snippets for practice chat context. */

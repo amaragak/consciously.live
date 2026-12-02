@@ -19,6 +19,23 @@ import {
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import { PREPROMPT_ID } from "./_shared/preprompts/preprompt-registry";
+import { loadLivePrepromptTexts } from "./_shared/preprompts/preprompt-store";
+
+/** Conversational tone + Heal intention (intention before feature-specific rules). */
+async function loadHealChatPreprompts(): Promise<{
+  tone: string;
+  intention: string;
+}> {
+  const live = await loadLivePrepromptTexts([
+    PREPROMPT_ID.conversationalTone,
+    PREPROMPT_ID.healIntention,
+  ]);
+  return {
+    tone: (live[PREPROMPT_ID.conversationalTone]?.text ?? "").trim(),
+    intention: (live[PREPROMPT_ID.healIntention]?.text ?? "").trim(),
+  };
+}
 
 const secrets = new SecretsManagerClient({});
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -128,6 +145,273 @@ async function haikuJson(system: string, user: string, maxTokens = 1200): Promis
     .map((c) => c.text)
     .join("\n");
   return extractJsonObject(text);
+}
+
+type FindThoughtToolInput = {
+  reply?: unknown;
+  done?: unknown;
+  card?: unknown;
+  coverage?: unknown;
+};
+
+const COVERAGE_PIECE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["covered", "extract"],
+  properties: {
+    covered: { type: "boolean" },
+    extract: {
+      type: "string",
+      description: "Short quote/paraphrase in their words, or empty.",
+    },
+  },
+} as const;
+
+const FIND_THOUGHT_TOOL = {
+  name: "heal_find_thought_turn",
+  description:
+    "Coverage of the Name-it pieces (core + kind extras) plus the next chat reply (or confirm card).",
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["reply", "done", "coverage"],
+    properties: {
+      reply: {
+        type: "string",
+        description:
+          "User-facing message. One question max in **bold** on its own line, or the short confirm line when done.",
+      },
+      done: {
+        type: "boolean",
+        description: "True when ready to show the confirm card.",
+      },
+      inferredKind: {
+        type: "string",
+        description:
+          "Optional: regret | breakup | loss | self_doubt | other when kind is clearer from their words.",
+      },
+      card: {
+        type: "object",
+        description:
+          "Tidied confirm-card fields (default). Short clean lines; grammar/spelling fixed; filler removed. Omit when done is false.",
+        additionalProperties: false,
+        properties: {
+          name: { type: "string" },
+          thought: { type: "string" },
+          whenItHits: { type: "string" },
+          stopsYouFrom: { type: "string" },
+          whereYouFeelIt: { type: "string" },
+          whoYouWereThen: { type: "string" },
+          whatYouDidntKnow: { type: "string" },
+          whatYouMiss: { type: "string" },
+          whatYouDont: { type: "string" },
+          whatYouWantToKeep: { type: "string" },
+          whereBeliefFrom: { type: "string" },
+          whatItMeant: {
+            type: "string",
+            description:
+              "Regret/loss: short tidied line of what it meant (feeling level). Empty if unused.",
+          },
+          qualities: {
+            type: "array",
+            description:
+              "Regret/loss: 2–4 short feeling-based quality labels (tidied), e.g. Higher fulfilment.",
+            items: { type: "string" },
+          },
+          fillItIdea: {
+            type: "string",
+            description:
+              "Regret/loss only: where they're finding those feelings again (tidied). Empty if they had nothing.",
+          },
+          roughlyWhen: {
+            type: "string",
+            description:
+              "Approximate when it happened, e.g. 'about three years ago' or 'since January'. Empty if unknown.",
+          },
+        },
+      },
+      cardOwn: {
+        type: "object",
+        description:
+          "Same keys as card, but each value is the user's own best phrase from the chat (lightly trimmed). Required when done is true. qualitiesOwn mirrors qualities.",
+        additionalProperties: false,
+        properties: {
+          name: { type: "string" },
+          thought: { type: "string" },
+          whenItHits: { type: "string" },
+          stopsYouFrom: { type: "string" },
+          whereYouFeelIt: { type: "string" },
+          whoYouWereThen: { type: "string" },
+          whatYouDidntKnow: { type: "string" },
+          whatYouMiss: { type: "string" },
+          whatYouDont: { type: "string" },
+          whatYouWantToKeep: { type: "string" },
+          whereBeliefFrom: { type: "string" },
+          whatItMeant: { type: "string" },
+          qualities: {
+            type: "array",
+            items: { type: "string" },
+          },
+          fillItIdea: { type: "string" },
+          roughlyWhen: { type: "string" },
+        },
+      },
+      coverage: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "whatHappened",
+          "howYouFeel",
+          "whenItHits",
+          "whatItStops",
+        ],
+        properties: {
+          whatHappened: COVERAGE_PIECE_SCHEMA,
+          howYouFeel: COVERAGE_PIECE_SCHEMA,
+          whenItHits: COVERAGE_PIECE_SCHEMA,
+          whatItStops: COVERAGE_PIECE_SCHEMA,
+          whoYouWereThen: COVERAGE_PIECE_SCHEMA,
+          whatYouDidntKnow: COVERAGE_PIECE_SCHEMA,
+          whatItMeant: COVERAGE_PIECE_SCHEMA,
+          aWayToFillIt: COVERAGE_PIECE_SCHEMA,
+          whatYouMiss: COVERAGE_PIECE_SCHEMA,
+          whatYouDont: COVERAGE_PIECE_SCHEMA,
+          whatYouWantToKeep: COVERAGE_PIECE_SCHEMA,
+          whereBeliefFrom: COVERAGE_PIECE_SCHEMA,
+          fillItAsked: COVERAGE_PIECE_SCHEMA,
+          fillItResolved: COVERAGE_PIECE_SCHEMA,
+        },
+      },
+    },
+  },
+} as const;
+
+const SETUP_KIND_PIECES: Record<string, string[]> = {
+  other: ["whatHappened", "howYouFeel", "whenItHits", "whatItStops"],
+  regret: [
+    "whatHappened",
+    "howYouFeel",
+    "whenItHits",
+    "whatItStops",
+    "whoYouWereThen",
+    "whatItMeant",
+    "aWayToFillIt",
+  ],
+  breakup: [
+    "whatHappened",
+    "howYouFeel",
+    "whenItHits",
+    "whatItStops",
+    "whatYouMiss",
+    "whatYouDont",
+  ],
+  loss: [
+    "whatHappened",
+    "howYouFeel",
+    "whenItHits",
+    "whatItStops",
+    "whatItMeant",
+    "aWayToFillIt",
+  ],
+  self_doubt: [
+    "whatHappened",
+    "howYouFeel",
+    "whenItHits",
+    "whatItStops",
+    "whereBeliefFrom",
+  ],
+};
+
+const ALL_COVERAGE_KEYS = [
+  "whatHappened",
+  "howYouFeel",
+  "whenItHits",
+  "whatItStops",
+  "whoYouWereThen",
+  "whatYouDidntKnow",
+  "whatItMeant",
+  "aWayToFillIt",
+  "whatYouMiss",
+  "whatYouDont",
+  "whatYouWantToKeep",
+  "whereBeliefFrom",
+  "fillItAsked",
+  "fillItResolved",
+] as const;
+
+async function haikuFindThoughtTurn(
+  system: string,
+  user: string,
+): Promise<FindThoughtToolInput> {
+  const apiKey = await getClaudeApiKey();
+  const runOnce = async (): Promise<FindThoughtToolInput> => {
+    const res = await fetch(ANTHROPIC_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify(
+        withClaudeThinkingOff({
+          model: CLAUDE_HAIKU_45_MODEL_ID,
+          max_tokens: 900,
+          temperature: 0.3,
+          thinking: { type: "disabled" },
+          output_config: { effort: "low" },
+          system,
+          tools: [FIND_THOUGHT_TOOL],
+          tool_choice: { type: "tool", name: FIND_THOUGHT_TOOL.name },
+          messages: [{ role: "user", content: user }],
+        }),
+      ),
+    });
+    const data = (await res.json()) as {
+      content?: Array<{
+        type?: string;
+        text?: string;
+        name?: string;
+        input?: unknown;
+      }>;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      throw new Error(data.error?.message || `Claude HTTP ${res.status}`);
+    }
+    const toolBlock = (data.content ?? []).find(
+      (c) => c.type === "tool_use" && c.name === FIND_THOUGHT_TOOL.name,
+    );
+    if (toolBlock?.input && typeof toolBlock.input === "object") {
+      return toolBlock.input as FindThoughtToolInput;
+    }
+    // Fallback: try text JSON if tool_use missing.
+    const text = (data.content ?? [])
+      .filter((c) => c.type === "text" && typeof c.text === "string")
+      .map((c) => c.text)
+      .join("\n");
+    return extractJsonObject(text) as FindThoughtToolInput;
+  };
+  try {
+    return await runOnce();
+  } catch (first) {
+    try {
+      return await runOnce();
+    } catch {
+      throw first instanceof Error ? first : new Error("Find-thought turn failed");
+    }
+  }
+}
+
+function coveragePiece(
+  raw: unknown,
+  priorCovered: boolean,
+): { covered: boolean; extract: string } {
+  if (raw && typeof raw === "object") {
+    const o = raw as Record<string, unknown>;
+    const covered = o.covered === true || priorCovered;
+    return { covered, extract: covered ? str(o.extract, 240) : "" };
+  }
+  return { covered: priorCovered, extract: "" };
 }
 
 function str(v: unknown, max = 8000): string {
@@ -379,6 +663,281 @@ export async function handler(
         : "";
       const userText = str(body.userText, 2000);
       const isOpening = body.opening === true || !userText;
+      const chipOnly = body.chip === true;
+      const { tone, intention } = await loadHealChatPreprompts();
+
+      if (practiceId === "find_thought") {
+        const followUpsAsked = Array.isArray(body.messages)
+          ? body.messages.filter(
+              (row): row is { role?: unknown } =>
+                !!row &&
+                typeof row === "object" &&
+                row.role === "assistant",
+            ).length
+          : 0;
+        const setupKindRaw = str(body.setupKind, 40).toLowerCase();
+        const setupKind = SETUP_KIND_PIECES[setupKindRaw]
+          ? setupKindRaw
+          : "other";
+        const isUpdate = body.updateMode === true;
+        const requiredKeys = (
+          SETUP_KIND_PIECES[setupKind] ?? SETUP_KIND_PIECES.other
+        ).filter((k) => !(isUpdate && k === "aWayToFillIt"));
+        const priorCard =
+          body.priorCard && typeof body.priorCard === "object"
+            ? (body.priorCard as Record<string, unknown>)
+            : null;
+        const priorCovRaw =
+          body.priorCoverage && typeof body.priorCoverage === "object"
+            ? (body.priorCoverage as Record<string, unknown>)
+            : {};
+        const priorCoverage: Record<string, boolean> = {};
+        for (const key of ALL_COVERAGE_KEYS) {
+          priorCoverage[key] = priorCovRaw[key] === true;
+        }
+        // Legacy fillItResolved → aWayToFillIt strip piece.
+        if (
+          priorCoverage.fillItResolved === true &&
+          priorCoverage.aWayToFillIt !== true
+        ) {
+          priorCoverage.aWayToFillIt = true;
+        }
+        const kindAskHints: Record<string, string> = {
+          howYouFeel: 'howYouFeel ask: "How do you feel about it now, most days?"',
+          whenItHits: 'whenItHits ask: "When does it hit you most?"',
+          whatItStops: 'whatItStops ask: "Is it stopping you from doing anything?"',
+          whoYouWereThen:
+            'whoYouWereThen ask: "Thinking back, who were you then? What was going on for you?"',
+          whatItMeant:
+            'whatItMeant — SPECIFIC FIRST. Name the concrete thing this item is about (the studio trip, Mexico, the person, the moment) — not the broad category (music, calling, life). Example: regret about cancelling a studio → "**What did that studio trip mean to you, deep down?**" or "**What would saying yes to Mexico have meant for you?**" — NOT "What did making music mean to you?". Optional one-line framing before the question is OK ("Moving on doesn\'t mean forgetting it…"). After they answer the specific question, you MAY ask ONE separate follow-up about the bigger thing only if it adds something (e.g. "**And music itself, what does it mean to you?**") — never in the same message. Do not mark whatItMeant covered until you have finished with this piece (specific answer, and the bigger follow-up if you asked it). Then name 2–4 qualities from BOTH answers into card.qualities / cardOwn.qualities, plus card.whatItMeant. No leading interpretations: never attribute a belief they did not say.',
+          aWayToFillIt:
+            'aWayToFillIt (optional; label: "Where you\'re finding these feelings") — ask once: **Has anything since given you even a bit of that feeling?** Prefer naming a missing quality when you have one. If they name something: optional one short follow-up on THIS piece only ("What was it about that?" / "Does that feel true, or more of a stretch?"), then set aWayToFillIt covered with their idea in card.fillItIdea. If they say no / nothing / skip: set aWayToFillIt covered with extract "skipped", leave fillItIdea empty. Never propose an idea yourself. Never ask them to assign the idea to a specific feeling. Never ask further questions after this piece is done — go to the confirm card.',
+          whatYouMiss: 'whatYouMiss ask: "What do you miss?"',
+          whatYouDont: 'whatYouDont ask: "And what don\'t you miss?"',
+          whatYouWantToKeep:
+            'whatYouWantToKeep ask: "What would you want to keep of them, or of it?"',
+          whereBeliefFrom:
+            'whereBeliefFrom ask: "Where does that belief come from — who or what taught you this?"',
+        };
+        const nextGapKey =
+          requiredKeys.find((k) => priorCoverage[k] !== true) ?? null;
+        const nextGapAsk = nextGapKey
+          ? kindAskHints[nextGapKey] ||
+            `Ask only for the missing piece: ${nextGapKey}.`
+          : null;
+        const extraHints = requiredKeys
+          .filter((k) => kindAskHints[k])
+          .map((k) => kindAskHints[k])
+          .join("\n");
+        const parsed = await haikuFindThoughtTurn(
+          [
+            system,
+            tone,
+            intention,
+            isUpdate
+              ? "You are helping them update something they're already carrying (Heal › Update)."
+              : "You are helping them name something they're carrying (Heal › New).",
+            "Sensitive content is normal here: break-ups, affairs, sex, money problems, shame. Treat it as ordinary Heal material. Respond plainly. Never stall, deflect, moralise, or refuse because of the topic.",
+            "This chat always moves toward the confirm card. Every reply either asks for the next missing piece or shows the card. Never open-ended venting.",
+            "Never write: \"Say a bit more in your own words\", \"I'm here\", or similar stalling. If an answer is short but usable, take it and move on.",
+            "No em dashes in replies. Use a period or comma instead.",
+            isUpdate
+              ? "Update flow: you already have their earlier answers. Ask what's changed, piece by piece, starting with the thought behind it (e.g. Last time, the thought behind it was \"…\". Is that still how it feels?). Skip pieces they say are unchanged. Keep prior card text for unchanged fields."
+              : "Flow: ramble first → ask only for gaps IN STRIP ORDER → draft the thought yourself → show a confirm card.",
+            "Chip-only turns: the user only picked a topic label. Reply with one short invitation to tell it in their own words (e.g. \"Tell me what happened.\"). Do not ask gap questions yet. done false. card null. Coverage stays as prior.",
+            `Setup kind for this item: ${setupKind}. Required coverage keys IN ORDER: ${requiredKeys.join(" → ")}. Only require those keys.`,
+            "STRICT ORDER: Always ask the first uncovered required key. Never skip ahead (e.g. do not ask whoYouWereThen or whatItMeant before howYouFeel, whenItHits, and whatItStops are covered). Later pieces stay uncovered until earlier ones are done — even if their answer hints at them.",
+            nextGapKey
+              ? `RIGHT NOW the only piece to ask about is: ${nextGapKey}. ${nextGapAsk ?? ""} Your bold question must be for this piece only.`
+              : "All required pieces are covered — proceed to fill-it (if needed) or the confirm card.",
+            "Coverage is CUMULATIVE over the WHOLE conversation (not only the latest message). Once a piece is covered it stays covered. For each piece set covered + a short extract in their words.",
+            "Mark covered:true only when you have FINISHED with that piece (user answered, including any clarifying follow-up you needed). Never mark covered when you merely ask, or while a follow-up on that same piece is still open.",
+            "Short clarifying follow-ups are OK only on the current open piece (e.g. \"Does that feel true, or more of a stretch?\"). Never ask a question that belongs to an already-covered piece, or to no strip piece at all.",
+            "You may note later-piece info they volunteered, but do NOT mark later keys covered:true while an earlier required key is still false, and do NOT ask about those later keys yet.",
+            "whatHappened: they described the situation/events (more than a topic chip). Do NOT mark whatHappened covered until you also know roughly when it happened. If they didn't say when, ask **Roughly when was that?** Put the answer in card.roughlyWhen (e.g. \"about three years ago\", \"since January\") and fold a short form into the whatHappened extract / card fields. If they won't say, mark covered without roughlyWhen.",
+            "howYouFeel: how they feel about it now.",
+            "whenItHits: what sets it off / when it lands.",
+            "whatItStops: what it stops them doing.",
+            extraHints,
+            "Ask only for gaps. Never re-ask a covered piece in any wording.",
+            "Never ask them to name \"the thought\". Never put two questions in one message.",
+            "One question max, in **bold** on its own line (blank line before the bold question). Brief human reaction OK. Do not restate their words in full.",
+            "Once EVERY required strip piece is covered (including optional aWayToFillIt answered or skipped), the next turn MUST be done:true with the confirm card. No further questions after the strip is full.",
+            `When all required pieces are covered, or after ${isUpdate ? 6 : 5} assistant follow-ups already in the chat, finish with the card.`,
+            "What it meant (regret/loss): only after every earlier required piece is covered. Ask about the SPECIFIC opportunity/person/event first; optional bigger-category follow-up in a later turn only. Qualities are short feeling labels (2–4) drawn from both answers, tidied like card wording — e.g. \"Higher fulfilment\", \"Self-actualisation\", \"Following my path in music and life\". Never invent qualities they didn't imply. Never put words in their mouth (no \"that's a big belief that you're not meant to…\").",
+            "aWayToFillIt is the last strip piece for regret/loss (optional). Skip → covered with extract \"skipped\". Idea → covered with extract of their idea + card.fillItIdea. Then immediately the confirm card.",
+            "done requires: all required strip pieces covered. For regret/loss, card.qualities must have 2–4 labels when whatItMeant is covered.",
+            "card = TIDIED summary (shown by default): short clean line per field; fix grammar and spelling; drop filler; keep emotional weight — not clinical. Examples: \"At bad times, and most nights, three years on\" → \"Most nights, and on bad days\". \"Money fear is not a good reason to skip a soul decision, especially when I had the money\" → \"Fear about money isn't a reason to give up something that mattered this much, especially when I could afford it\".",
+            "Tidy, never harsher: keep the weight of what they said, but never use stronger or harsher words than they did. Example: \"it wasn't what it could have been\" must NOT become \"I wrecked the album\". Soften grammar, don't escalate blame.",
+            "card.thought stays first person in their voice (e.g. \"I threw away my calling out of fear.\").",
+            "cardOwn = their own words: for each field, the most fitting phrase from the chat, lightly trimmed — not the whole message, not rewritten into tidy prose.",
+            "card / cardOwn fields: name, thought, whenItHits, stopsYouFrom, whereYouFeelIt (empty if unused), plus kind extras when relevant, plus whatItMeant + qualities (regret/loss), plus fillItIdea when they gave one.",
+            "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|self_doubt|other.",
+            "Call the tool every turn. When done is false, card and cardOwn must be null. When done is true, both are required.",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          [
+            journal ? `Journal snippets:\n${journal}` : "",
+            priorCard
+              ? `Prior card (keep unchanged fields unless they revise them):\n${JSON.stringify(priorCard)}`
+              : "",
+            history ? `Full conversation so far:\n${history}` : "",
+            `Prior coverage (must stay true if already true): ${JSON.stringify(priorCoverage)}`,
+            nextGapKey
+              ? `Next required gap (ask this only): ${nextGapKey}`
+              : "No required gaps left.",
+            `Assistant follow-ups so far: ${followUpsAsked}`,
+            chipOnly
+              ? `User tapped topic chip only:\n${userText}\nInvite them to ramble. No gap questions.`
+              : isOpening && !userText
+                ? isUpdate
+                  ? "Open Update: briefly note you're reopening setup, then ask if the thought behind it is still how it feels (quote the prior thought)."
+                  : "Open with one short invitation to say what happened in their own words."
+                : `User just said:\n${userText}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        );
+        const parseQualities = (raw: unknown): string[] => {
+          if (!Array.isArray(raw)) return [];
+          return raw
+            .filter((q): q is string => typeof q === "string")
+            .map((q) => q.trim().slice(0, 80))
+            .filter(Boolean)
+            .slice(0, 4);
+        };
+        const parseCard = (raw: unknown) => {
+          if (!raw || typeof raw !== "object") return null;
+          const o = raw as Record<string, unknown>;
+          return {
+            name: str(o.name, 120),
+            thought: str(o.thought, 400),
+            whenItHits: str(o.whenItHits, 400),
+            stopsYouFrom: str(o.stopsYouFrom, 400),
+            whereYouFeelIt: str(o.whereYouFeelIt, 400),
+            whoYouWereThen: str(o.whoYouWereThen, 400),
+            whatYouDidntKnow: str(o.whatYouDidntKnow, 400),
+            whatYouMiss: str(o.whatYouMiss, 400),
+            whatYouDont: str(o.whatYouDont, 400),
+            whatYouWantToKeep: str(o.whatYouWantToKeep, 400),
+            whereBeliefFrom: str(o.whereBeliefFrom, 400),
+            whatItMeant: str(o.whatItMeant, 400),
+            qualities: parseQualities(o.qualities),
+            fillItIdea: str(o.fillItIdea, 400),
+            roughlyWhen: str(o.roughlyWhen, 120),
+          };
+        };
+        const card = parseCard(parsed.card);
+        const cardOwn =
+          parseCard((parsed as { cardOwn?: unknown }).cardOwn) ??
+          (card ? { ...card } : null);
+        const covRaw =
+          parsed.coverage && typeof parsed.coverage === "object"
+            ? (parsed.coverage as Record<string, unknown>)
+            : {};
+        const pieces: Record<string, { covered: boolean; extract: string }> = {};
+        const coverage: Record<string, boolean> = {};
+        for (const key of ALL_COVERAGE_KEYS) {
+          pieces[key] = coveragePiece(covRaw[key], priorCoverage[key] === true);
+          coverage[key] = pieces[key]!.covered;
+        }
+        // Keep strip order: don't mark a later required piece covered while an
+        // earlier required piece is still open (stops random jump-ahead lighting).
+        {
+          let blocked = false;
+          for (const key of requiredKeys) {
+            if (blocked) {
+              coverage[key] = priorCoverage[key] === true;
+              if (pieces[key] && !coverage[key]) {
+                pieces[key] = { covered: false, extract: "" };
+              }
+              continue;
+            }
+            if (!coverage[key]) blocked = true;
+          }
+        }
+        if (card?.thought) {
+          for (const key of requiredKeys) {
+            if (key === "aWayToFillIt") {
+              const idea = str(
+                (card as { fillItIdea?: unknown }).fillItIdea,
+                400,
+              );
+              if (idea || coverage.aWayToFillIt === true) {
+                coverage.aWayToFillIt = true;
+                if (pieces.aWayToFillIt) {
+                  pieces.aWayToFillIt = {
+                    covered: true,
+                    extract:
+                      pieces.aWayToFillIt.extract ||
+                      idea ||
+                      "skipped",
+                  };
+                }
+              }
+              continue;
+            }
+            coverage[key] = true;
+            if (pieces[key]) pieces[key]!.covered = true;
+          }
+        }
+        const allCovered = requiredKeys.every((k) => coverage[k] === true);
+        const inferredRaw = str(
+          (parsed as { inferredKind?: unknown }).inferredKind,
+          40,
+        ).toLowerCase();
+        const inferredKind = SETUP_KIND_PIECES[inferredRaw]
+          ? inferredRaw
+          : null;
+        const effectiveKind = inferredKind || setupKind;
+        // Keep fillItResolved in sync with the strip piece for older clients.
+        if (coverage.aWayToFillIt === true) {
+          coverage.fillItResolved = true;
+          coverage.fillItAsked = true;
+          if (pieces.aWayToFillIt) {
+            const extract = pieces.aWayToFillIt.extract.trim().toLowerCase();
+            if (
+              !extract &&
+              !str((card as { fillItIdea?: unknown } | null)?.fillItIdea, 40)
+            ) {
+              pieces.aWayToFillIt = {
+                covered: true,
+                extract: "skipped",
+              };
+            }
+          }
+        } else if (coverage.fillItResolved === true) {
+          coverage.aWayToFillIt = true;
+          if (pieces.aWayToFillIt) pieces.aWayToFillIt.covered = true;
+        }
+        const needsQualities =
+          requiredKeys.includes("whatItMeant") && coverage.whatItMeant === true;
+        const qualitiesOk =
+          !needsQualities || (card?.qualities?.length ?? 0) >= 2;
+        // Strip complete → card. No further questions after all pieces done.
+        const done =
+          parsed.done === true &&
+          !!card?.thought &&
+          allCovered &&
+          qualitiesOk;
+        const reply = str(parsed.reply, 1200).replace(/\u2014/g, ",");
+        if (!reply) {
+          throw new Error("Find-thought reply was empty");
+        }
+        return json(200, {
+          reply,
+          done,
+          resultText: card?.thought || "",
+          advance: false,
+          card: done ? card : null,
+          cardOwn: done ? cardOwn : null,
+          coverage,
+          coverageDetail: pieces,
+          inferredKind,
+        });
+      }
+
       const practiceHints: Record<string, string> = {
         question_thought:
           "Guide Inquiry into the thought in four steps. Never state the thought as fact — say \"you said it feels…\". End step 4 by reflecting their turned-around statement in their words.",
@@ -388,13 +947,15 @@ export async function handler(
           "Help them write a private unsent letter. Ask who it is for, then let them write. Do not send or advise contact.",
         let_it_go:
           "Short release sequence: notice, name, let it pass. Keep replies under 40 words. Usable any time it flares up.",
-        find_thought:
-          "Short setup chat (~5 questions) to find the thought behind this item: the thought itself, what brings it up, where in the body they feel it, and what it stops them doing. At the end propose a draft they can confirm.",
+        then_and_now:
+          "Then and now (for regrets). Three steps: (1) Who were you back then / what was going on — skip if already known from setup and use as context; (2) What do you know now that you didn't back then (what you didn't know yet); (3) What would you say to that version of you now. End with resultText = what they'd say to themselves back then.",
       };
       const hint = practiceHints[practiceId] || "Guide a short reflective chat in plain words.";
       const parsed = (await haikuJson(
         [
           system,
+          tone,
+          intention,
           hint,
           "Never use therapy jargon. Answers stay in the user's words.",
           "Never state their thought as fact.",
@@ -402,7 +963,10 @@ export async function handler(
           "When the practice is complete, set done true and put the final user-owned result in resultText.",
           'JSON {"reply":"","done":false,"resultText":"","advance":false}',
           "advance true when the user's last answer clearly finishes the current step so the UI can move to the next.",
-        ].join(" "),
+          "When advance is true, end your reply with the next step's question (one question only). Do not ask the same question twice.",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
         [
           `Practice: ${practiceId}`,
           `Step ${stepIndex + 1} of ${stepCount}: ${stepLabel || "(n/a)"}`,
@@ -428,6 +992,57 @@ export async function handler(
         done: parsed.done === true,
         resultText: str(parsed.resultText, 2000),
         advance: parsed.advance === true,
+        card: null,
+      });
+    }
+
+    if (action === "suggest-next-steps") {
+      const thought = str(body.thought, 400);
+      const stopsYouFrom = str(body.stopsYouFrom, 400);
+      const whenItHits = str(body.whenItHits, 400);
+      const { tone, intention } = await loadHealChatPreprompts();
+      const parsed = (await haikuJson(
+        [
+          system,
+          tone,
+          intention,
+          "Suggest 3 or 4 small real-world next steps for this Heal item.",
+          "Ground them in what it stops them doing. Easiest first. Concrete, doable within a week. Everyday words.",
+          "Sensitive topics (break-ups, sex, money, shame) are normal — respond plainly.",
+          "No therapy jargon. No vague goals like \"practise self-care\".",
+          "Each step has tidy (short clean line, grammar fixed) and own (closer to their phrasing, lightly trimmed).",
+          'JSON {"steps":[{"tidy":"","own":""}]}',
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        [
+          `Item: ${title}`,
+          thought ? `Thought: ${thought}` : "",
+          stopsYouFrom ? `Stops them from: ${stopsYouFrom}` : "",
+          whenItHits ? `When it hits: ${whenItHits}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        700,
+      )) as { steps?: unknown };
+      const steps: Array<{ tidy: string; own: string }> = [];
+      if (Array.isArray(parsed.steps)) {
+        for (const row of parsed.steps.slice(0, 4)) {
+          if (typeof row === "string" && row.trim()) {
+            const t = row.trim();
+            steps.push({ tidy: t, own: t });
+            continue;
+          }
+          if (!row || typeof row !== "object") continue;
+          const o = row as Record<string, unknown>;
+          const tidy = str(o.tidy ?? o.text, 200);
+          const own = str(o.own, 200) || tidy;
+          if (tidy) steps.push({ tidy, own });
+        }
+      }
+      return json(200, {
+        steps: steps.map((s) => s.tidy),
+        stepsWording: steps,
       });
     }
 

@@ -50,8 +50,13 @@ export function HealAvatar({
   const photo = healPhotoUrl(store, item);
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-heal-tint text-heal-accent"
-      style={{ width: size, height: size }}
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
+        color: "#C8A46A",
+      }}
     >
       {photo ? (
         <img src={photo} alt="" className="h-full w-full object-cover" />

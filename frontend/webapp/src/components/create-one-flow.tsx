@@ -35,7 +35,7 @@ import { DictationMicButton } from "@/components/dictation-mic-button";
 import { StreamingChatComposer } from "@/components/streaming-chat-composer";
 import { JournalReflectPicker } from "@/components/journal-reflect-picker";
 import { ManifestGoalPicker } from "@/components/manifest-goal-picker";
-import { ChatMarkdown } from "@/components/chat-markdown";
+import { ChatThread } from "@/components/chat-thread";
 import { MeditationLengthSelect } from "@/components/meditation-length-select";
 import { CreateProgramSessionControl } from "@/components/create-program-session-control";
 import { useChatStickToBottom } from "@/hooks/use-chat-stick-to-bottom";
@@ -348,29 +348,6 @@ function ContextToken({
   );
 }
 
-function ChatTypingIndicator() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setSlow(true), 7000);
-    return () => window.clearTimeout(id);
-  }, []);
-  return (
-    <div
-      className="mb-1 flex w-full items-center justify-start gap-2.5 px-1 py-2.5"
-      aria-live="polite"
-      aria-label={slow ? "Taking longer than usual" : "Guide is typing"}
-    >
-      <div className="flex h-4 items-end gap-1.5">
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-      </div>
-      {slow ? (
-        <span className="text-sm text-muted">Taking longer than usual…</span>
-      ) : null}
-    </div>
-  );
-}
 
 export function CreateOneFlow({
   seedJournalContext,
@@ -2915,167 +2892,162 @@ export function CreateOneFlow({
   );
 
   const shapeThread = (
-    <div
-      ref={threadScrollRef}
+    <ChatThread
+      scrollRef={threadScrollRef}
+      messages={visibleChat.map((m, i) => ({
+        id: `shape-${i}`,
+        role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+        text: m.text ?? "",
+      }))}
+      showTyping={
+        shapeBusy &&
+        !(
+          visibleChat[visibleChat.length - 1]?.role === "assistant" &&
+          Boolean(visibleChat[visibleChat.length - 1]?.text.trim())
+        )
+      }
+      typingLabel="Guide is typing"
+      textSize="text-[16px]"
+      hideComposer
+      composerPlacement="none"
+      bottomSentinelRef={shapeStick.bottomSentinelRef}
+      scrollClassName={`gap-2.5 overscroll-contain ${
+        mdUp
+          ? "overflow-y-auto px-3 py-3.5 md:gap-3 md:px-6 md:py-5"
+          : "overflow-y-auto px-1 py-2"
+      }`}
       onScroll={(e) => {
         const el = e.currentTarget;
         const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
         threadStickToBottomRef.current = dist < 48;
         shapeStick.onScroll();
       }}
-      className={`flex min-h-0 flex-1 flex-col gap-2.5 overscroll-contain ${
-        mdUp
-          ? "overflow-y-auto px-3 py-3.5 md:gap-3 md:px-6 md:py-5"
-          : "overflow-y-auto px-1 py-2"
-      }`}
-    >
-      {!mdUp && visibleChat.some((m) => m.role === "user" || (m.role === "assistant" && m.text.trim())) ? (
-        <div className="flex justify-end pb-1">
-          <button
-            type="button"
-            onClick={resetShape}
-            className="cursor-pointer text-[12px] font-semibold text-muted underline-offset-2 hover:text-foreground hover:underline"
-          >
-            Reset chat
-          </button>
-        </div>
-      ) : null}
-      {visibleChat.map((m, i) =>
-        m.role === "assistant" && !m.text.trim() ? null :
-        m.kind === "context" || m.kind === "context-removed" ? (
-          (() => {
-            const removed = m.kind === "context-removed";
-            const kindLabel =
-              m.contextKind === "style"
+      header={
+        !mdUp &&
+        visibleChat.some(
+          (m) => m.role === "user" || (m.role === "assistant" && m.text.trim()),
+        ) ? (
+          <div className="flex justify-end px-1 pb-1">
+            <button
+              type="button"
+              onClick={resetShape}
+              className="cursor-pointer text-[12px] font-semibold text-muted underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Reset chat
+            </button>
+          </div>
+        ) : null
+      }
+      threadFooter={
+        shapeCanProceedToSound && !shapeBusy ? (
+          <div className="flex w-full justify-start pt-0.5">
+            <CreateFlowNavPill onClick={() => goStep("sound")}>
+              <span>Proceed to Sound</span>
+              <IconChevronRight className="text-accent-link" />
+            </CreateFlowNavPill>
+          </div>
+        ) : null
+      }
+      renderBeforeMessage={(msg, i) => {
+        const m = visibleChat[i];
+        if (!m || m.role !== "assistant" || !m.text.trim() || !state.style) {
+          return null;
+        }
+        if (m.kind === "context" || m.kind === "context-removed") return null;
+        return (
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
+            {state.style.id}
+          </p>
+        );
+      }}
+      renderMessage={(_msg, i) => {
+        const m = visibleChat[i];
+        if (!m) return null;
+        if (m.role === "assistant" && !m.text.trim()) return null;
+        if (m.kind !== "context" && m.kind !== "context-removed") {
+          return undefined;
+        }
+        const removed = m.kind === "context-removed";
+        const kindLabel =
+          m.contextKind === "style"
+            ? removed
+              ? "Style removed"
+              : "Style added"
+            : m.contextKind === "program"
+              ? removed
+                ? "Program removed"
+                : "Program added"
+              : m.contextKind === "goal"
                 ? removed
-                  ? "Style removed"
-                  : "Style added"
-                : m.contextKind === "program"
+                  ? "Goal removed"
+                  : "Goal added"
+                : m.contextKind === "heal"
                   ? removed
-                    ? "Program removed"
-                    : "Program added"
-                  : m.contextKind === "goal"
-                    ? removed
-                      ? "Goal removed"
-                      : "Goal added"
-                    : m.contextKind === "heal"
-                    ? removed
-                      ? "Heal removed"
-                      : "Heal added"
+                    ? "Heal removed"
+                    : "Heal added"
                   : m.contextKind === "journal"
-                      ? removed
-                        ? "Journal removed"
-                        : "Journal added"
-                      : m.contextKind === "start"
-                        ? "Start updated"
-                        : removed
-                          ? "Context removed"
-                          : "Context added";
-            if (!removed && m.contextKind === "program") {
-              return (
-                <div
-                  key={`context-${i}`}
-                  className="ml-auto flex flex-col items-end gap-1.5"
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
-                    {kindLabel}
-                  </span>
-                  <span className="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-lg border border-accent/40 bg-accent-soft/50 py-0 pl-[3px] pr-2.5 text-[12px] font-semibold text-foreground">
-                    <span className="flex h-[22px] w-[22px] shrink-0 overflow-hidden rounded-md bg-accent-soft">
-                      {m.contextImageUrl ? (
-                        <img
-                          src={m.contextImageUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center text-[10px] font-bold">
-                          P
-                        </span>
-                      )}
+                    ? removed
+                      ? "Journal removed"
+                      : "Journal added"
+                    : m.contextKind === "start"
+                      ? "Start updated"
+                      : removed
+                        ? "Context removed"
+                        : "Context added";
+        if (!removed && m.contextKind === "program") {
+          return (
+            <div className="ml-auto flex flex-col items-end gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
+                {kindLabel}
+              </span>
+              <span className="inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-lg border border-accent/40 bg-accent-soft/50 py-0 pl-[3px] pr-2.5 text-[12px] font-semibold text-foreground">
+                <span className="flex h-[22px] w-[22px] shrink-0 overflow-hidden rounded-md bg-accent-soft">
+                  {m.contextImageUrl ? (
+                    <img
+                      src={m.contextImageUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center text-[10px] font-bold">
+                      P
                     </span>
-                    <span className="min-w-0 truncate">{m.text}</span>
-                  </span>
-                </div>
-              );
-            }
-            if (m.contextKind === "start") {
-              return (
-                <div
-                  key={`context-${i}`}
-                  className="ml-auto flex max-w-[92%] flex-col items-end gap-1 py-0.5 md:max-w-[80%]"
-                >
-                  <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
-                    {kindLabel}
-                  </span>
-                  <span className="rounded-[10px] border border-accent/40 bg-accent-soft/50 px-2.5 py-1.5 text-right text-[13px] font-semibold leading-snug text-foreground">
-                    {m.text.trim() || "Start step updated"}
-                  </span>
-                </div>
-              );
-            }
-            return (
-              <div
-                key={`context-${i}`}
-                className="ml-auto flex max-w-[92%] flex-wrap items-center justify-end gap-2 py-0.5 md:max-w-[80%]"
-              >
-                <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
-                  {kindLabel}
+                  )}
                 </span>
-                <ContextToken
-                  name={m.text}
-                  detail={
-                    m.contextKind === "journal" || m.contextKind === "heal"
-                      ? null
-                      : m.contextDetail
-                  }
-                />
-              </div>
-            );
-          })()
-        ) : m.role === "user" ? (
-          <div
-            key={`${m.role}-${i}`}
-            className="header-gold-sunlit-fill ml-auto max-w-[85%] whitespace-pre-wrap rounded-[14px] rounded-br-sm px-3.5 py-[11px] text-[16px] leading-[1.5] shadow-sm md:max-w-[78%]"
-          >
-            {m.text.trim() ? m.text : null}
+                <span className="min-w-0 truncate">{m.text}</span>
+              </span>
+            </div>
+          );
+        }
+        if (m.contextKind === "start") {
+          return (
+            <div className="ml-auto flex max-w-[92%] flex-col items-end gap-1 py-0.5 md:max-w-[80%]">
+              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
+                {kindLabel}
+              </span>
+              <span className="rounded-[10px] border border-accent/40 bg-accent-soft/50 px-2.5 py-1.5 text-right text-[13px] font-semibold leading-snug text-foreground">
+                {m.text.trim() || "Start step updated"}
+              </span>
+            </div>
+          );
+        }
+        return (
+          <div className="ml-auto flex max-w-[92%] flex-wrap items-center justify-end gap-2 py-0.5 md:max-w-[80%]">
+            <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
+              {kindLabel}
+            </span>
+            <ContextToken
+              name={m.text}
+              detail={
+                m.contextKind === "journal" || m.contextKind === "heal"
+                  ? null
+                  : m.contextDetail
+              }
+            />
           </div>
-        ) : (
-          <div
-            key={`${m.role}-${i}`}
-            className="mr-auto max-w-[92%] py-1 text-foreground md:max-w-[84%]"
-          >
-            {state.style ? (
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
-                {state.style.id}
-              </p>
-            ) : null}
-            {m.text.trim() ? (
-              <ChatMarkdown
-                text={m.text}
-                className="text-[16px] font-normal leading-[1.5] text-foreground"
-              />
-            ) : null}
-          </div>
-        ),
-      )}
-      {shapeBusy &&
-      !(
-        visibleChat[visibleChat.length - 1]?.role === "assistant" &&
-        Boolean(visibleChat[visibleChat.length - 1]?.text.trim())
-      ) ? (
-        <ChatTypingIndicator />
-      ) : null}
-      {shapeCanProceedToSound && !shapeBusy ? (
-        <div className="flex w-full justify-start pt-0.5">
-          <CreateFlowNavPill onClick={() => goStep("sound")}>
-            <span>Proceed to Sound</span>
-            <IconChevronRight className="text-accent-link" />
-          </CreateFlowNavPill>
-        </div>
-      ) : null}
-      <div ref={shapeStick.bottomSentinelRef} className="h-px w-full shrink-0" />
-    </div>
+        );
+      }}
+    />
   );
 
   return (

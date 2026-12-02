@@ -9,6 +9,8 @@ import { coerceClaudeModel, withClaudeThinkingOff } from "./_shared/anthropic-pr
 import { recordClaudeUsage } from "./_shared/ai-usage";
 import { coerceMeditationTargetMinutes } from "./_shared/meditation-target-minutes";
 import { buildCachedMessagesRequestBody } from "./_shared/anthropic-prompt-cache";
+import { PREPROMPT_ID } from "./_shared/preprompts/preprompt-registry";
+import { loadLivePrepromptText } from "./_shared/preprompts/preprompt-store";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 
@@ -272,6 +274,10 @@ async function streamHandler(
       targetMinutes: meditationTargetMinutes,
       fromProgram,
     });
+    const toneLive = await loadLivePrepromptText(PREPROMPT_ID.conversationalTone);
+    if (toneLive.text.trim()) {
+      system += `\n\nConversational tone:\n${toneLive.text.trim()}`;
+    }
     if (journalGuidance && !systemCachedExtra && !systemSupplement) {
       // Legacy path: fold guidance into system when caller isn't using cache blocks.
       system += `\n\nThe creator asked you to interpret the journal entry with this guidance (this is not a meditation-style override):\n${journalGuidance}`;

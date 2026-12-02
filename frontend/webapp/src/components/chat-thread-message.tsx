@@ -44,8 +44,9 @@ export type ChatThreadMessageProps = {
 };
 
 /**
- * Shared message chrome for full Chat + Create coach chat.
- * Change styles here once — both surfaces pick them up.
+ * Shared message chrome for Chat, Create, Story, Shape, and Heal.
+ * User bubbles: mist-blue soft fill (`.chat-user-bubble`). Assistant: plain text
+ * in modern mode; bubbled only when `classic` / `alwaysBubble`.
  */
 export function ChatThreadMessage({
   role,
@@ -99,14 +100,9 @@ export function ChatThreadMessage({
               : "rounded-xl";
           const bubbleBase = `chat-bubble relative px-3 py-2 ${radius}`;
           const bubble = isUser
-            ? classic
-              ? `${bubbleBase} chat-user-bubble ${textSize} leading-[1.5] text-foreground ${
-                  showTail ? "chat-bubble-tail-right" : ""
-                } ${mutedClass}`
-              : // Match Shape / Story: sunlit gold fill, not near-white chrome.
-                `${bubbleBase} header-gold-sunlit-fill relative ${textSize} leading-[1.5] ${
-                  showTail ? "chat-bubble-tail-right" : ""
-                } ${mutedClass}`
+            ? `${bubbleBase} chat-user-bubble ${textSize} leading-[1.5] text-foreground ${
+                showTail ? "chat-bubble-tail-right" : ""
+              } ${mutedClass}`
             : `${bubbleBase} ${
                 assistantBubbleClassName.trim() || "bg-card"
               } ${textSize} leading-[1.5] text-foreground ${

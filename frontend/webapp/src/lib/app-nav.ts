@@ -1135,6 +1135,9 @@ function healBreadcrumbs(pathname: string): AppBreadcrumbCrumb[] {
   if (pathname === "/heal" || pathname === "/heal/") {
     return [{ label: "Heal", href: null }];
   }
+  if (pathname.startsWith("/heal/new")) {
+    return [home, { label: "New", href: null }];
+  }
   if (pathname.startsWith("/heal/support")) {
     return [home, { label: "Support", href: null }];
   }

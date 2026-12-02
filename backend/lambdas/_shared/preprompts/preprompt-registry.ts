@@ -36,6 +36,10 @@ export const PREPROMPT_ID = {
   skeletonTask: "skeleton-script-task",
   /** Manifest › Story: first-person draft / chat → third-person narration. */
   storyThirdPerson: "story-third-person",
+  /** Shared friend-tone for Heal / Story / Shape / Chat reflective turns. */
+  conversationalTone: "conversational-tone",
+  /** Purpose / north star for every Heal conversation. */
+  healIntention: "heal-intention",
 } as const;
 
 export type PrepromptIdKey = keyof typeof PREPROMPT_ID;
@@ -158,6 +162,26 @@ export const PREPROMPT_REGISTRY: PrepromptRegistryEntry[] = [
     repoRelativePath: "preprompts/defaults/story-third-person.txt",
     requiredPlaceholders: ["{{name}}", "{{pronounCue}}"],
     sortOrder: 60,
+  },
+  {
+    id: PREPROMPT_ID.conversationalTone,
+    name: "Conversational tone",
+    description:
+      "Shared friend-tone for Heal Name-it, Story intake, Shape, and Chat. Tunable in one place.",
+    group: "preprompt",
+    repoRelativePath: "preprompts/defaults/conversational-tone.txt",
+    requiredPlaceholders: [],
+    sortOrder: 70,
+  },
+  {
+    id: PREPROMPT_ID.healIntention,
+    name: "Heal intention",
+    description:
+      "Purpose behind every Heal chat (setup, Update, practices, Fill it, next steps). Tunable in one place.",
+    group: "preprompt",
+    repoRelativePath: "preprompts/defaults/heal-intention.txt",
+    requiredPlaceholders: [],
+    sortOrder: 75,
   },
   ...STYLE_GUIDES.map(
     ({ type, slug }, i): PrepromptRegistryEntry => ({

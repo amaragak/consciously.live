@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAiCostsPanel } from "./components/admin-ai-costs-panel";
 import { AdminGuestAccountsPanel } from "./components/admin-guest-accounts-panel";
+import { AdminHealCheckPanel } from "./components/admin-heal-check-panel";
 import { AdminCompositionCoversPanel } from "./components/admin-composition-covers-panel";
 import { AdminAnalyticsPanel } from "./components/admin-analytics-panel";
 import { AdminReadPanel } from "./components/admin-blog-panel";
@@ -36,6 +37,8 @@ import {
   HealHomePage,
   HealItemPage,
   HealLetterPage,
+  HealNewPage,
+  HealResolvedPage,
   HealRestedPage,
   HealSupportPage,
 } from "./pages/heal-page";
@@ -120,7 +123,9 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="heal" element={<HealHomePage />} />
+        <Route path="heal/new" element={<HealNewPage />} />
         <Route path="heal/rested" element={<HealRestedPage />} />
+        <Route path="heal/resolved" element={<HealResolvedPage />} />
         <Route path="heal/support" element={<HealSupportPage />} />
         <Route path="heal/:itemSlug/letter" element={<HealLetterPage />} />
         <Route path="heal/:itemSlug/letter/:entrySlug" element={<HealLetterPage />} />
@@ -246,6 +251,7 @@ export function App() {
           <Route path="guest-accounts" element={<AdminGuestAccountsPanel />} />
           <Route path="script-lab" element={<AdminScriptLabPanel />} />
           <Route path="stress-test" element={<AdminStressTestPanel />} />
+          <Route path="heal-check" element={<AdminHealCheckPanel />} />
           <Route path="dev-ui" element={<AdminDevUiPanel />} />
           <Route path="preprompts" element={<AdminPrepromptsPanel />} />
           <Route path="preprompts/:entryId" element={<AdminPrepromptsPanel />} />

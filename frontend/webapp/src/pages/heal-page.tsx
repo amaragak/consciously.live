@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { HealHome, HealRested } from "@/components/heal/heal-home";
+import { HealHome, HealResolved, HealRested } from "@/components/heal/heal-home";
 import { HealItemView } from "@/components/heal/heal-item-view";
 import { HealLetterView } from "@/components/heal/heal-letter-view";
+import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { HealSupportView } from "@/components/heal/heal-support-view";
 import {
   ensureEntityUrlSlug,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/entity-href";
 import { loadHealStore, saveHealStore } from "@/lib/heal-store";
 import { looksLikeUuid } from "@/lib/readable-url";
+import { useRouter, useSearchParams } from "@/lib/spa-nav";
 
 export function HealHomePage() {
   return <HealHome />;
@@ -20,8 +22,29 @@ export function HealRestedPage() {
   return <HealRested />;
 }
 
+export function HealResolvedPage() {
+  return <HealResolved />;
+}
+
 export function HealSupportPage() {
   return <HealSupportView />;
+}
+
+export function HealNewPage() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const seedText = params.get("seed") ?? "";
+  const journalThemeKey = params.get("theme");
+  return (
+    <HealNewThoughtChat
+      seedText={seedText}
+      journalThemeKey={journalThemeKey}
+      onClose={() => router.push("/heal")}
+      onCreated={() => {
+        /* navigation to the new item happens inside the chat */
+      }}
+    />
+  );
 }
 
 function useResolvedHealItemId(raw: string): string | null {

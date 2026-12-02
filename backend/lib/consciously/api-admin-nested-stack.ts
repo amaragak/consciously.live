@@ -947,6 +947,48 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
       addNestHttpRoutes(this, httpApi, { ...r, integration: prepromptIntegration });
     }
 
+    const adminHealCheck = new lambda_nodejs.NodejsFunction(
+      this,
+      "AdminHealCheckFunction",
+      {
+        entry: path.join(__dirname, "../../lambdas/admin-heal-check.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(180),
+        memorySize: 512,
+        role,
+        environment: {
+          VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+          ADMIN_EMAILS: adminEmails,
+          CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
+        },
+      },
+    );
+    const healCheckIntegration = new integrations.HttpLambdaIntegration(
+      "AdminHealCheckIntegration",
+      adminHealCheck,
+    );
+    for (const r of [
+      {
+        id: "AdminHealCheckRoute",
+        path: "/admin/heal-check",
+        methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.OPTIONS],
+      },
+      {
+        id: "AdminHealCheckScoreRoute",
+        path: "/admin/heal-check/score",
+        methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      },
+      {
+        id: "AdminHealCheckRunRoute",
+        path: "/admin/heal-check/run",
+        methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      },
+    ] as const) {
+      addNestHttpRoutes(this, httpApi, { ...r, integration: healCheckIntegration });
+    }
+
     const adminAppSettingsFn = new lambda_nodejs.NodejsFunction(
       this,
       "DevUiSettingsFunction",

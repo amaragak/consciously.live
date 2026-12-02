@@ -43,6 +43,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
     const habitsTable = props.database.habits;
     const famousQuotesTable = props.database.famousQuotes;
     const journalTable = props.database.journal;
+    const voiceAdminTable = props.database.voiceAdmin;
 
     const role = new iam.Role(this, "LambdaRole", {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
@@ -57,6 +58,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
     famousQuotesTable.grantReadWriteData(role);
     habitsTable.grantReadWriteData(role);
     journalTable.grantReadData(role);
+    voiceAdminTable.grantReadData(role);
     mediaBucket.grantReadWrite(role);
     authJwtSecret.grantRead(role);
     googleAiApiKeySecret.grantRead(role);
@@ -256,6 +258,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
           AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
+          VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
         },
       },
     );
@@ -326,6 +329,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
         AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
         AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
+        VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
       },
     });
     const healAiIntegration = new integrations.HttpLambdaIntegration(

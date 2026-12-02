@@ -36,6 +36,7 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
     const authJwtSecret = props.config.authJwtSecret;
     const assistantChatTable = props.database.assistantChat;
     const aiUsageTable = props.database.aiUsage;
+    const voiceAdminTable = props.database.voiceAdmin;
 
     const role = new iam.Role(this, "LambdaRole", {
       assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
@@ -49,6 +50,7 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
     assistantChatTable.grantReadWriteData(role);
     aiUsageTable.grantReadWriteData(role);
     authJwtSecret.grantRead(role);
+    voiceAdminTable.grantReadData(role);
 
     const claudeChat = new lambda_nodejs.NodejsFunction(this, "ClaudeChatFunction", {
       entry: path.join(__dirname, "../../lambdas/claude-chat.ts"),
@@ -60,6 +62,7 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
       environment: {
         CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
         AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
+        VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
       },
     });
 
@@ -103,6 +106,7 @@ export class ConsciouslyApiChatNestedStack extends cdk.NestedStack {
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
           AUTH_JWT_SECRET_ARN: props.config.authJwtSecret.secretArn,
           USERS_TABLE_NAME: props.database.users.tableName,
+          VOICE_ADMIN_TABLE_NAME: voiceAdminTable.tableName,
         },
       },
     );

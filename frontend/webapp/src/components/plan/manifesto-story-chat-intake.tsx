@@ -9,7 +9,11 @@ import {
 } from "react";
 import { useChatStickToBottom } from "@/hooks/use-chat-stick-to-bottom";
 import { useComposerDockBottom } from "@/hooks/use-composer-dock-bottom";
-import { ChatMarkdown } from "@/components/chat-markdown";
+import {
+  ChatThreadMessage,
+  splitChatBubbles,
+} from "@/components/chat-thread-message";
+import { ChatThread } from "@/components/chat-thread";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
 import { useStoryChatDictation } from "@/hooks/use-story-chat-dictation";
 import { useMinWidth } from "@/hooks/use-min-width";
@@ -48,7 +52,6 @@ import type { AccountPronouns } from "@/lib/story-pronouns";
 const CARD =
   "rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]";
 const SERIF = { fontVariationSettings: "'opsz' 144" } as const;
-const SLOW_REPLY_MS = 7000;
 /** ~6 lines of 15px / leading-relaxed text. */
 const FIELD_MAX_PX = 144;
 
@@ -135,31 +138,6 @@ function deeperCoresFor(
     out.push({ id: coreId, label: core.label });
   }
   return out;
-}
-
-function ChatTypingIndicator() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setSlow(true), SLOW_REPLY_MS);
-    return () => window.clearTimeout(id);
-  }, []);
-
-  return (
-    <div
-      className="flex w-full items-center justify-start gap-2.5 py-1"
-      aria-live="polite"
-      aria-label={slow ? "Taking longer than usual" : "Assistant is typing"}
-    >
-      <div className="flex h-4 items-end gap-1.5">
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-      </div>
-      {slow ? (
-        <span className="text-sm text-muted">Taking longer than usual…</span>
-      ) : null}
-    </div>
-  );
 }
 
 function ProgressSegments({
@@ -453,27 +431,17 @@ function AssistantMessage({
           ))}
         </div>
       ) : null}
-      <div className="text-[15px] leading-relaxed text-foreground">
-        <ChatMarkdown text={message.text} className="text-[15px] leading-relaxed" />
-        {/* Inline "Go deeper on this" removed — follow-ups are asked in the reply.
-        {deeperCores && deeperCores.length > 0 && onGoDeeper ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {deeperCores.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onGoDeeper(c.id)}
-                className="inline-flex items-center rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-accent-link hover:border-accent/40"
-              >
-                {deeperCores.length === 1
-                  ? "Go deeper on this"
-                  : `Go deeper: ${c.label}`}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        */}
-      </div>
+      <ChatThreadMessage
+        role="assistant"
+        parts={
+          splitChatBubbles(message.text).length
+            ? splitChatBubbles(message.text)
+            : [message.text]
+        }
+        textSize="text-[15px]"
+        className="mb-0 w-full"
+      />
+      {/* Inline "Go deeper on this" removed — follow-ups are asked in the reply. */}
       {showSkip && onSkip ? (
         <button
           type="button"
@@ -1097,15 +1065,38 @@ export function ManifestoStoryChatIntake({
   );
 
   const thread = (
-    <div
-      ref={scrollRef}
+    <ChatThread
+      scrollRef={scrollRef}
       onScroll={stick.onScroll}
-      className={`flex min-h-0 flex-1 flex-col gap-3 ${
+      messages={intake.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        text: m.text,
+      }))}
+      showEmpty={empty}
+      showTyping={busy}
+      textSize="text-[15px]"
+      hideComposer
+      composerPlacement="none"
+      bottomSentinelRef={stick.bottomSentinelRef}
+      scrollClassName={`gap-3 ${
         // Phone: page <main> scrolls. Desktop: this column scrolls.
         wide ? "overflow-y-auto" : "overflow-visible"
       }`}
-    >
-      {empty ? (
+      header={
+        empty ? null : (
+          <>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="font-display text-xl text-foreground" style={SERIF}>
+                Your story
+              </h2>
+              {overflowMenu}
+            </div>
+            {progressCard}
+          </>
+        )
+      }
+      empty={
         <div className="flex flex-col gap-4 px-1 pt-1">
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-2">
@@ -1174,57 +1165,40 @@ export function ManifestoStoryChatIntake({
             ))}
           </div>
         </div>
-      ) : (
-        <>
-          <div className="flex items-center justify-between gap-2 px-1">
-            <h2 className="font-display text-xl text-foreground" style={SERIF}>
-              Your story
-            </h2>
-            {overflowMenu}
-          </div>
-          {progressCard}
-          <div className="flex flex-col gap-4 px-1">
-            {intake.messages.map((m) =>
-              m.role === "user" ? (
-                <div
-                  key={m.id}
-                  className="max-w-[min(100%,34rem)] self-end rounded-2xl rounded-br-md bg-[color-mix(in_srgb,var(--gold)_18%,white)] px-4 py-3 text-[15px] leading-relaxed text-foreground"
-                >
-                  {m.text}
-                </div>
-              ) : (
-                <AssistantMessage
-                  key={m.id}
-                  message={m}
-                  deeperCores={
-                    m.id === lastAssistant?.id && !busy
-                      ? deeperCoresFor(m, coveredIdSet)
-                      : undefined
-                  }
-                  onGoDeeper={goDeeperOn}
-                  showSkip={
-                    Boolean(intake.askingId) &&
-                    m.id === lastAssistant?.id &&
-                    !allCore &&
-                    !busy
-                  }
-                  onSkip={skipCurrent}
-                />
-              ),
-            )}
-            {busy ? <ChatTypingIndicator /> : null}
-            {showReady ? (
-              <ReadyCard
-                writing={writing}
-                onWrite={() => void writeStory()}
-                onGoDeeper={nextDeeperAny ? goDeeperAll : undefined}
-              />
-            ) : null}
-          </div>
-        </>
-      )}
-      <div ref={stick.bottomSentinelRef} aria-hidden className="h-px w-full shrink-0" />
-    </div>
+      }
+      threadFooter={
+        showReady ? (
+          <ReadyCard
+            writing={writing}
+            onWrite={() => void writeStory()}
+            onGoDeeper={nextDeeperAny ? goDeeperAll : undefined}
+          />
+        ) : null
+      }
+      renderMessage={(_msg, i) => {
+        const m = intake.messages[i];
+        if (!m) return null;
+        if (m.role === "user") return undefined;
+        return (
+          <AssistantMessage
+            message={m}
+            deeperCores={
+              m.id === lastAssistant?.id && !busy
+                ? deeperCoresFor(m, coveredIdSet)
+                : undefined
+            }
+            onGoDeeper={goDeeperOn}
+            showSkip={
+              Boolean(intake.askingId) &&
+              m.id === lastAssistant?.id &&
+              !allCore &&
+              !busy
+            }
+            onSkip={skipCurrent}
+          />
+        );
+      }}
+    />
   );
 
   const rail = (

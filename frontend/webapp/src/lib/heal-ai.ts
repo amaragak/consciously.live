@@ -117,12 +117,155 @@ export async function healFriendSwap(input: {
   return text || null;
 }
 
+export type HealFindThoughtCard = {
+  name: string;
+  thought: string;
+  whenItHits: string;
+  stopsYouFrom: string;
+  whereYouFeelIt: string;
+  whoYouWereThen: string;
+  whatYouDidntKnow: string;
+  whatYouMiss: string;
+  whatYouDont: string;
+  whatYouWantToKeep: string;
+  whereBeliefFrom: string;
+  /** What it meant narrative (regret / loss). */
+  whatItMeant: string;
+  /** Named feeling qualities (regret / loss). */
+  qualities: string[];
+  /** First finding-again idea (regret / loss). */
+  fillItIdea: string;
+  /** Approximate when it happened. */
+  roughlyWhen: string;
+};
+
+export type HealFindThoughtCoverageKey =
+  | "whatHappened"
+  | "howYouFeel"
+  | "whenItHits"
+  | "whatItStops"
+  | "whoYouWereThen"
+  | "whatYouDidntKnow"
+  | "whatItMeant"
+  | "aWayToFillIt"
+  | "whatYouMiss"
+  | "whatYouDont"
+  | "whatYouWantToKeep"
+  | "whereBeliefFrom"
+  | "fillItAsked"
+  | "fillItResolved";
+
+export type HealFindThoughtCoverage = Partial<
+  Record<HealFindThoughtCoverageKey, boolean>
+> & {
+  whatHappened: boolean;
+  howYouFeel: boolean;
+  whenItHits: boolean;
+  whatItStops: boolean;
+};
+
+export type HealFindThoughtCoverageDetail = Partial<
+  Record<HealFindThoughtCoverageKey, { covered: boolean; extract: string }>
+>;
+
 export type HealPracticeChatResult = {
   reply: string;
   done: boolean;
   resultText: string;
   advance: boolean;
+  card: HealFindThoughtCard | null;
+  /** User's own phrases for each card field (lightly trimmed). */
+  cardOwn: HealFindThoughtCard | null;
+  coverage: HealFindThoughtCoverage | null;
+  coverageDetail: HealFindThoughtCoverageDetail | null;
+  inferredKind: string | null;
 };
+
+const COVERAGE_KEYS: HealFindThoughtCoverageKey[] = [
+  "whatHappened",
+  "howYouFeel",
+  "whenItHits",
+  "whatItStops",
+  "whoYouWereThen",
+  "whatYouDidntKnow",
+  "whatItMeant",
+  "aWayToFillIt",
+  "whatYouMiss",
+  "whatYouDont",
+  "whatYouWantToKeep",
+  "whereBeliefFrom",
+  "fillItAsked",
+  "fillItResolved",
+];
+
+function parseFindThoughtCoverage(
+  cov: unknown,
+): HealFindThoughtCoverage | null {
+  if (!cov || typeof cov !== "object") return null;
+  const o = cov as Record<string, unknown>;
+  const out: HealFindThoughtCoverage = {
+    whatHappened: o.whatHappened === true,
+    howYouFeel: o.howYouFeel === true,
+    whenItHits: o.whenItHits === true,
+    whatItStops: o.whatItStops === true,
+  };
+  for (const key of COVERAGE_KEYS) {
+    if (o[key] === true) out[key] = true;
+  }
+  return out;
+}
+
+function parseCoverageDetail(
+  raw: unknown,
+): HealFindThoughtCoverageDetail | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const out: HealFindThoughtCoverageDetail = {};
+  for (const key of COVERAGE_KEYS) {
+    const p = o[key];
+    if (!p || typeof p !== "object") {
+      out[key] = { covered: false, extract: "" };
+      continue;
+    }
+    const row = p as Record<string, unknown>;
+    out[key] = {
+      covered: row.covered === true,
+      extract: typeof row.extract === "string" ? row.extract.trim() : "",
+    };
+  }
+  return out;
+}
+
+function parseFindThoughtCard(raw: unknown): HealFindThoughtCard | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const str = (k: string) =>
+    typeof o[k] === "string" ? (o[k] as string).trim() : "";
+  const card: HealFindThoughtCard = {
+    name: str("name"),
+    thought: str("thought"),
+    whenItHits: str("whenItHits"),
+    stopsYouFrom: str("stopsYouFrom"),
+    whereYouFeelIt: str("whereYouFeelIt"),
+    whoYouWereThen: str("whoYouWereThen"),
+    whatYouDidntKnow: str("whatYouDidntKnow"),
+    whatYouMiss: str("whatYouMiss"),
+    whatYouDont: str("whatYouDont"),
+    whatYouWantToKeep: str("whatYouWantToKeep"),
+    whereBeliefFrom: str("whereBeliefFrom"),
+    whatItMeant: str("whatItMeant"),
+    qualities: Array.isArray(o.qualities)
+      ? o.qualities
+          .filter((q): q is string => typeof q === "string")
+          .map((q) => q.trim())
+          .filter(Boolean)
+          .slice(0, 4)
+      : [],
+    fillItIdea: str("fillItIdea"),
+    roughlyWhen: str("roughlyWhen"),
+  };
+  return card.thought ? card : null;
+}
 
 /** Guided practice / find-thought chat turn (Haiku). */
 export async function healPracticeChat(input: {
@@ -138,6 +281,16 @@ export async function healPracticeChat(input: {
   messages: Array<{ role: "user" | "assistant"; text: string }>;
   userText?: string;
   opening?: boolean;
+  /** Topic chip only — invite ramble, don't treat as full answer. */
+  chip?: boolean;
+  /** Cumulative coverage from earlier turns (Name-it). */
+  priorCoverage?: HealFindThoughtCoverage;
+  /** Setup kind for required pieces (regret, breakup, …). */
+  setupKind?: string;
+  /** Reopening setup to revise pieces. */
+  updateMode?: boolean;
+  /** Prior confirm card when updating. */
+  priorCard?: Partial<HealFindThoughtCard> | null;
 }): Promise<HealPracticeChatResult | null> {
   const data = await postHeal("/heal/ai", {
     action: "practice-chat",
@@ -146,11 +299,19 @@ export async function healPracticeChat(input: {
   if (!data) return null;
   const reply = typeof data.reply === "string" ? data.reply.trim() : "";
   if (!reply) return null;
+  const inferred =
+    typeof data.inferredKind === "string" ? data.inferredKind.trim() : "";
   return {
     reply,
     done: data.done === true,
     resultText: typeof data.resultText === "string" ? data.resultText.trim() : "",
     advance: data.advance === true,
+    card: parseFindThoughtCard(data.card),
+    cardOwn:
+      parseFindThoughtCard(data.cardOwn) ?? parseFindThoughtCard(data.card),
+    coverage: parseFindThoughtCoverage(data.coverage),
+    coverageDetail: parseCoverageDetail(data.coverageDetail),
+    inferredKind: inferred || null,
   };
 }
 
@@ -196,6 +357,49 @@ export async function healSetup(input: {
       ? data.goodDayText.trim()
       : null;
   return { type, badDayText: bad, goodDayText: good, canDo, exercises };
+}
+
+export type HealNextStepWording = { tidy: string; own: string };
+
+/** Suggest 3–4 small real-world next steps from the thought card. */
+export async function healSuggestNextSteps(input: {
+  type: HealType;
+  title: string;
+  thought: string;
+  stopsYouFrom: string;
+  whenItHits?: string;
+}): Promise<HealNextStepWording[]> {
+  const data = await postHeal("/heal/ai", {
+    action: "suggest-next-steps",
+    ...input,
+  });
+  if (!data) return [];
+  if (Array.isArray(data.stepsWording)) {
+    return data.stepsWording
+      .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+      .map((row) => {
+        const tidy =
+          typeof row.tidy === "string"
+            ? row.tidy.trim()
+            : typeof row.text === "string"
+              ? row.text.trim()
+              : "";
+        const own =
+          typeof row.own === "string" && row.own.trim()
+            ? row.own.trim()
+            : tidy;
+        return { tidy, own };
+      })
+      .filter((s) => s.tidy)
+      .slice(0, 4);
+  }
+  if (!Array.isArray(data.steps)) return [];
+  return data.steps
+    .filter((s): s is string => typeof s === "string")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((s) => ({ tidy: s, own: s }));
 }
 
 export async function healMatchObstacle(input: {

@@ -11,6 +11,8 @@ import { recordClaudeUsage } from "./_shared/ai-usage";
 import { parseBearer } from "./_shared/consciously-auth-http";
 import { verifyConsciouslyJwt } from "./_shared/consciously-jwt";
 import { guestAiSpendBlocked } from "./_shared/guest-ai-spend";
+import { PREPROMPT_ID } from "./_shared/preprompts/preprompt-registry";
+import { loadLivePrepromptText } from "./_shared/preprompts/preprompt-store";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const TITLE_MODEL = "claude-haiku-5-5";
@@ -334,7 +336,12 @@ async function streamHandler(
     typeof body.systemSupplement === "string"
       ? body.systemSupplement.trim().slice(0, 48_000)
       : "";
-  const system = buildAssistantChatSystemPrompt();
+  const toneLive = await loadLivePrepromptText(PREPROMPT_ID.conversationalTone);
+  const tone = toneLive.text.trim();
+  const system = [
+    buildAssistantChatSystemPrompt(),
+    tone ? `\n\nConversational tone:\n${tone}` : "",
+  ].join("");
   const requestBody = buildCachedMessagesRequestBody({
     model,
     system,

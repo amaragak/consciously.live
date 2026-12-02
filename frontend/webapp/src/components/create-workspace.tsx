@@ -54,6 +54,7 @@ import {
   ChatThreadMessage,
   splitChatBubbles,
 } from "@/components/chat-thread-message";
+import { ChatTypingIndicator } from "@/components/chat-typing-indicator";
 import { JournalReflectPicker } from "@/components/journal-reflect-picker";
 import { ManifestGoalPicker } from "@/components/manifest-goal-picker";
 import { CreateProgramPicker } from "@/components/create-program-picker";
@@ -310,31 +311,6 @@ function maybeScrollChatToBottom(
     messagesEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
     isAtBottomRef.current = true;
   });
-}
-
-function ChatTypingIndicator() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const id = window.setTimeout(() => setSlow(true), 7000);
-    return () => window.clearTimeout(id);
-  }, []);
-
-  return (
-    <div
-      className="mb-3 flex w-full items-center justify-start gap-2.5 px-3.5 py-2.5"
-      aria-live="polite"
-      aria-label={slow ? "Taking longer than usual" : "Guide is typing"}
-    >
-      <div className="flex h-4 items-end gap-1.5">
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-        <span className="chat-typing-dot h-2 w-2 rounded-full bg-accent" />
-      </div>
-      {slow ? (
-        <span className="text-sm text-muted">Taking longer than usual…</span>
-      ) : null}
-    </div>
-  );
 }
 
 function IconResetArrow({ className }: { className?: string }) {
@@ -6082,7 +6058,9 @@ export function CreateWorkspace({
                 </div>
                 </Tooltip.Provider>
               )}
-              {showChatTyping ? <ChatTypingIndicator /> : null}
+              {showChatTyping ? (
+                <ChatTypingIndicator label="Guide is typing" />
+              ) : null}
               <div ref={messagesEndRef} />
             </div>
               )}

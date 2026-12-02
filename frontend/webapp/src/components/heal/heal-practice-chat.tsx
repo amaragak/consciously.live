@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { StreamingChatComposer } from "@/components/streaming-chat-composer";
+import { ChatThread } from "@/components/chat-thread";
 import {
   HEAL_OUTLINE,
   HEAL_PAGE,
@@ -20,6 +20,7 @@ import {
   scoreToFeelLabel,
   type HealGuidedPracticeId,
 } from "@/lib/heal-deeper";
+import { setupKindFromHealType } from "@/lib/heal-setup-kinds";
 import {
   addHealCheckin,
   addHealEntry,
@@ -31,6 +32,7 @@ import {
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
+import { useAssistantTypewriter } from "@/hooks/use-assistant-typewriter";
 import { useRouter } from "@/lib/spa-nav";
 
 type Msg = { role: "user" | "assistant"; text: string };
@@ -69,7 +71,10 @@ export function HealPracticeChatView({
           "Confirm",
         ]
       : practiceSteps(practiceId);
-  const [stepIndex, setStepIndex] = useState(0);
+  const skipThenWho =
+    practiceId === "then_and_now" &&
+    Boolean(item.thoughtBehind?.whoYouWereThen?.trim());
+  const [stepIndex, setStepIndex] = useState(skipThenWho ? 1 : 0);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,6 +88,7 @@ export function HealPracticeChatView({
   } | null>(null);
   const opened = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const typewriter = useAssistantTypewriter();
   const checkinBefore = latestCheckin(store, item.id)?.score ?? null;
 
   const title =
@@ -93,13 +99,23 @@ export function HealPracticeChatView({
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    void openStep(0, []);
+    void openStep(skipThenWho ? 1 : 0, []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [messages, busy]);
+
+  async function typeAssistant(history: Msg[], text: string): Promise<Msg[]> {
+    setBusy(false);
+    await typewriter.reveal(text, (visible) => {
+      setMessages([...history, { role: "assistant", text: visible }]);
+    });
+    const next = [...history, { role: "assistant" as const, text }];
+    setMessages(next);
+    return next;
+  }
 
   async function openStep(index: number, history: Msg[]) {
     setBusy(true);
@@ -116,18 +132,9 @@ export function HealPracticeChatView({
       messages: history,
       opening: true,
     });
-    setBusy(false);
-    if (result?.reply) {
-      setMessages([...history, { role: "assistant", text: result.reply }]);
-    } else {
-      setMessages([
-        ...history,
-        {
-          role: "assistant",
-          text: fallbackOpening(practiceId, index, item),
-        },
-      ]);
-    }
+    const reply =
+      result?.reply || fallbackOpening(practiceId, index, item);
+    await typeAssistant(history, reply);
   }
 
   async function send(text: string) {
@@ -150,26 +157,23 @@ export function HealPracticeChatView({
       messages: history,
       userText: trimmed,
     });
-    setBusy(false);
 
     if (!result) {
-      setMessages([
-        ...history,
-        {
-          role: "assistant",
-          text: "Say a bit more in your own words — I'll stay with you.",
-        },
-      ]);
+      await typeAssistant(
+        history,
+        "Say a bit more in your own words — I'll stay with you.",
+      );
       return;
     }
 
-    let nextMessages = [...history, { role: "assistant" as const, text: result.reply }];
     let nextStep = stepIndex;
 
     if (result.advance && stepIndex < steps.length - 1) {
       nextStep = stepIndex + 1;
       setStepIndex(nextStep);
     }
+
+    const nextMessages = await typeAssistant(history, result.reply);
 
     if (result.done || (result.advance && stepIndex >= steps.length - 1)) {
       const resultText =
@@ -181,10 +185,8 @@ export function HealPracticeChatView({
       return;
     }
 
-    setMessages(nextMessages);
-    if (result.advance && nextStep !== stepIndex) {
-      void openStep(nextStep, nextMessages);
-    }
+    // advance only updates stepIndex — the reply already asks the next
+    // question. Calling openStep here duplicated it.
   }
 
   function finishPractice(resultText: string, history: Msg[]) {
@@ -229,13 +231,27 @@ export function HealPracticeChatView({
     }
     const added = addHealPracticeRun(next, {
       itemId: item.id,
-      practiceId,
+      practiceId: practiceId as HealGuidedPracticeId,
       resultText: end?.resultText ?? "",
       resultLabel: end?.resultLabel ?? "",
       checkinBefore,
       checkinAfter: afterScore,
+      messages: historyMsgs(messages),
     });
     next = added.store;
+    if (practiceId === "then_and_now" && end?.resultText) {
+      next = patchHealItem(next, item.id, {
+        thenAndNowText: end.resultText,
+        thenAndNowAt: new Date().toISOString(),
+        lastPracticeResult: end.resultText,
+        lastPracticeResultAt: new Date().toISOString(),
+      });
+    } else if (end?.resultText) {
+      next = patchHealItem(next, item.id, {
+        lastPracticeResult: end.resultText,
+        lastPracticeResultAt: new Date().toISOString(),
+      });
+    }
     if (practiceId === "unsent_letter" && end?.resultText) {
       const entry = addHealEntry(next, {
         itemId: item.id,
@@ -271,6 +287,7 @@ export function HealPracticeChatView({
               before={end.checkinBefore}
               after={afterScore}
               onChange={setAfterScore}
+              setupKind={setupKindFromHealType(item.type)}
             />
           </div>
         ) : null}
@@ -308,52 +325,45 @@ export function HealPracticeChatView({
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-6xl flex-col px-4 sm:px-6 lg:flex-row lg:gap-8">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="pt-4">
-          <p className="text-[12px] font-semibold text-muted">
-            {title} · step {stepIndex + 1} of {steps.length}
-          </p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-            <div
-              className="h-full rounded-full bg-heal-accent transition-[width]"
-              style={{
-                width: `${((stepIndex + 1) / steps.length) * 100}%`,
-              }}
-            />
-          </div>
-        </div>
-        <div ref={scroller} className="mt-4 flex-1 space-y-3 overflow-y-auto pb-4">
-          {messages.map((m, i) => (
-            <div
-              key={`${i}-${m.role}`}
-              className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed ${
-                m.role === "user"
-                  ? "ml-auto bg-[color-mix(in_srgb,var(--heal-tint)_80%,white)] text-foreground"
-                  : "bg-transparent text-foreground"
-              }`}
+        <ChatThread
+          messages={messages}
+          showTyping={busy}
+          textSize="text-[15px]"
+          scrollRef={scroller}
+          composerPlacement="flex"
+          composerVariant="pill"
+          input={input}
+          onInputChange={setInput}
+          onSend={(text) => void send(text)}
+          composerBusy={busy}
+          composerPlaceholder="Type, or tap the mic and talk…"
+          scrollClassName="mt-4 pb-4"
+          composerClassName="sticky bottom-0 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2"
+          belowComposer={
+            <button
+              type="button"
+              className="mt-2 cursor-pointer text-[13px] font-semibold text-muted"
+              onClick={onClose}
             >
-              {m.text}
+              Leave practice
+            </button>
+          }
+          header={
+            <div className="pt-4">
+              <p className="text-[12px] font-semibold text-muted">
+                {title} · step {stepIndex + 1} of {steps.length}
+              </p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
+                <div
+                  className="h-full rounded-full bg-heal-accent transition-[width]"
+                  style={{
+                    width: `${((stepIndex + 1) / steps.length) * 100}%`,
+                  }}
+                />
+              </div>
             </div>
-          ))}
-          {busy ? (
-            <p className="text-[13px] text-muted">…</p>
-          ) : null}
-        </div>
-        <div className="sticky bottom-0 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2">
-          <StreamingChatComposer
-            value={input}
-            onChange={setInput}
-            onSend={send}
-            busy={busy}
-            placeholder="Type, or tap the mic and talk…"
-          />
-          <button
-            type="button"
-            className="mt-2 cursor-pointer text-[13px] font-semibold text-muted"
-            onClick={onClose}
-          >
-            Leave practice
-          </button>
-        </div>
+          }
+        />
       </div>
       <aside className="hidden w-72 shrink-0 border-l border-border py-6 pl-6 lg:block">
         {item.thoughtBehind?.thought ? (
@@ -427,6 +437,15 @@ function CreateMeditationButton({
   );
 }
 
+function historyMsgs(
+  messages: Msg[],
+): Array<{ role: "user" | "assistant"; text: string }> {
+  return messages
+    .filter((m) => m.text.trim())
+    .map((m) => ({ role: m.role, text: m.text }))
+    .slice(-40);
+}
+
 function thoughtRowsText(item: HealItem): string {
   const t = item.thoughtBehind;
   if (!t) return "";
@@ -434,6 +453,12 @@ function thoughtRowsText(item: HealItem): string {
     t.broughtUpBy ? `Brought up by: ${t.broughtUpBy}` : "",
     t.whereYouFeelIt ? `Where you feel it: ${t.whereYouFeelIt}` : "",
     t.stopsYouFrom ? `Stops you from: ${t.stopsYouFrom}` : "",
+    t.whoYouWereThen ? `Who you were then: ${t.whoYouWereThen}` : "",
+    t.whatYouDidntKnow ? `What you didn't know: ${t.whatYouDidntKnow}` : "",
+    t.whatYouMiss ? `What you miss: ${t.whatYouMiss}` : "",
+    t.whatYouDont ? `What you don't: ${t.whatYouDont}` : "",
+    t.whatYouWantToKeep ? `What you'd keep: ${t.whatYouWantToKeep}` : "",
+    t.whereBeliefFrom ? `Where the belief comes from: ${t.whereBeliefFrom}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -449,6 +474,18 @@ function fallbackOpening(
     return stepIndex === 0
       ? `What's the thought that keeps coming back about ${item.title}? Write it how it sounds in your head.`
       : "What brings that thought up?";
+  }
+  if (practiceId === "then_and_now") {
+    if (stepIndex === 0) {
+      return "Who were you back then? What was going on?";
+    }
+    if (stepIndex === 1) {
+      const who = item.thoughtBehind?.whoYouWereThen?.trim();
+      return who
+        ? `You said back then: “${who}”. What did you believe at the time, about yourself or what you had to do?`
+        : "What did you believe at the time, about yourself or what you had to do?";
+    }
+    return "What would you say to that version of you now?";
   }
   if (practiceId === "question_thought" && thought) {
     return `You said it feels like “${thought}”. Does that feel true right now?`;
