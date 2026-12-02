@@ -7,6 +7,11 @@ import { optionsAuth } from "./_shared/consciously-auth-http";
 import { corsHeadersForEvent } from "./_shared/consciously-auth-tokens";
 import { issueConsciouslySession } from "./_shared/consciously-session";
 import { getOrCreateUserByEmail } from "./_shared/consciously-users";
+import { isAlwaysNewEmail } from "./_shared/guest-account-types";
+import {
+  upsertAlwaysNewUserRow,
+  wipeAlwaysNewAccount,
+} from "./_shared/guest-seed";
 
 function json(
   event: APIGatewayProxyEventV2,
@@ -93,8 +98,25 @@ export async function handler(
         payload["cognito:username"].trim()) ||
       null;
 
-    const user = await getOrCreateUserByEmail(emailRaw, { cognitoSub });
-    const displayName = user.displayName || nameFromToken;
+    let user = await getOrCreateUserByEmail(emailRaw, { cognitoSub });
+
+    // Always-new test account: end other sessions, wipe to empty signup, then issue JWT.
+    if (isAlwaysNewEmail(emailRaw)) {
+      const row = await upsertAlwaysNewUserRow({ userId: user.userId });
+      await wipeAlwaysNewAccount(row.userId);
+      user = {
+        ...user,
+        userId: row.userId,
+        email: row.email,
+        displayName: "",
+        role: "user",
+        plan: "free",
+      };
+    }
+
+    const displayName = isAlwaysNewEmail(emailRaw)
+      ? ""
+      : user.displayName || nameFromToken;
     const needsProfileName = !Boolean(displayName?.trim());
 
     return issueConsciouslySession({

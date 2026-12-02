@@ -23,17 +23,21 @@ import {
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 import {
+  ALWAYS_NEW_EMAIL,
   guestEmailForIndex,
   guestLabelForIndex,
   DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
 } from "./_shared/guest-account-types";
 import {
   deleteGuestUserRow,
+  getAlwaysNewAccountStatus,
   listGuestUsers,
   markGuestReset,
   nextGuestIndex,
   seedGuestUserFromFixture,
+  upsertAlwaysNewUserRow,
   upsertGuestUserRow,
+  wipeAlwaysNewAccount,
   wipeGuestUserData,
 } from "./_shared/guest-seed";
 import {
@@ -147,8 +151,15 @@ export async function handler(
   try {
     if (method === "GET" && (!action || action === "list")) {
       const guests = await listGuestUsers();
+      let alwaysNew = null;
+      try {
+        alwaysNew = await getAlwaysNewAccountStatus();
+      } catch (e) {
+        console.error("admin-guest-accounts alwaysNew status", e);
+      }
       return json(event, 200, {
         guests,
+        alwaysNew,
         // Sonnet regenerate disabled — hand fixture is the source of truth.
         regenerateDisabled: true,
         regenerateEstimate: null,
@@ -263,18 +274,48 @@ export async function handler(
         });
       }
 
+      if (act === "ensure-always-new") {
+        const password = await getGuestAccountPassword();
+        const row = await upsertAlwaysNewUserRow();
+        await ensureGuestCognitoUser({
+          email: ALWAYS_NEW_EMAIL,
+          displayName: "New",
+          password,
+        });
+        await wipeAlwaysNewAccount(row.userId);
+        const status = await getAlwaysNewAccountStatus();
+        return json(event, 200, { ok: true, alwaysNew: status });
+      }
+
+      if (act === "wipe-always-new") {
+        const password = await getGuestAccountPassword();
+        const row = await upsertAlwaysNewUserRow();
+        await ensureGuestCognitoUser({
+          email: ALWAYS_NEW_EMAIL,
+          displayName: "New",
+          password,
+        });
+        await wipeAlwaysNewAccount(row.userId);
+        const status = await getAlwaysNewAccountStatus();
+        return json(event, 200, { ok: true, alwaysNew: status });
+      }
+
       if (act === "rotate-password") {
         const password = generateStrongPassword();
         await putGuestAccountPassword(password);
         const guests = await listGuestUsers();
-        await setPasswordOnAllGuestEmails(
-          guests.map((g) => g.email),
+        const emails = [...guests.map((g) => g.email), ALWAYS_NEW_EMAIL];
+        await setPasswordOnAllGuestEmails(emails, password);
+        // Ensure Cognito user exists for always-new.
+        await ensureGuestCognitoUser({
+          email: ALWAYS_NEW_EMAIL,
+          displayName: "New",
           password,
-        );
+        });
         return json(event, 200, {
           ok: true,
           password,
-          appliedTo: guests.map((g) => g.email),
+          appliedTo: emails,
         });
       }
 

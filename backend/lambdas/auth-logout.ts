@@ -1,5 +1,6 @@
 /**
  * Clear refresh session + cookies.
+ * Always-new test account also wipes cloud product data on sign-out.
  */
 
 import type {
@@ -7,7 +8,11 @@ import type {
   APIGatewayProxyStructuredResultV2,
 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { optionsAuth } from "./_shared/consciously-auth-http";
 import {
   corsHeadersForEvent,
@@ -16,6 +21,8 @@ import {
   sessionClearCookieHeaders,
   sha256Hex,
 } from "./_shared/consciously-auth-tokens";
+import { isAlwaysNewEmail } from "./_shared/guest-account-types";
+import { wipeAlwaysNewAccount } from "./_shared/guest-seed";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -59,10 +66,28 @@ export async function handler(
   if (refreshTable) {
     for (const raw of candidates) {
       try {
+        const tokenHash = sha256Hex(raw);
+        const got = await ddb.send(
+          new GetCommand({
+            TableName: refreshTable,
+            Key: { tokenHash },
+          }),
+        );
+        const email =
+          typeof got.Item?.email === "string" ? got.Item.email : null;
+        const userId =
+          typeof got.Item?.userId === "string" ? got.Item.userId : null;
+        if (isAlwaysNewEmail(email) && userId) {
+          try {
+            await wipeAlwaysNewAccount(userId);
+          } catch (e) {
+            console.error("auth-logout always-new wipe", e);
+          }
+        }
         await ddb.send(
           new DeleteCommand({
             TableName: refreshTable,
-            Key: { tokenHash: sha256Hex(raw) },
+            Key: { tokenHash },
           }),
         );
       } catch {

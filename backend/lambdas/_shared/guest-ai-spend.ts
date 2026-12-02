@@ -8,7 +8,7 @@ import {
   GetCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { isGuestEmail } from "./guest-account-types";
+import { isTestDemoEmail } from "./guest-account-types";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -17,13 +17,15 @@ export async function guestAiSpendBlocked(params: {
   userId?: string | null;
 }): Promise<{ blocked: boolean; spent?: number; limit?: number }> {
   const email = params.email?.trim().toLowerCase() ?? "";
-  if (!isGuestEmail(email)) return { blocked: false };
+  if (!isTestDemoEmail(email)) return { blocked: false };
   const users = process.env.USERS_TABLE_NAME?.trim();
   if (!users) return { blocked: false };
   const got = await ddb.send(
     new GetCommand({ TableName: users, Key: { email } }),
   );
-  if (got.Item?.isGuestAccount !== true) return { blocked: false };
+  if (got.Item?.isGuestAccount !== true && got.Item?.isAlwaysNewAccount !== true) {
+    return { blocked: false };
+  }
   const spent =
     typeof got.Item.aiSpendSinceResetUsd === "number"
       ? got.Item.aiSpendSinceResetUsd
@@ -41,7 +43,7 @@ export async function addGuestAiSpendUsd(params: {
   usd: number;
 }): Promise<void> {
   const email = params.email?.trim().toLowerCase() ?? "";
-  if (!isGuestEmail(email) || !(params.usd > 0)) return;
+  if (!isTestDemoEmail(email) || !(params.usd > 0)) return;
   const users = process.env.USERS_TABLE_NAME?.trim();
   if (!users) return;
   try {
@@ -51,7 +53,8 @@ export async function addGuestAiSpendUsd(params: {
         Key: { email },
         UpdateExpression:
           "SET aiSpendSinceResetUsd = if_not_exists(aiSpendSinceResetUsd, :z) + :u, updatedAt = :now",
-        ConditionExpression: "isGuestAccount = :t",
+        ConditionExpression:
+          "isGuestAccount = :t OR isAlwaysNewAccount = :t",
         ExpressionAttributeValues: {
           ":z": 0,
           ":u": params.usd,

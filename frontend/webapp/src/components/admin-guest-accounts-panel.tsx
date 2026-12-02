@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 import {
+  adminAlwaysNewEnsure,
+  adminAlwaysNewWipe,
   adminGuestAccountsCreate,
   adminGuestAccountsDelete,
   adminGuestAccountsList,
   adminGuestAccountsReset,
   adminGuestAccountsRotatePassword,
   adminGuestAccountsSignInAs,
+  type AdminAlwaysNewAccountRow,
   type AdminGuestAccountRow,
 } from "@/lib/medimade-api";
 
 export function AdminGuestAccountsPanel() {
   const [guests, setGuests] = useState<AdminGuestAccountRow[]>([]);
+  const [alwaysNew, setAlwaysNew] = useState<AdminAlwaysNewAccountRow | null>(
+    null,
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rotatedPassword, setRotatedPassword] = useState<string | null>(null);
@@ -19,6 +25,7 @@ export function AdminGuestAccountsPanel() {
   async function refresh() {
     const data = await adminGuestAccountsList();
     setGuests(data.guests);
+    setAlwaysNew(data.alwaysNew);
   }
 
   useEffect(() => {
@@ -28,6 +35,7 @@ export function AdminGuestAccountsPanel() {
         const data = await adminGuestAccountsList();
         if (cancelled) return;
         setGuests(data.guests);
+        setAlwaysNew(data.alwaysNew);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load guests");
@@ -58,9 +66,9 @@ export function AdminGuestAccountsPanel() {
       <div>
         <h1 className="text-xl font-semibold text-foreground">Guest accounts</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          Sam demo accounts for screenshots and testing. Each resets from the
-          committed fixture; Regenerate rebuilds that fixture from the outline
-          with Sonnet.
+          Sam demo accounts for screenshots and testing, plus{" "}
+          <code className="text-xs">new@consciously.live</code> which always
+          wipes to a brand-new signup.
         </p>
       </div>
 
@@ -80,6 +88,68 @@ export function AdminGuestAccountsPanel() {
           <code className="select-all font-mono">{rotatedPassword}</code>
         </p>
       ) : null}
+
+      <section className="rounded-lg border border-border p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">
+              new@consciously.live · always new
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              Same password as guest accounts. Never seeded. Wipes on every
+              sign-in and sign-out.
+            </p>
+            {alwaysNew ? (
+              <p className="mt-2 text-xs text-muted">
+                Session:{" "}
+                {alwaysNew.activeSession ? (
+                  <span className="font-medium text-foreground">active</span>
+                ) : (
+                  "idle"
+                )}
+                {alwaysNew.lastWipeAt
+                  ? ` · last wipe ${new Date(alwaysNew.lastWipeAt).toLocaleString()}`
+                  : " · never wiped"}
+                {" · "}AI $
+                {Number(alwaysNew.aiSpendSinceResetUsd || 0).toFixed(2)} / $
+                {Number(alwaysNew.aiSpendLimitUsd || 0).toFixed(2)}
+              </p>
+            ) : (
+              <p className="mt-2 text-xs text-muted">
+                Not provisioned yet — Ensure creates Cognito + empty Users row.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              className="rounded-full border border-border px-3 py-1.5 text-sm disabled:opacity-50"
+              onClick={() =>
+                run("ensure-new", async () => {
+                  await adminAlwaysNewEnsure();
+                  setMessage("Ensured new@consciously.live (wiped empty).");
+                })
+              }
+            >
+              {busy === "ensure-new" ? "Ensuring…" : "Ensure account"}
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              className="rounded-full bg-selected px-3 py-1.5 text-sm font-medium text-on-selected disabled:opacity-50"
+              onClick={() =>
+                run("wipe-new", async () => {
+                  await adminAlwaysNewWipe();
+                  setMessage("Wiped new@consciously.live.");
+                })
+              }
+            >
+              {busy === "wipe-new" ? "Wiping…" : "Wipe now"}
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="flex flex-wrap gap-2">
         <button
@@ -109,7 +179,6 @@ export function AdminGuestAccountsPanel() {
         >
           {busy === "rotate" ? "Rotating…" : "Rotate password"}
         </button>
-        {/* Sonnet regenerate disabled — hand fixture is edited in-repo. */}
         <span className="rounded-full border border-dashed border-border px-3 py-1.5 text-sm text-muted">
           Regenerate data (disabled — hand fixture)
         </span>
@@ -129,7 +198,7 @@ export function AdminGuestAccountsPanel() {
             {guests.length === 0 ? (
               <tr>
                 <td className="px-3 py-4 text-muted" colSpan={4}>
-                  No guest accounts yet. Create Guest 01 to start.
+                  No Sam guest accounts yet. Create Guest 01 to start.
                 </td>
               </tr>
             ) : (

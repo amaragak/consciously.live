@@ -21,7 +21,11 @@ export function emailProvider(): EmailProvider {
 }
 
 function isGuestDemoEmail(email: string): boolean {
-  return /^guest(?:0*[1-9]\d*)?@consciously\.live$/i.test(email.trim());
+  const e = email.trim().toLowerCase();
+  return (
+    /^guest(?:0*[1-9]\d*)?@consciously\.live$/.test(e) ||
+    e === "new@consciously.live"
+  );
 }
 
 /** Send from the configured provider and sender. Throws on failure. */

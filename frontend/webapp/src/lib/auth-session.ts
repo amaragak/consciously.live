@@ -11,6 +11,13 @@
  */
 
 import { HAS_SESSION_HINT_COOKIE } from "@/lib/auth-hint-cookie";
+import {
+  ALWAYS_NEW_EMAIL,
+  isAlwaysNewAccountEmail,
+  wipeAlwaysNewLocalDeviceData,
+} from "@/lib/always-new-account";
+
+export { ALWAYS_NEW_EMAIL, isAlwaysNewAccountEmail };
 
 const EMAIL_KEY = "mm_session_email_v1";
 const DISPLAY_NAME_KEY = "mm_session_display_name_v1";
@@ -302,11 +309,16 @@ export function isDemoGuestAccount(): boolean {
   return isDemoGuestAccountEmail(getMedimadeSessionEmail());
 }
 
+export function isAlwaysNewAccount(): boolean {
+  return isAlwaysNewAccountEmail(getMedimadeSessionEmail());
+}
+
 export function isMedimadeGuestAccount(): boolean {
   const email = getMedimadeSessionEmail()?.trim().toLowerCase();
   return (
     email === MEDIMADE_GUEST_ACCOUNT_EMAIL.toLowerCase() ||
-    isDemoGuestAccountEmail(email)
+    isDemoGuestAccountEmail(email) ||
+    isAlwaysNewAccountEmail(email)
   );
 }
 
@@ -342,6 +354,10 @@ export function setMedimadeSession(
   try {
     const jwt = normalizeStoredJwt(token);
     if (!jwt) return;
+    // Always-new: clear leftover device state before the session sticks.
+    if (isAlwaysNewAccountEmail(email)) {
+      wipeAlwaysNewLocalDeviceData(email!);
+    }
     memoryAccessJwt = jwt;
     writeStorage(LEGACY_GUEST_KEY, null);
     writeStorage(ACCESS_JWT_KEY, jwt);
@@ -396,6 +412,10 @@ export function reconcileMedimadeSessionWithApiBase(apiBase: string): void {
 export function clearMedimadeSession(): void {
   if (typeof window === "undefined") return;
   const refreshForLogout = getMedimadeRefreshToken();
+  const emailBefore = getMedimadeSessionEmail();
+  if (isAlwaysNewAccountEmail(emailBefore)) {
+    wipeAlwaysNewLocalDeviceData(emailBefore!);
+  }
   memoryAccessJwt = null;
   clearAccessRefreshTimer();
   try {
@@ -435,6 +455,7 @@ export function clearMedimadeSession(): void {
       }
     });
   // Best-effort server logout (clears HttpOnly refresh cookie + Dynamo row).
+  // For new@ this also triggers the server-side product wipe.
   void import("@/lib/medimade-api")
     .then((m) => m.logoutMedimadeSessionRemote(refreshForLogout))
     .catch(() => {

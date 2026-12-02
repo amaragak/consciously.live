@@ -6,6 +6,10 @@ export const GUEST_EMAIL_DOMAIN = "consciously.live";
 export const GUEST_EMAIL_LOCAL_PRIMARY = "guest";
 export const DEFAULT_GUEST_AI_SPEND_LIMIT_USD = 5;
 
+/** Always-empty test account — wipe on every sign-in/out (never Sam-seeded). */
+export const ALWAYS_NEW_EMAIL = `new@${GUEST_EMAIL_DOMAIN}`;
+export const DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD = 5;
+
 export type GuestUserRecord = {
   email: string;
   userId: string;
@@ -123,4 +127,14 @@ export function guestLabelForIndex(index: number): string {
 export function isGuestEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return parseGuestIndexFromEmail(email) != null;
+}
+
+export function isAlwaysNewEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === ALWAYS_NEW_EMAIL;
+}
+
+/** Sam guests + always-new — shared test exclusions (mail, spend caps, etc.). */
+export function isTestDemoEmail(email: string | null | undefined): boolean {
+  return isGuestEmail(email) || isAlwaysNewEmail(email);
 }

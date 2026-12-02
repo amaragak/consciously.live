@@ -5641,6 +5641,17 @@ export type AdminGuestAccountRow = {
   aiSpendSinceResetUsd: number;
 };
 
+export type AdminAlwaysNewAccountRow = {
+  email: string;
+  userId: string;
+  displayName: string;
+  guestLabel: string;
+  lastWipeAt: string | null;
+  aiSpendLimitUsd: number;
+  aiSpendSinceResetUsd: number;
+  activeSession: boolean;
+};
+
 export type AdminGuestRegenerateEstimate = {
   estimatedInputTokens: number;
   estimatedOutputTokens: number;
@@ -5650,6 +5661,7 @@ export type AdminGuestRegenerateEstimate = {
 
 export async function adminGuestAccountsList(): Promise<{
   guests: AdminGuestAccountRow[];
+  alwaysNew: AdminAlwaysNewAccountRow | null;
   regenerateEstimate: AdminGuestRegenerateEstimate | null;
 }> {
   const base = getMedimadeApiBase();
@@ -5659,14 +5671,32 @@ export async function adminGuestAccountsList(): Promise<{
   });
   const data = (await res.json()) as {
     guests?: AdminGuestAccountRow[];
+    alwaysNew?: AdminAlwaysNewAccountRow | null;
     regenerateEstimate?: AdminGuestRegenerateEstimate;
     error?: string;
   };
   if (!res.ok) throw new Error(data.error ?? res.statusText);
   return {
     guests: Array.isArray(data.guests) ? data.guests : [],
+    alwaysNew: data.alwaysNew ?? null,
     regenerateEstimate: data.regenerateEstimate ?? null,
   };
+}
+
+export async function adminAlwaysNewWipe(): Promise<AdminAlwaysNewAccountRow | null> {
+  const data = await adminGuestAccountsPost({ action: "wipe-always-new" });
+  const row = data.alwaysNew;
+  return row && typeof row === "object"
+    ? (row as AdminAlwaysNewAccountRow)
+    : null;
+}
+
+export async function adminAlwaysNewEnsure(): Promise<AdminAlwaysNewAccountRow | null> {
+  const data = await adminGuestAccountsPost({ action: "ensure-always-new" });
+  const row = data.alwaysNew;
+  return row && typeof row === "object"
+    ? (row as AdminAlwaysNewAccountRow)
+    : null;
 }
 
 async function adminGuestAccountsPost(

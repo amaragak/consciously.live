@@ -15,6 +15,8 @@ import {
 import { randomUUID } from "crypto";
 import type { GuestUserRecord } from "./guest-account-types";
 import {
+  ALWAYS_NEW_EMAIL,
+  DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD,
   DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
   guestEmailForIndex,
   guestLabelForIndex,
@@ -37,6 +39,8 @@ function tables() {
     assistantChat: process.env.ASSISTANT_CHAT_TABLE_NAME?.trim() || "",
     analytics: process.env.MEDITATION_ANALYTICS_TABLE_NAME?.trim() || "",
     insights: process.env.JOURNAL_INSIGHTS_TABLE_NAME?.trim() || "",
+    habits: process.env.HABITS_TABLE_NAME?.trim() || "",
+    refresh: process.env.REFRESH_TABLE_NAME?.trim() || "",
   };
 }
 
@@ -236,6 +240,198 @@ export async function wipeGuestUserData(userId: string): Promise<void> {
   if (t.assistantChat) await deleteAllForPk(t.assistantChat, userId);
   if (t.insights) await deleteAllForPk(t.insights, userId);
   if (t.analytics) await deleteAllForPk(t.analytics, `USER#${userId}`);
+  if (t.habits) await deleteAllForPk(t.habits, userId);
+}
+
+/** Refresh tokens are keyed by hash — scan by userId (same as account-delete). */
+export async function deleteRefreshTokensForUser(userId: string): Promise<void> {
+  const refresh = tables().refresh;
+  if (!refresh) return;
+  let start: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new ScanCommand({
+        TableName: refresh,
+        FilterExpression: "userId = :u",
+        ExpressionAttributeValues: { ":u": userId },
+        ProjectionExpression: "tokenHash",
+        ExclusiveStartKey: start,
+      }),
+    );
+    const hashes = (page.Items ?? [])
+      .map((it) => it.tokenHash)
+      .filter((h): h is string => typeof h === "string" && Boolean(h));
+    for (let i = 0; i < hashes.length; i += 25) {
+      const chunk = hashes.slice(i, i + 25);
+      await ddb.send(
+        new BatchWriteCommand({
+          RequestItems: {
+            [refresh]: chunk.map((tokenHash) => ({
+              DeleteRequest: { Key: { tokenHash } },
+            })),
+          },
+        }),
+      );
+    }
+    start = page.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (start);
+}
+
+export type AlwaysNewAccountRow = {
+  email: string;
+  userId: string;
+  displayName: string;
+  isGuestAccount: true;
+  isTestAccount: true;
+  isAlwaysNewAccount: true;
+  guestLabel: string;
+  lastWipeAt: string | null;
+  aiSpendLimitUsd: number;
+  aiSpendSinceResetUsd: number;
+  activeSession: boolean;
+};
+
+export async function upsertAlwaysNewUserRow(params?: {
+  userId?: string;
+  aiSpendLimitUsd?: number;
+}): Promise<AlwaysNewAccountRow> {
+  const { users } = tables();
+  if (!users) throw new Error("USERS_TABLE_NAME is not set");
+  const email = ALWAYS_NEW_EMAIL;
+  const now = new Date().toISOString();
+  const existing = await ddb.send(
+    new GetCommand({ TableName: users, Key: { email } }),
+  );
+  const userId =
+    (typeof existing.Item?.userId === "string" && existing.Item.userId.trim()) ||
+    params?.userId ||
+    randomUUID();
+  const row = {
+    email,
+    userId,
+    // Empty name so the app treats this as a brand-new signup.
+    displayName: "",
+    createdAt:
+      typeof existing.Item?.createdAt === "string"
+        ? existing.Item.createdAt
+        : now,
+    updatedAt: now,
+    isGuestAccount: true as const,
+    isTestAccount: true as const,
+    isAlwaysNewAccount: true as const,
+    guestIndex: 0,
+    guestLabel: "always new",
+    lastResetAt:
+      typeof existing.Item?.lastResetAt === "string"
+        ? existing.Item.lastResetAt
+        : null,
+    lastWipeAt:
+      typeof existing.Item?.lastWipeAt === "string"
+        ? existing.Item.lastWipeAt
+        : null,
+    aiSpendLimitUsd:
+      typeof params?.aiSpendLimitUsd === "number"
+        ? params.aiSpendLimitUsd
+        : typeof existing.Item?.aiSpendLimitUsd === "number"
+          ? existing.Item.aiSpendLimitUsd
+          : DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD,
+    aiSpendSinceResetUsd:
+      typeof existing.Item?.aiSpendSinceResetUsd === "number"
+        ? existing.Item.aiSpendSinceResetUsd
+        : 0,
+    role: "user",
+    plan: "free",
+    // Fresh signup: no onboarding progress.
+    appSettings: {},
+  };
+  await ddb.send(new PutCommand({ TableName: users, Item: row }));
+  return {
+    email: row.email,
+    userId: row.userId,
+    displayName: row.displayName,
+    isGuestAccount: true,
+    isTestAccount: true,
+    isAlwaysNewAccount: true,
+    guestLabel: row.guestLabel,
+    lastWipeAt: row.lastWipeAt,
+    aiSpendLimitUsd: row.aiSpendLimitUsd,
+    aiSpendSinceResetUsd: row.aiSpendSinceResetUsd,
+    activeSession: false,
+  };
+}
+
+async function countActiveRefreshSessions(userId: string): Promise<number> {
+  const refresh = tables().refresh;
+  if (!refresh) return 0;
+  let count = 0;
+  let start: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new ScanCommand({
+        TableName: refresh,
+        FilterExpression: "userId = :u",
+        ExpressionAttributeValues: { ":u": userId },
+        ProjectionExpression: "tokenHash",
+        ExclusiveStartKey: start,
+      }),
+    );
+    count += page.Items?.length ?? 0;
+    start = page.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (start);
+  return count;
+}
+
+export async function getAlwaysNewAccountStatus(): Promise<AlwaysNewAccountRow> {
+  const row = await upsertAlwaysNewUserRow();
+  const active = (await countActiveRefreshSessions(row.userId)) > 0;
+  return { ...row, activeSession: active };
+}
+
+/**
+ * Wipe product data + sessions + spend for new@ — leave Cognito identity.
+ * Never seeds the Sam fixture.
+ */
+export async function wipeAlwaysNewAccount(userId: string): Promise<void> {
+  await wipeGuestUserData(userId);
+  await deleteRefreshTokensForUser(userId);
+  const { users } = tables();
+  if (!users) return;
+  const got = await ddb.send(
+    new GetCommand({ TableName: users, Key: { email: ALWAYS_NEW_EMAIL } }),
+  );
+  const now = new Date().toISOString();
+  const base = got.Item ?? {
+    email: ALWAYS_NEW_EMAIL,
+    userId,
+    createdAt: now,
+  };
+  await ddb.send(
+    new PutCommand({
+      TableName: users,
+      Item: {
+        ...base,
+        email: ALWAYS_NEW_EMAIL,
+        userId,
+        displayName: "",
+        updatedAt: now,
+        isGuestAccount: true,
+        isTestAccount: true,
+        isAlwaysNewAccount: true,
+        guestIndex: 0,
+        guestLabel: "always new",
+        lastWipeAt: now,
+        lastResetAt: now,
+        aiSpendSinceResetUsd: 0,
+        aiSpendLimitUsd:
+          typeof base.aiSpendLimitUsd === "number"
+            ? base.aiSpendLimitUsd
+            : DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD,
+        role: "user",
+        plan: "free",
+        appSettings: {},
+      },
+    }),
+  );
 }
 
 export async function seedGuestUserFromFixture(params: {

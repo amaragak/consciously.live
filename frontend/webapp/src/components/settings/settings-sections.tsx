@@ -36,6 +36,7 @@ import {
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
   getMedimadeSessionUserId,
+  isAlwaysNewAccount,
   isDemoGuestAccount,
   isMedimadeGuestAccount,
   setMedimadeSession,
@@ -505,7 +506,9 @@ function AccountSection({ settings, onPatch }: SectionProps) {
           <button
             type="button"
             disabled={
-              settingsRowDisabled("account.changeEmail") || isDemoGuestAccount()
+              settingsRowDisabled("account.changeEmail") ||
+              isDemoGuestAccount() ||
+              isAlwaysNewAccount()
             }
             className="rounded-full border border-border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -523,8 +526,8 @@ function AccountSection({ settings, onPatch }: SectionProps) {
         settingsKey="account.changePassword"
         title="Password"
         helper={
-          isDemoGuestAccount()
-            ? "Guest demo passwords are managed in Admin › Guest accounts."
+          isDemoGuestAccount() || isAlwaysNewAccount()
+            ? "Test-account passwords are managed in Admin › Guest accounts."
             : passwordEnabled
               ? "Change the password you use to sign in."
               : cognitoEnabled
@@ -535,7 +538,10 @@ function AccountSection({ settings, onPatch }: SectionProps) {
           <button
             type="button"
             disabled={
-              isDemoGuestAccount() || !passwordEnabled || !email
+              isDemoGuestAccount() ||
+              isAlwaysNewAccount() ||
+              !passwordEnabled ||
+              !email
             }
             className="rounded-full border border-border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => setPasswordOpen((v) => !v)}

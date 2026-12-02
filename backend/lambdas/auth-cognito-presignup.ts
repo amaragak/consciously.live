@@ -22,11 +22,12 @@ export async function handler(event: PreSignUpEvent): Promise<PreSignUpEvent> {
   if (event.userName?.includes("@")) {
     event.userName = event.userName.trim().toLowerCase();
   }
-  // Password guest demos (guest@ / guest02@…) skip verification — never real sign-ups.
-  const guest =
+  // Password guest demos + always-new test account skip verification.
+  const testDemo =
     typeof email === "string" &&
-    /^guest(?:0*[1-9]\d*)?@consciously\.live$/.test(email);
-  if (guest) {
+    (/^guest(?:0*[1-9]\d*)?@consciously\.live$/.test(email) ||
+      email === "new@consciously.live");
+  if (testDemo) {
     event.response.autoConfirmUser = true;
     event.response.autoVerifyEmail = true;
   }
