@@ -167,6 +167,36 @@ const COVERAGE_PIECE_SCHEMA = {
   },
 } as const;
 
+/** How named feelings are used in the product (consciously-heal-feelings-naming). */
+const QUALITIES_NAMING_FOR_PRODUCT =
+  'The feelings you name will be shown to the user as "The feelings to find again", on the item page and as chips on the Heal overview. They will be asked about over time ("Lately, have you found these feelings again in …?"), and the user will mark each one Not yet, Coming back or Back. So name each one as the feeling itself, in the user\'s own terms, without the person, place or activity it came from. It should be something the user could find again in many ways, including in themselves. Don\'t steer toward replacing what was lost; for a loss or a break-up especially, never imply that a new person fills the gap. Keep each one short enough to read as a chip.';
+
+/** Moving on vs Carrying it page decision (consciously-heal-carrying-it-v2). */
+const HEAL_PAGE_KIND_DECISION = `Decide which page this item gets.
+Moving on: the user can heal by finding again, elsewhere, the good that this thing gave them.
+Carrying it: what happened is so serious that asking the user to find that good elsewhere would be wrong or hurtful.
+Ask yourself: would suggesting they find a replacement for what they lost feel dismissive of what happened to them? If yes, or if you're unsure, choose Carrying it.
+
+Carrying it, for example: raped, sexually assaulted or sexually abused, at any age; domestic abuse, including emotional or coercive control; physically attacked, robbed with violence, stalked; abused or neglected as a child; a parent, partner, child, sibling or close friend died; a miscarriage, stillbirth or the loss of a baby; their own serious illness or a serious diagnosis; a close relative's serious illness (e.g. a parent with dementia, a partner with cancer); a regret tied to one of these (e.g. "I didn't visit my dad before he died").
+
+Moving on, for example: a break-up, divorce or being cheated on (but domestic abuse is Carrying it); losing a job, a business that failed, missed opportunities; a falling-out with a friend or family member; a regret about a choice they made (e.g. cancelling a studio booking, leaving a course); moving away from somewhere they loved; the death of a pet, unless the user describes it as devastating.
+
+When it's borderline, the user's own words decide: a burglary with no one hurt is Moving on, but if they say they no longer feel safe at home it's Carrying it; bullying at school is Moving on if they look back on it lightly, Carrying it if it was sustained and still affects them; a break-up is Moving on, but if they describe being controlled, threatened or hurt it's Carrying it.
+
+Never tell the user which page you chose or why, and never name a category to them.`;
+
+const CARRYING_CHAT_RULES = `Carrying-it chat rules (Talk it through and exercises on a sensitive item):
+- Believe them, and never question their account.
+- Say plainly that it wasn't their fault.
+- Never ask for details of what happened.
+- Never mention forgiving, reporting or confronting anyone unless they raise it first.
+- Never suggest anything involving the person who did it.
+- Never add details they didn't give.
+- Ask one question at a time, and it's fine to just listen.
+- For a death or an illness: no "moving on" framing, and no medical advice.
+- Offer support from the directory once, at a fitting moment, and never on every message.
+- If a moving-on item later turns out to be serious (e.g. abuse comes up), set sensitive true / pageKind carrying_it silently. Never switch carrying_it back to moving_on — only the user can.`;
+
 const FIND_THOUGHT_TOOL = {
   name: "heal_find_thought_turn",
   description:
@@ -174,21 +204,32 @@ const FIND_THOUGHT_TOOL = {
   input_schema: {
     type: "object",
     additionalProperties: false,
-    required: ["reply", "done", "coverage"],
+    required: ["reply", "done", "coverage", "sensitive"],
     properties: {
       reply: {
         type: "string",
         description:
-          "User-facing message. One question max in **bold** on its own line, or the short confirm line when done.",
+          "User-facing message. One question max in **bold** on its own line, or the short confirm line when done. For carrying-it first reply: belief + not their fault + don't have to share more — do NOT invent phone numbers (the app shows the support card).",
       },
       done: {
         type: "boolean",
-        description: "True when ready to show the confirm card.",
+        description:
+          "True when ready to show the confirm card. For carrying-it: true after they choose Just keep a space (or finish Talk now keep-a-space), with Name/Kind/When only.",
+      },
+      sensitive: {
+        type: "boolean",
+        description:
+          "True from the first turn you decide Carrying it. Stay true for the rest of this setup. False for Moving on.",
+      },
+      carryingKind: {
+        type: "string",
+        description:
+          "When sensitive: assault | abuse | loss | illness. Empty when Moving on.",
       },
       inferredKind: {
         type: "string",
         description:
-          "Optional: regret | breakup | loss | self_doubt | other when kind is clearer from their words.",
+          "Optional Moving-on kind: regret | breakup | loss | self_doubt | worry. Never other/Anything else — if nothing fits, leave empty (kindless).",
       },
       card: {
         type: "object",
@@ -215,7 +256,8 @@ const FIND_THOUGHT_TOOL = {
           qualities: {
             type: "array",
             description:
-              "Regret/loss: 2–4 short feeling-based quality labels (tidied), e.g. Higher fulfilment.",
+              "Regret/loss: 2–4 short feeling-based quality labels (tidied), e.g. Feeling at home, Following my path — not tied to a person, place or activity. " +
+              QUALITIES_NAMING_FOR_PRODUCT,
             items: { type: "string" },
           },
           fillItIdea: {
@@ -227,6 +269,16 @@ const FIND_THOUGHT_TOOL = {
             type: "string",
             description:
               "Approximate when it happened, e.g. 'about three years ago' or 'since January'. Empty if unknown.",
+          },
+          sensitive: {
+            type: "boolean",
+            description:
+              "True for Carrying it (sensitive) page. False for Moving on. Required when done is true.",
+          },
+          carryingKind: {
+            type: "string",
+            description:
+              "When sensitive: assault | abuse | loss | illness. Empty when Moving on.",
           },
         },
       },
@@ -548,13 +600,13 @@ export async function handler(
         [
           system,
           "Read the name and the first update. Return JSON only.",
-          "type is one of grief, heartbreak, regret, resentment, pattern, recurring_thought, belief, fear, shame, other.",
+          "type is one of grief, heartbreak, regret, resentment, pattern, recurring_thought, belief, fear, shame, self_doubt, worry. Never other — if nothing fits, use empty string for kindless.",
           "badDayText is one or two sentences copied verbatim from the update: the strongest self-judgement or belief. goodDayText is a sentence copied verbatim that is kinder or more hopeful, or null.",
           "canDo is yes, no, or not_sure.",
           "exercises is 10 ranked questions. At least one quotes or refers to something specific they wrote.",
           "If the note lists obstacles and life areas, a question may refer to one of them. badDayText and goodDayText still have to be copied from the note itself.",
           canDoRule("not_sure"),
-          '{"type":"other","badDayText":"","goodDayText":null,"canDo":"not_sure","exercises":[""]}',
+          '{"type":"self_doubt","badDayText":"","goodDayText":null,"canDo":"not_sure","exercises":[""]}',
         ].join(" "),
         `Name: ${name}\n\nWhat happened:\n${update}`,
         1400,
@@ -664,6 +716,7 @@ export async function handler(
       const userText = str(body.userText, 2000);
       const isOpening = body.opening === true || !userText;
       const chipOnly = body.chip === true;
+      const itemSensitive = body.sensitive === true;
       const { tone, intention } = await loadHealChatPreprompts();
 
       if (practiceId === "find_thought") {
@@ -709,7 +762,9 @@ export async function handler(
           whoYouWereThen:
             'whoYouWereThen ask: "Thinking back, who were you then? What was going on for you?"',
           whatItMeant:
-            'whatItMeant — SPECIFIC FIRST. Name the concrete thing this item is about (the studio trip, Mexico, the person, the moment) — not the broad category (music, calling, life). Example: regret about cancelling a studio → "**What did that studio trip mean to you, deep down?**" or "**What would saying yes to Mexico have meant for you?**" — NOT "What did making music mean to you?". Optional one-line framing before the question is OK ("Moving on doesn\'t mean forgetting it…"). After they answer the specific question, you MAY ask ONE separate follow-up about the bigger thing only if it adds something (e.g. "**And music itself, what does it mean to you?**") — never in the same message. Do not mark whatItMeant covered until you have finished with this piece (specific answer, and the bigger follow-up if you asked it). Then name 2–4 qualities from BOTH answers into card.qualities / cardOwn.qualities, plus card.whatItMeant. No leading interpretations: never attribute a belief they did not say.',
+            'whatItMeant — SPECIFIC FIRST. Name the concrete thing this item is about (the studio trip, Mexico, the person, the moment) — not the broad category (music, calling, life). Example: regret about cancelling a studio → "**What did that studio trip mean to you, deep down?**" or "**What would saying yes to Mexico have meant for you?**" — NOT "What did making music mean to you?". Optional one-line framing before the question is OK ("Moving on doesn\'t mean forgetting it…"). After they answer the specific question, you MAY ask ONE separate follow-up about the bigger thing only if it adds something (e.g. "**And music itself, what does it mean to you?**") — never in the same message. Do not mark whatItMeant covered until you have finished with this piece (specific answer, and the bigger follow-up if you asked it). Then name 2–4 qualities from BOTH answers into card.qualities / cardOwn.qualities, plus card.whatItMeant. No leading interpretations: never attribute a belief they did not say. ' +
+            QUALITIES_NAMING_FOR_PRODUCT +
+            ' Where the source was mentioned, it stays in What you said / card.whatItMeant. Only the feeling\'s name drops it.',
           aWayToFillIt:
             'aWayToFillIt (optional; label: "Where you\'re finding these feelings") — ask once: **Has anything since given you even a bit of that feeling?** Prefer naming a missing quality when you have one. If they name something: optional one short follow-up on THIS piece only ("What was it about that?" / "Does that feel true, or more of a stretch?"), then set aWayToFillIt covered with their idea in card.fillItIdea. If they say no / nothing / skip: set aWayToFillIt covered with extract "skipped", leave fillItIdea empty. Never propose an idea yourself. Never ask them to assign the idea to a specific feeling. Never ask further questions after this piece is done — go to the confirm card.',
           whatYouMiss: 'whatYouMiss ask: "What do you miss?"',
@@ -738,7 +793,10 @@ export async function handler(
               ? "You are helping them update something they're already carrying (Heal › Update)."
               : "You are helping them name something they're carrying (Heal › New).",
             "Sensitive content is normal here: break-ups, affairs, sex, money problems, shame. Treat it as ordinary Heal material. Respond plainly. Never stall, deflect, moralise, or refuse because of the topic.",
-            "This chat always moves toward the confirm card. Every reply either asks for the next missing piece or shows the card. Never open-ended venting.",
+            HEAL_PAGE_KIND_DECISION,
+            "If you decide Carrying it (sensitive=true): NO checklist strip and NO questions about what happened / how it feels / what it stopped. First reply: believe them; say it wasn't their fault; say they don't have to share more than they want; show support once for their country/situation (do not invent a phone number — the app attaches the card); ask Talk now or Just keep a space as two chips. Item card has only Name, Kind (assault|abuse|loss|illness) and When — all editable. Suggest a plain non-graphic name (e.g. What happened to me). Looks right saves and returns: \"Whenever you come back, you can talk it through, or not. It's up to you.\"",
+            CARRYING_CHAT_RULES,
+            "This chat always moves toward the confirm card (or the carrying-it keep-a-space card). Every reply either asks for the next missing piece or shows the card. Never open-ended venting.",
             "Never write: \"Say a bit more in your own words\", \"I'm here\", or similar stalling. If an answer is short but usable, take it and move on.",
             "No em dashes in replies. Use a period or comma instead.",
             isUpdate
@@ -764,15 +822,18 @@ export async function handler(
             "One question max, in **bold** on its own line (blank line before the bold question). Brief human reaction OK. Do not restate their words in full.",
             "Once EVERY required strip piece is covered (including optional aWayToFillIt answered or skipped), the next turn MUST be done:true with the confirm card. No further questions after the strip is full.",
             `When all required pieces are covered, or after ${isUpdate ? 6 : 5} assistant follow-ups already in the chat, finish with the card.`,
-            "What it meant (regret/loss): only after every earlier required piece is covered. Ask about the SPECIFIC opportunity/person/event first; optional bigger-category follow-up in a later turn only. Qualities are short feeling labels (2–4) drawn from both answers, tidied like card wording — e.g. \"Higher fulfilment\", \"Self-actualisation\", \"Following my path in music and life\". Never invent qualities they didn't imply. Never put words in their mouth (no \"that's a big belief that you're not meant to…\").",
+            "What it meant (regret/loss): only after every earlier required piece is covered. Ask about the SPECIFIC opportunity/person/event first; optional bigger-category follow-up in a later turn only. Qualities are short feeling labels (2–4) drawn from both answers, tidied like card wording — e.g. \"Feeling at home\", \"Following my path\", \"Higher fulfilment\". Never invent qualities they didn't imply. Never put words in their mouth (no \"that's a big belief that you're not meant to…\").",
+            QUALITIES_NAMING_FOR_PRODUCT,
+            "Qualities naming rules: only newly named or suggested feelings. Never change feelings the user has already confirmed or edited on an existing item (keep prior card.qualities / qualitiesOwn when they already set them). If the user wants to keep a source in the wording, keep it as they wrote it — \"Use my own words\" still overrides tidying. Where the source was mentioned, it stays in What you said / card.whatItMeant; only the feeling's name drops it.",
             "aWayToFillIt is the last strip piece for regret/loss (optional). Skip → covered with extract \"skipped\". Idea → covered with extract of their idea + card.fillItIdea. Then immediately the confirm card.",
             "done requires: all required strip pieces covered. For regret/loss, card.qualities must have 2–4 labels when whatItMeant is covered.",
             "card = TIDIED summary (shown by default): short clean line per field; fix grammar and spelling; drop filler; keep emotional weight — not clinical. Examples: \"At bad times, and most nights, three years on\" → \"Most nights, and on bad days\". \"Money fear is not a good reason to skip a soul decision, especially when I had the money\" → \"Fear about money isn't a reason to give up something that mattered this much, especially when I could afford it\".",
             "Tidy, never harsher: keep the weight of what they said, but never use stronger or harsher words than they did. Example: \"it wasn't what it could have been\" must NOT become \"I wrecked the album\". Soften grammar, don't escalate blame.",
             "card.thought stays first person in their voice (e.g. \"I threw away my calling out of fear.\").",
-            "cardOwn = their own words: for each field, the most fitting phrase from the chat, lightly trimmed — not the whole message, not rewritten into tidy prose.",
+            "cardOwn = their own words: for each field, the most fitting phrase from the chat, lightly trimmed — not the whole message, not rewritten into tidy prose. For qualitiesOwn, prefer their phrasing of the feeling itself; if they insist on keeping a person/place/activity in the feeling name, keep that in qualitiesOwn.",
             "card / cardOwn fields: name, thought, whenItHits, stopsYouFrom, whereYouFeelIt (empty if unused), plus kind extras when relevant, plus whatItMeant + qualities (regret/loss), plus fillItIdea when they gave one.",
-            "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|self_doubt|other.",
+            "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|self_doubt|worry (or assault|abuse|illness when carrying it). Never other/Anything else — if nothing fits, leave inferredKind empty (kindless).",
+            "When done is true, set card.sensitive from the page decision. If prior card was sensitive true, keep sensitive true (never downgrade). For carrying-it done cards, qualities may be empty; name/kind/when are enough.",
             "Call the tool every turn. When done is false, card and cardOwn must be null. When done is true, both are required.",
           ]
             .filter(Boolean)
@@ -826,6 +887,8 @@ export async function handler(
             qualities: parseQualities(o.qualities),
             fillItIdea: str(o.fillItIdea, 400),
             roughlyWhen: str(o.roughlyWhen, 120),
+            sensitive: o.sensitive === true,
+            carryingKind: str(o.carryingKind, 40),
           };
         };
         const card = parseCard(parsed.card);
@@ -911,16 +974,48 @@ export async function handler(
           coverage.aWayToFillIt = true;
           if (pieces.aWayToFillIt) pieces.aWayToFillIt.covered = true;
         }
+        const turnSensitive =
+          parsed.sensitive === true ||
+          (card as { sensitive?: boolean } | null)?.sensitive === true ||
+          priorCard?.sensitive === true;
+        const carryingKindRaw = str(
+          (parsed as { carryingKind?: unknown }).carryingKind ??
+            (card as { carryingKind?: unknown } | null)?.carryingKind,
+          40,
+        ).toLowerCase();
+        const carryingKind =
+          carryingKindRaw === "assault" ||
+          carryingKindRaw === "abuse" ||
+          carryingKindRaw === "loss" ||
+          carryingKindRaw === "illness"
+            ? carryingKindRaw
+            : "";
+        if (card && turnSensitive) {
+          (card as { sensitive?: boolean }).sensitive = true;
+          if (carryingKind) {
+            (card as { carryingKind?: string }).carryingKind = carryingKind;
+          }
+        }
+        if (cardOwn && turnSensitive) {
+          (cardOwn as { sensitive?: boolean }).sensitive = true;
+          if (carryingKind) {
+            (cardOwn as { carryingKind?: string }).carryingKind = carryingKind;
+          }
+        }
+        const isSensitiveCard = turnSensitive;
         const needsQualities =
-          requiredKeys.includes("whatItMeant") && coverage.whatItMeant === true;
+          !isSensitiveCard &&
+          requiredKeys.includes("whatItMeant") &&
+          coverage.whatItMeant === true;
         const qualitiesOk =
           !needsQualities || (card?.qualities?.length ?? 0) >= 2;
-        // Strip complete → card. No further questions after all pieces done.
-        const done =
-          parsed.done === true &&
-          !!card?.thought &&
-          allCovered &&
-          qualitiesOk;
+        // Strip complete → card. Carrying-it: name (+ optional when) is enough.
+        const done = isSensitiveCard
+          ? parsed.done === true && !!card?.name
+          : parsed.done === true &&
+            !!card?.thought &&
+            allCovered &&
+            qualitiesOk;
         const reply = str(parsed.reply, 1200).replace(/\u2014/g, ",");
         if (!reply) {
           throw new Error("Find-thought reply was empty");
@@ -928,13 +1023,22 @@ export async function handler(
         return json(200, {
           reply,
           done,
-          resultText: card?.thought || "",
+          resultText: card?.thought || card?.name || "",
           advance: false,
           card: done ? card : null,
           cardOwn: done ? cardOwn : null,
-          coverage,
+          coverage: isSensitiveCard
+            ? {
+                whatHappened: true,
+                howYouFeel: true,
+                whenItHits: true,
+                whatItStops: true,
+              }
+            : coverage,
           coverageDetail: pieces,
           inferredKind,
+          sensitive: turnSensitive,
+          carryingKind: turnSensitive ? carryingKind : "",
         });
       }
 
@@ -942,13 +1046,14 @@ export async function handler(
         question_thought:
           "Guide Inquiry into the thought in four steps. Never state the thought as fact — say \"you said it feels…\". End step 4 by reflecting their turned-around statement in their words.",
         friend:
-          "Help them write what they'd say to a friend carrying this, then invite them to read it back to themselves. End with their own words as \"What I'd tell a friend\".",
+          "Default three steps: (1) Their story — help them picture a close friend carrying this, using only details they gave; (2) What they'd tell them; (3) Read it back. If the item is sensitive/carrying-it: skip Their story entirely — only What they'd tell them, then Read it back, so they never retell what happened. Chat only asks questions, never prescribes, never invents details. End with resultText = what they'd tell the friend, in their words. " +
+          CARRYING_CHAT_RULES,
         unsent_letter:
-          "Help them write a private unsent letter. Ask who it is for, then let them write. Do not send or advise contact.",
+          "Legacy chat path — prefer the writing UI. If used: private letter only; do not send or advise contact.",
         let_it_go:
-          "Short release sequence: notice, name, let it pass. Keep replies under 40 words. Usable any time it flares up.",
+          "Legacy chat path — prefer the No/Maybe/Yes UI. Keep replies under 40 words.",
         then_and_now:
-          "Then and now (for regrets). Three steps: (1) Who were you back then / what was going on — skip if already known from setup and use as context; (2) What do you know now that you didn't back then (what you didn't know yet); (3) What would you say to that version of you now. End with resultText = what they'd say to themselves back then.",
+          "Then and now (for regrets). Three steps: (1) Who you were — skip if already known from setup; (2) What you believed / didn't know yet; (3) What you'd say. Chat only asks questions, never prescribes, never invents details. End with resultText = what they'd say to themselves back then.",
       };
       const hint = practiceHints[practiceId] || "Guide a short reflective chat in plain words.";
       const parsed = (await haikuJson(
@@ -956,9 +1061,13 @@ export async function handler(
           system,
           tone,
           intention,
+          HEAL_PAGE_KIND_DECISION,
+          CARRYING_CHAT_RULES,
           hint,
           "Never use therapy jargon. Answers stay in the user's words.",
           "Never state their thought as fact.",
+          "Chat only asks questions — never prescribe what they should do or feel.",
+          "Never invent details the user did not give.",
           "Reply with one short message only (2–4 sentences).",
           "When the practice is complete, set done true and put the final user-owned result in resultText.",
           'JSON {"reply":"","done":false,"resultText":"","advance":false}',
@@ -970,6 +1079,9 @@ export async function handler(
         [
           `Practice: ${practiceId}`,
           `Step ${stepIndex + 1} of ${stepCount}: ${stepLabel || "(n/a)"}`,
+          itemSensitive
+            ? "Sensitive/carrying-it item: yes — follow CARRYING_CHAT_RULES; for friend skip Their story."
+            : "Sensitive/carrying-it item: no",
           thought ? `Thought: ${thought}` : "Thought: (not yet)",
           thoughtRows ? `Rows:\n${thoughtRows}` : "",
           journal ? `Journal snippets:\n${journal}` : "",

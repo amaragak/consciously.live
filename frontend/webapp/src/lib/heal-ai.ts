@@ -137,6 +137,10 @@ export type HealFindThoughtCard = {
   fillItIdea: string;
   /** Approximate when it happened. */
   roughlyWhen: string;
+  /** Carrying-it (sensitive) page. */
+  sensitive?: boolean;
+  /** assault | abuse | loss | illness when sensitive. */
+  carryingKind?: string;
 };
 
 export type HealFindThoughtCoverageKey =
@@ -179,6 +183,9 @@ export type HealPracticeChatResult = {
   coverage: HealFindThoughtCoverage | null;
   coverageDetail: HealFindThoughtCoverageDetail | null;
   inferredKind: string | null;
+  /** Carrying-it page decision (may be true before the confirm card). */
+  sensitive?: boolean;
+  carryingKind?: string | null;
 };
 
 const COVERAGE_KEYS: HealFindThoughtCoverageKey[] = [
@@ -263,7 +270,11 @@ function parseFindThoughtCard(raw: unknown): HealFindThoughtCard | null {
       : [],
     fillItIdea: str("fillItIdea"),
     roughlyWhen: str("roughlyWhen"),
+    sensitive: o.sensitive === true,
+    carryingKind: str("carryingKind"),
   };
+  // Carrying-it cards may only have a name (no thought yet).
+  if (card.sensitive && card.name) return card;
   return card.thought ? card : null;
 }
 
@@ -291,6 +302,8 @@ export async function healPracticeChat(input: {
   updateMode?: boolean;
   /** Prior confirm card when updating. */
   priorCard?: Partial<HealFindThoughtCard> | null;
+  /** Carrying-it (sensitive) item — friend skips Their story, etc. */
+  sensitive?: boolean;
 }): Promise<HealPracticeChatResult | null> {
   const data = await postHeal("/heal/ai", {
     action: "practice-chat",
@@ -301,17 +314,26 @@ export async function healPracticeChat(input: {
   if (!reply) return null;
   const inferred =
     typeof data.inferredKind === "string" ? data.inferredKind.trim() : "";
+  const card = parseFindThoughtCard(data.card);
+  const carryingKind =
+    typeof data.carryingKind === "string" ? data.carryingKind.trim() : "";
+  const sensitive =
+    data.sensitive === true ||
+    card?.sensitive === true ||
+    Boolean(carryingKind);
   return {
     reply,
     done: data.done === true,
     resultText: typeof data.resultText === "string" ? data.resultText.trim() : "",
     advance: data.advance === true,
-    card: parseFindThoughtCard(data.card),
+    card,
     cardOwn:
-      parseFindThoughtCard(data.cardOwn) ?? parseFindThoughtCard(data.card),
+      parseFindThoughtCard(data.cardOwn) ?? card,
     coverage: parseFindThoughtCoverage(data.coverage),
     coverageDetail: parseCoverageDetail(data.coverageDetail),
     inferredKind: inferred || null,
+    sensitive,
+    carryingKind: carryingKind || card?.carryingKind || null,
   };
 }
 
@@ -334,6 +356,12 @@ const HEAL_TYPES = new Set([
   "belief",
   "fear",
   "shame",
+  "self_doubt",
+  "worry",
+  "assault",
+  "abuse",
+  "loss",
+  "illness",
   "other",
 ]);
 

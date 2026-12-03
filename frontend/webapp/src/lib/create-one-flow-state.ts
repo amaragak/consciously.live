@@ -43,6 +43,8 @@ export type CreateFlowHealAttachment = {
   goodViewId: string | null;
   context: string;
   focus: HealMeditationFocus | null;
+  /** Carrying-it item — calm sit only, no good-day framing. */
+  sensitive?: boolean;
 };
 
 export type CreateFlowChatTurn = {

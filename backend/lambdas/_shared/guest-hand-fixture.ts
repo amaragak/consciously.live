@@ -6,11 +6,17 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { isoFromDayOffset, shiftAnchorYesterday } from "./guest-fixture-shift";
+import {
+  convertGuestHealSeed,
+  loadGuestHealSeedFile,
+} from "./guest-heal-seed-convert";
 
 export type HandGuestFixture = {
   persona: { display_name: string; email?: string };
+  people?: Record<string, unknown>;
   vision: { manifesto: string; values: string[] };
   life_areas: HandLifeArea[];
+  /** Legacy Heal seed — superseded by guest-heal-seed.json (consciously-guest-heal-seed). */
   heal_items: HandHealItem[];
   journal_entries: HandJournalEntry[];
   gratitudes: HandGratitude[];
@@ -118,6 +124,10 @@ export type ConvertedGuestSeed = {
   meditations: HandMeditation[];
   expectedThemes: Record<string, string[]>;
   testHooks: string[];
+  /** ISO country for Heal support (from guest-heal-seed account). */
+  supportCountry?: string | null;
+  /** UK nation (England / Scotland / …) for region-filtered services. */
+  supportNation?: string | null;
 };
 
 function slugId(prefix: string, title: string, i: number): string {
@@ -210,8 +220,26 @@ function parseTime(time: string | undefined): { hour: number; minute: number } {
   };
 }
 
+function resolveGuestDataFile(name: string): string {
+  const candidates = [
+    // Bundled Lambda asset: index.js + guest-data/ sibling
+    join(__dirname, "guest-data", name),
+    // Local source: lambdas/_shared → ../../guest-data
+    join(__dirname, "../../guest-data", name),
+  ];
+  for (const p of candidates) {
+    try {
+      readFileSync(p, "utf8");
+      return p;
+    } catch {
+      /* try next */
+    }
+  }
+  return candidates[0]!;
+}
+
 export function loadHandGuestFixture(): HandGuestFixture {
-  const path = join(__dirname, "../../guest-data/sam-guest-fixture.json");
+  const path = resolveGuestDataFile("sam-guest-fixture.json");
   return JSON.parse(readFileSync(path, "utf8")) as HandGuestFixture;
 }
 
@@ -223,12 +251,23 @@ export function convertHandGuestFixture(
   const createdFar = isoFromDayOffset(180, 10, 0, anchor);
   const nowIso = now.toISOString();
 
+  // Current Heal shape (consciously-guest-heal-seed) replaces hand.heal_items.
+  const healSeed = loadGuestHealSeedFile();
+  if (healSeed.people_add && typeof healSeed.people_add === "object") {
+    hand.people = {
+      ...(hand.people ?? {}),
+      ...healSeed.people_add,
+    };
+  }
+  const { heal: healFromSeed, healTitleToId } = convertGuestHealSeed(
+    healSeed,
+    now,
+  );
+
   const lifeAreaNameToId = new Map(
     hand.life_areas.map((a) => [a.name.trim().toLowerCase(), a.id] as const),
   );
-  const healTitleToId = new Map(
-    hand.heal_items.map((h) => [h.title.trim().toLowerCase(), h.id] as const),
-  );
+  // Was: healTitleToId from hand.heal_items (legacy sam-guest-fixture Heal).
 
   const dreams = hand.life_areas.map((area) => ({
     id: area.id,
@@ -391,7 +430,22 @@ export function convertHandGuestFixture(
   const journalItems: Array<Record<string, unknown>> = [];
   let listPosition = 0;
 
-  for (const e of hand.journal_entries ?? []) {
+  const journalSource: HandJournalEntry[] = [
+    ...(hand.journal_entries ?? []),
+    ...(healSeed.journal_entries_add ?? []).map((e, i) => ({
+      id: e.id?.trim() || `entry-heal-add-${String(i + 1).padStart(3, "0")}`,
+      days_ago: e.days_ago,
+      time: e.time,
+      mood: e.mood,
+      title: e.title,
+      body: e.body,
+      life_areas: e.life_areas,
+      heal: e.heal,
+      expected_themes: e.expected_themes,
+    })),
+  ];
+
+  for (const e of journalSource) {
     const offset = dayOffsetFromDaysAgo(e.days_ago);
     const { hour, minute } = parseTime(e.time);
     const createdAt = isoFromDayOffset(offset, hour, minute, anchor);
@@ -444,122 +498,24 @@ export function convertHandGuestFixture(
     item.listPosition = i;
   });
 
-  const healItems: Record<string, unknown>[] = [];
-  const checkins: Record<string, unknown>[] = [];
-  const practiceRuns: Record<string, unknown>[] = [];
-  const entries: Record<string, unknown>[] = [];
+  // Was: convert hand.heal_items (legacy checkins/practices/unsent_letter).
+  // Now: guest-heal-seed.json via convertGuestHealSeed.
+  const heal = healFromSeed;
 
-  for (const h of hand.heal_items ?? []) {
-    const sinceOffset = dayOffsetFromDaysAgo(h.since_days_ago);
-    const sinceIso = isoFromDayOffset(sinceOffset, 11, 0, anchor);
-    const thought = h.thought;
-    healItems.push({
-      id: h.id,
-      type: mapHealType(h.kind),
-      title: h.title,
-      since: sinceIso,
-      photoId: null,
-      aboutText: h.how_you_see_it_now?.trim() || "",
-      seeingText: h.on_a_bad_day?.trim() || "",
-      angleQuestions: [],
-      canDo: null,
-      sourceObstacleId: null,
-      linkedObstacles: [],
-      askedQuestions: [],
-      aboutUpdatedAt: sinceIso,
-      aboutPerspectives: [],
-      linkedLifeAreaIds: [],
-      linkedValueIds: [],
-      valuesAction: null,
-      status: "active",
-      restedAt: null,
-      aiEnabled: true,
-      createdAt: sinceIso,
-      updatedAt: sinceIso,
-      journalEntryIds: [],
-      meditationBuiltAt: null,
-      riskAt: null,
-      heavyNudgeDismissedAt: null,
-      write15Days: [],
-      journalThemeKey: h.theme?.trim() || null,
-      thoughtBehind: thought
-        ? {
-            thought: thought.text,
-            broughtUpBy: thought.brought_up_by || "",
-            whereYouFeelIt: thought.where_you_feel_it || "",
-            stopsYouFrom: thought.stops_you_from || "",
-            updatedAt: sinceIso,
-          }
-        : null,
-      releasedOfferDismissedAt: null,
-      lastPracticeResult:
-        h.practices?.find((p) => p.result)?.result ?? null,
-      lastPracticeResultAt: null,
-    });
-
-    for (const c of h.checkins ?? []) {
-      checkins.push({
-        id: `${h.id}-c-${c.days_ago}`,
-        itemId: h.id,
-        score: checkinLabelToScore(c.label, c.value),
-        note: c.label || null,
-        createdAt: isoFromDayOffset(
-          dayOffsetFromDaysAgo(c.days_ago),
-          20,
-          0,
-          anchor,
-        ),
-      });
-    }
-
-    for (const [pi, p] of (h.practices ?? []).entries()) {
-      practiceRuns.push({
-        id: `${h.id}-pr-${pi}`,
-        itemId: h.id,
-        practiceId: mapPracticeId(p.practice),
-        completedAt: isoFromDayOffset(
-          dayOffsetFromDaysAgo(p.done_days_ago),
-          18,
-          0,
-          anchor,
-        ),
-        resultText: p.result || "",
-        resultLabel: p.practice,
-        checkinBefore: checkinLabelToScore(p.before, NaN),
-        checkinAfter: checkinLabelToScore(p.after, NaN),
-      });
-    }
-
-    if (h.unsent_letter?.trim()) {
-      entries.push({
-        id: `${h.id}-letter`,
-        itemId: h.id,
-        kind: "letter",
-        promptKey: null,
-        exerciseId: null,
-        text: h.unsent_letter.trim(),
-        perspectives: [],
-        createdAt: sinceIso,
-      });
-    }
+  // Attach journal entry ids onto each Heal item.
+  const healItems = Array.isArray(heal.items)
+    ? (heal.items as Array<Record<string, unknown>>)
+    : [];
+  for (const item of healItems) {
+    const id = typeof item.id === "string" ? item.id : "";
+    if (!id) continue;
+    item.journalEntryIds = journalItems
+      .filter((j) => {
+        const ids = j.healItemIds;
+        return Array.isArray(ids) && ids.includes(id);
+      })
+      .map((j) => j.id as string);
   }
-
-  const heal = {
-    v: 1,
-    items: healItems,
-    entries,
-    checkins,
-    practiceRuns,
-    reframes: [],
-    manifestLinks: [],
-    updates: [],
-    views: [],
-    exercises: [],
-    actions: [],
-    photos: {},
-    shareWithChat: false,
-    shareWithInsights: false,
-  };
 
   const focusSessions = (hand.focus_sessions ?? []).map((s, i) => {
     const endedAt = isoFromDayOffset(
@@ -635,6 +591,15 @@ export function convertHandGuestFixture(
     };
   });
 
+  const supportCountry =
+    typeof healSeed.account?.country === "string"
+      ? healSeed.account.country.trim().toUpperCase() || null
+      : null;
+  const supportNation =
+    typeof healSeed.account?.nation === "string"
+      ? healSeed.account.nation.trim() || null
+      : null;
+
   return {
     displayName: hand.persona.display_name || "Sam",
     ideateStore,
@@ -644,7 +609,12 @@ export function convertHandGuestFixture(
     focusSessions,
     meditations: hand.meditations ?? [],
     expectedThemes,
-    testHooks: hand.test_hooks ?? [],
+    testHooks: [
+      ...(hand.test_hooks ?? []),
+      ...(healSeed.test_hooks_add ?? []),
+    ],
+    supportCountry,
+    supportNation,
   };
 }
 

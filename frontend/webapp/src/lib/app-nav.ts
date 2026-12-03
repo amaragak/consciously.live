@@ -3,6 +3,7 @@ import {
   createMeditationHref,
   parseCreateMeditationPathname,
 } from "@/lib/create-meditation-path";
+import { resolveCreateOpenOrigin } from "@/lib/create-open-origin";
 import { loadAssistantChatStore } from "@/lib/assistant-chat-storage";
 import { peekGuideTitle } from "@/content/guides";
 import { libraryDetailIdFromPathname } from "@/lib/library-meditation-detail";
@@ -578,6 +579,25 @@ export function resolveAppHeaderLocation(
     return { verb: "", href: "/settings/account", trail };
   }
 
+  // Create opened from Heal / journal / Chat — mobile parent is that page.
+  if (
+    path.startsWith("/meditate/create") ||
+    path === "/create" ||
+    path.startsWith("/create/")
+  ) {
+    const origin = resolveCreateOpenOrigin(opts?.search);
+    if (origin) {
+      return {
+        verb: "",
+        href: origin.href,
+        trail: [
+          { label: origin.label, href: origin.href },
+          { label: "Create", href: null },
+        ],
+      };
+    }
+  }
+
   const crumbs = buildAppBreadcrumbs(pathname, opts);
   const sectionId = activeNavSectionId(pathname);
   const section =
@@ -636,6 +656,8 @@ export function buildAppBreadcrumbs(
       { label: "Meditate", href: "/meditate" },
     ];
     // One-flow: step bar shows Start/Shape/Sound — header stays “Meditate | Create”.
+    // Feature handoff (fromHeal / fromJournal / …): parent is that page instead
+    // (consciously-heal-right-now-fix-v2) — see resolveAppHeaderLocation.
     if (
       pathname === CREATE_MEDITATE_ROOT ||
       pathname === `${CREATE_MEDITATE_ROOT}/` ||

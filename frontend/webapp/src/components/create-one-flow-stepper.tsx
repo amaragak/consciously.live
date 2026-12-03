@@ -1,40 +1,53 @@
 import type { CreateOneFlowStep } from "@/lib/create-one-flow-state";
 
-const STEPS: { id: CreateOneFlowStep; label: string; n: number }[] = [
+const CREATE_STEPS: { id: CreateOneFlowStep; label: string; n: number }[] = [
   { id: "start", label: "Start", n: 1 },
   { id: "shape", label: "Shape", n: 2 },
   { id: "sound", label: "Sound", n: 3 },
 ];
 
-function stepIndex(step: CreateOneFlowStep): number {
-  return STEPS.findIndex((s) => s.id === step);
+export type FlowStepperStep = { id: string; label: string };
+
+function stepIndexOf(steps: FlowStepperStep[], step: string): number {
+  return steps.findIndex((s) => s.id === step);
 }
 
+/**
+ * Create-flow step bar (Start / Shape / Sound by default).
+ * Pass `steps` + string `step` to reuse for Heal exercises
+ * (consciously-heal-unsent-letter).
+ */
 export function CreateOneFlowStepper({
   step,
   onStepClick,
   compact = false,
   shapeSkipped = false,
+  steps: stepsProp,
 }: {
-  step: CreateOneFlowStep;
+  step: CreateOneFlowStep | string;
   /** Optional — only past/current steps are clickable when provided. */
-  onStepClick?: (step: CreateOneFlowStep) => void;
+  onStepClick?: (step: CreateOneFlowStep | string) => void;
   /** Tighter chrome for the desktop header slot. */
   compact?: boolean;
   /** Sound was opened without Shape — show "Shape · skipped". */
   shapeSkipped?: boolean;
+  /** Custom steps (Heal exercises). Defaults to Start / Shape / Sound. */
+  steps?: FlowStepperStep[];
 }) {
-  const current = stepIndex(step);
-  const showShapeSkipped = shapeSkipped && step === "sound";
+  const steps: FlowStepperStep[] =
+    stepsProp ?? CREATE_STEPS.map((s) => ({ id: s.id, label: s.label }));
+  const current = stepIndexOf(steps, String(step));
+  const showShapeSkipped =
+    !stepsProp && shapeSkipped && step === "sound";
 
   /**
-   * Mobile page step bar (consciously-mobile-floating-nav): three equal
+   * Mobile page step bar (consciously-mobile-floating-nav): equal
    * segments — navy line for done, gold for current, muted for later.
    */
   if (!compact) {
     return (
-      <nav aria-label="Steps" className="flex w-full gap-2">
-        {STEPS.map((s, i) => {
+      <nav aria-label="Steps" className="flex w-full items-start gap-2">
+        {steps.map((s, i) => {
           const skipped = showShapeSkipped && s.id === "shape";
           const done = !skipped && i < current;
           const active = i === current;
@@ -49,22 +62,26 @@ export function CreateOneFlowStepper({
               onClick={() => onStepClick?.(s.id)}
               aria-label={ariaLabel}
               aria-current={active ? "step" : undefined}
-              className={`flex min-w-0 flex-1 flex-col gap-1 ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-1 ${
                 clickable ? "cursor-pointer" : "cursor-default"
               }`}
             >
               <span
                 aria-hidden
-                className={`mx-auto h-[3px] w-[72%] max-w-[3.25rem] rounded-full ${
-                  active
-                    ? "bg-accent"
-                    : done
-                      ? "bg-[var(--deep,#0f1b2d)]"
-                      : "bg-foreground/20"
-                }`}
-              />
+                className="flex h-[3px] w-full items-center justify-center"
+              >
+                <span
+                  className={`h-[3px] w-[72%] max-w-[3.25rem] rounded-full ${
+                    active
+                      ? "bg-accent"
+                      : done
+                        ? "bg-[var(--deep,#0f1b2d)]"
+                        : "bg-foreground/20"
+                  }`}
+                />
+              </span>
               <span
-                className={`truncate text-center text-[13px] ${
+                className={`w-full truncate text-center text-[13px] leading-tight ${
                   active
                     ? "font-semibold text-foreground"
                     : "font-normal text-muted"
@@ -88,15 +105,17 @@ export function CreateOneFlowStepper({
         aria-label="Steps"
         className="flex min-w-0 items-center gap-1.5 sm:gap-2"
       >
-        {STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const skipped = showShapeSkipped && s.id === "shape";
           const done = !skipped && i < current;
           const active = i === current;
           const clickable =
             Boolean(onStepClick) && (i <= current || skipped);
           const lit = active || done;
-          const hasLine = i < STEPS.length - 1;
+          const hasLine = i < steps.length - 1;
           const label = skipped ? "Shape · skipped" : s.label;
+          const n =
+            CREATE_STEPS.find((c) => c.id === s.id)?.n ?? i + 1;
           return (
             <div
               key={s.id}
@@ -137,7 +156,7 @@ export function CreateOneFlowStepper({
                       />
                     </svg>
                   ) : (
-                    s.n
+                    n
                   )}
                 </span>
                 <span

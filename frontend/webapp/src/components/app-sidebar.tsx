@@ -6,6 +6,7 @@ import {
   BookOpen,
   Focus,
   Heart,
+  Home,
   MessageSquare,
   Settings,
   Shield,
@@ -149,13 +150,17 @@ function GuideLine({ x }: { x: number }) {
 
 const NAV_FOCUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/60";
-const NAV_HOVER = `rounded-[10px] transition-colors hover:bg-background ${NAV_FOCUS}`;
+/**
+ * Soft fill on the cream sidebar (surface-sidebar-active). Dark keeps nav-active.
+ * (Was cream-frame: hover:bg-nav-active on a cream `--nav`.)
+ */
+const NAV_HOVER = `rounded-[10px] transition-colors hover:bg-surface-sidebar-active ${NAV_FOCUS}`;
 const NAV_SELECTED =
-  "rounded-[10px] bg-card/70 font-semibold text-foreground hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/60";
+  "rounded-[10px] bg-surface-sidebar-active font-semibold text-foreground hover:bg-surface-sidebar-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/60";
 const SUB_IDLE =
-  `rounded-[10px] font-normal text-foreground/78 transition-colors hover:bg-background group-hover/row:text-foreground ${NAV_FOCUS}`;
+  `rounded-[10px] font-normal text-muted transition-colors hover:bg-surface-sidebar-active group-hover/row:text-foreground ${NAV_FOCUS}`;
 const SUB_META =
-  "text-foreground/60 group-hover/row:text-foreground hover:text-foreground";
+  "text-muted group-hover/row:text-foreground hover:text-foreground";
 
 function NavSectionBlock({
   section,
@@ -328,7 +333,7 @@ function NavSectionBlock({
             }
             aria-expanded={expanded}
             onClick={onToggle}
-            className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-foreground/70 group-hover/row:text-foreground hover:text-foreground ${NAV_HOVER}`}
+            className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted hover:text-foreground ${NAV_HOVER}`}
           >
             <SelectChevron open={expanded} />
           </button>
@@ -614,17 +619,20 @@ export function AppSidebar({
   const asideClass = useMemo(
     () =>
       [
-        "app-sidebar-drawer flex shrink-0 flex-col overflow-x-hidden border-r-[0.5px] border-sidebar-border bg-surface-2",
-        /* Desktop rail matches the header. Dark keeps the current surface. */
-        "lg:border-r-transparent lg:bg-nav lg:shadow-none dark:lg:border-sidebar-border dark:lg:bg-surface-2 dark:lg:shadow-[var(--sidebar-shadow)]",
+        "app-sidebar-drawer flex shrink-0 flex-col overflow-x-hidden border-r border-border bg-surface-2",
+        /* Desktop: deeper cream rail (surface-sidebar); dark keeps surface-2. */
+        "lg:bg-surface-sidebar lg:shadow-none dark:lg:border-sidebar-border dark:lg:bg-surface-2 dark:lg:shadow-[var(--sidebar-shadow)]",
         railCollapsed ? "w-14" : "w-[200px]",
         mobileOpen ? "is-open" : "",
         /* "shadow-[var(--sidebar-shadow)]", */
+        /* Cream-frame: "lg:bg-nav …" */
       ]
         .filter(Boolean)
         .join(" "),
     [mobileOpen, railCollapsed],
   );
+
+  const homeActive = pathname === "/";
 
   return (
     <>
@@ -641,6 +649,21 @@ export function AppSidebar({
         {railCollapsed ? (
           <>
             <nav className="app-sidebar-scroll flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-2">
+              <Link
+                href="/"
+                onClick={onNavigate}
+                title="Home"
+                aria-label="Home"
+                aria-current={homeActive ? "page" : undefined}
+                className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${NAV_FOCUS} ${
+                  homeActive
+                    ? "bg-surface-sidebar-active font-bold text-foreground"
+                    : "text-muted hover:bg-surface-sidebar-active hover:text-foreground"
+                }`}
+              >
+                {homeActive ? <SelectedAccentBar /> : null}
+                <Home aria-hidden className="size-[18px] shrink-0" strokeWidth={1.75} />
+              </Link>
               {navMain.map((section) => {
                 const sectionActive = activeNavSectionId(pathname) === section.id;
                 const icon = SECTION_ICONS[section.id];
@@ -654,8 +677,8 @@ export function AppSidebar({
                     aria-current={sectionActive ? "page" : undefined}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${NAV_FOCUS} ${
                       sectionActive
-                        ? "bg-nav-active font-bold text-foreground"
-                        : "text-muted hover:bg-background hover:text-foreground"
+                        ? "bg-surface-sidebar-active font-bold text-foreground"
+                        : "text-muted hover:bg-surface-sidebar-active hover:text-foreground"
                     }`}
                   >
                     {sectionActive ? <SelectedAccentBar /> : null}
@@ -691,6 +714,19 @@ export function AppSidebar({
         ) : (
           <>
         <nav className="app-sidebar-scroll app-sidebar-expanded-panel flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto py-3">
+          {/* Home first — desktop-navy-header-v2. Not in APP_NAV_MAIN so mobile tabs stay unchanged. */}
+          <Link
+            href="/"
+            onClick={onNavigate}
+            aria-current={homeActive ? "page" : undefined}
+            className={`relative mx-2 flex items-center gap-2.5 px-2.5 py-2 text-[13.5px] ${
+              homeActive ? NAV_SELECTED : `font-semibold text-foreground ${NAV_HOVER}`
+            }`}
+          >
+            {homeActive ? <SelectedAccentBar /> : null}
+            <Home aria-hidden className="size-[18px] shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0 flex-1 truncate">Home</span>
+          </Link>
           {navMain.map((section) => (
             <NavSectionBlock
               key={section.id}
@@ -793,7 +829,7 @@ export function AppSidebar({
               type="button"
               onClick={onToggleCollapsed}
               aria-label="Collapse sidebar"
-              className={`hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground lg:inline-flex ${NAV_FOCUS}`}
+              className={`hidden h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-nav-active hover:text-foreground lg:inline-flex ${NAV_FOCUS}`}
             >
               <svg
                 viewBox="0 0 24 24"

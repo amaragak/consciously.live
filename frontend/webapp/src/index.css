@@ -11,13 +11,15 @@
   --muted: #78716c;
   --accent: #C8A46A;
   --accent-link: #a68b5e;
+  --accent-strong: #8a6424;
   --accent-button: #C3D2E8;
   --player-surface-start: #2a3c5a;
   --accent-soft: color-mix(in srgb, #C8A46A 18%, transparent);
   --on-accent: #1E2530;
   --accent-gradient-button: linear-gradient(90deg, #C3D2E8 0%, #D6E1EF 100%);
   --border: #e7e5e4;
-  --card: #fffcf8;
+  --card: #fffbf5;
+  --surface-card: #fffbf5;
   --overlay: rgb(28 25 23 / 0.45);
   --selected: #C8A46A;
   --on-selected: #0F1B2D;
@@ -57,20 +59,20 @@
   --chat-panel-bg: #fffdf9;
 }
 
-/** Ancestor crumbs: neutral light grey on navy (not blue-derived muted). */
+/** Ancestor crumbs — muted on cream frame; soft white on navy (dark). */
 .app-breadcrumb-parent,
 .app-header-crumb-trail,
 .app-header-crumb-sep {
-  color: rgb(255 255 255 / 0.78);
-  font-style: normal;
-}
-:root.hybrid .app-breadcrumb-parent,
-:root.hybrid .app-header-crumb-trail,
-:root.hybrid .app-header-crumb-sep {
   color: var(--muted);
   font-style: normal;
 }
-:root.hybrid .app-breadcrumb-plain {
+:root.dark .app-breadcrumb-parent,
+:root.dark .app-header-crumb-trail,
+:root.dark .app-header-crumb-sep {
+  color: rgb(255 255 255 / 0.78);
+  font-style: normal;
+}
+.app-breadcrumb-plain {
   font-style: normal;
 }
 
@@ -273,38 +275,18 @@
 }
 
 /*
- * Desktop header: solid `--nav` (`#1E232E`), sidebar stays `--nav-sidebar`.
- * Paisley kept commented for restore. Hybrid keeps cream `--nav` (no paisley).
+ * Desktop header: navy top bar (desktop-navy-header-v2). Was cream-frame on light.
+ * Paisley kept commented for restore.
  */
 @media (min-width: 768px) {
-  /*
-  :root:not(.hybrid) .app-top-bar {
-    background-color: #1a1820 !important;
-    isolation: isolate;
-  }
-
-  :root:not(.hybrid) .app-top-bar-paisley {
-    position: absolute;
-    inset: 0;
-    background-image: url("/patterns/paisley-dark-duotone.webp");
-    background-repeat: repeat;
-    background-size: 640px 640px;
-    background-position: 0 0;
-    opacity: var(--header-paisley-opacity, 0.56);
-  }
-
-  :root.hybrid .app-top-bar-paisley {
-    display: none;
-  }
-  */
   .app-top-bar-paisley,
   .app-header-sun-glow {
     display: none;
   }
 
-  :root:not(.hybrid) .app-top-bar {
+  .app-top-bar {
     background-color: var(--nav) !important;
-    border-bottom-color: transparent !important;
+    border-bottom-color: var(--header-border) !important;
     box-shadow: none !important;
   }
 }
@@ -323,12 +305,9 @@
   color: var(--on-selected, #0f1b2d);
 }
 
-/** Current trail crumb — same white as the brand wordmark. */
+/** Current trail crumb — light on navy header (cream on hybrid marketing). */
 .app-header-crumb-current {
   color: var(--nav-foreground);
-}
-:root.hybrid .app-header-crumb-current {
-  color: var(--foreground);
 }
 
 /** Hide native search cancel — we use a solid neutral clear control instead. */
@@ -741,11 +720,13 @@ body {
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-card: var(--card);
+  --color-surface-card: var(--surface-card, var(--card));
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-link: var(--accent-link);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-button: var(--accent-button);
   --color-on-accent: var(--on-accent);
   --color-deep: var(--deep);
@@ -759,6 +740,8 @@ body {
   --color-surface-2: var(--surface-2);
   --color-surface-2-edge: var(--surface-2-edge);
   --color-surface-rail: var(--surface-rail);
+  --color-surface-sidebar: var(--surface-sidebar);
+  --color-surface-sidebar-active: var(--surface-sidebar-active);
   --color-sidebar-border: var(--sidebar-border);
   --color-nav: var(--nav);
   --color-nav-foreground: var(--nav-foreground);
@@ -1438,6 +1421,50 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
   }
 }
 
+/*
+ * Desktop frame on touch (consciously-desktop-touch): when the sidebar shows
+ * (lg+) and the pointer is coarse / no hover, grow hit targets to ≥44px and
+ * keep active fills + chevrons visible without hover. Fine-pointer mouse desktop
+ * is unchanged.
+ */
+@media (min-width: 1024px) {
+  @media (hover: none), (pointer: coarse) {
+    .app-sidebar-drawer a,
+    .app-sidebar-drawer button {
+      min-height: 44px;
+    }
+
+    .app-sidebar-drawer button.shrink-0,
+    .app-sidebar-drawer a.shrink-0,
+    .app-sidebar-drawer .h-7,
+    .app-sidebar-drawer .h-8,
+    .app-sidebar-drawer .h-9 {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    /* Chevrons stay readable without group-hover. */
+    .app-sidebar-drawer .group\/row > button {
+      color: var(--muted);
+      opacity: 1;
+    }
+
+    .app-top-bar .app-header-home-btn,
+    .app-top-bar .app-mobile-account-trigger,
+    .app-top-bar button.rounded-lg,
+    .app-top-bar a.rounded-lg,
+    .app-top-bar .app-top-bar-menu-btn,
+    .app-top-bar button.size-8,
+    .app-top-bar button.h-8,
+    .app-top-bar button.h-9,
+    .app-top-bar a.h-8,
+    .app-top-bar a.h-9 {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+}
+
 /* Phone tab bar sits above the page, so the shadow falls upward. */
 .app-mobile-tab-bar {
   box-shadow: 0 -10px 28px -8px rgb(30 37 48 / 0.14);
@@ -1575,41 +1602,14 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
     box-shadow: 10px 0 28px -6px rgb(0 0 0 / 0.32);
   }
 
-  /* Navy rail flush under the header — lighter `--nav-sidebar`, no seam. */
+  /* Cream rail flush under the header — hairline on the right (desktop-cream-frame).
+   * Was: navy `--nav-sidebar` with remapped white ink for non-hybrid light. */
   :root:not(.dark) .app-sidebar-drawer {
     z-index: 131;
     top: var(--app-header-h);
     background-color: var(--nav-sidebar);
-    border-right-color: transparent;
+    border-right: 1px solid var(--border);
     box-shadow: none;
-  }
-
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer {
-    --foreground: var(--nav-foreground);
-    --muted: var(--nav-muted);
-    --border: rgb(255 255 255 / 0.2);
-    --background: rgb(255 255 255 / 0.06);
-    --card: rgb(255 255 255 / 0.2);
-    color: var(--nav-foreground);
-  }
-
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll {
-    scrollbar-color: rgb(255 255 255 / 0.28) transparent;
-  }
-
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll::-webkit-scrollbar-thumb,
-  :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-    background: rgb(255 255 255 / 0.28);
-    border: 2px solid transparent;
-    background-clip: padding-box;
   }
 
   :root:not(.dark):not(.hybrid) .app-sidebar-drawer .app-sidebar-scroll::-webkit-scrollbar-thumb:hover {

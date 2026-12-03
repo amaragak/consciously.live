@@ -3,7 +3,14 @@
  * theme link, released offer.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import {
+  ChevronRight,
+  Clock,
+  Mail,
+  MessageCircle,
+  Wind,
+} from "lucide-react";
 import {
   buildHealChangeSnapshot,
   HEAL_GUIDED_PRACTICES,
@@ -43,10 +50,7 @@ import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 export function HealItemHeader({ item }: { item: HealItem }) {
   return (
     <header className="mb-4">
-      <p
-        className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-        style={{ color: HEAL_SETUP_GOLD }}
-      >
+      <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
         {itemEyebrow(item)}
       </p>
       <h1 className="mt-1 font-display text-[28px] leading-[1.1] text-foreground lg:text-[36px]">
@@ -85,7 +89,7 @@ export function HealChangeCard({
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
           How it&apos;s changing
         </h2>
         {snap.sinceLabel ? (
@@ -251,7 +255,7 @@ export function HealThoughtCard({
   if (empty && !editing) {
     return (
       <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
           The thought behind it
         </h2>
         <p className="mt-3 text-sm text-muted">
@@ -302,17 +306,13 @@ export function HealThoughtCard({
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-start justify-between gap-2">
-        <h2
-          className="text-xs font-semibold uppercase tracking-[1.6px]"
-          style={{ color: HEAL_SETUP_GOLD }}
-        >
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
           What you said
         </h2>
         {!editing ? (
           <button
             type="button"
-            className="cursor-pointer text-[13px] font-semibold"
-            style={{ color: HEAL_SETUP_GOLD }}
+            className="cursor-pointer text-[13px] font-semibold text-accent-strong"
             onClick={() => {
               setDraft(draftFromBehind(item.thoughtBehind, item.useOwnWords));
               setEditing(true);
@@ -427,7 +427,7 @@ export function HealWhatItMeantCard({
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
         What it meant
       </h2>
       <p className="mt-1 text-[13px] text-muted">
@@ -501,7 +501,7 @@ export function HealWaysToFillIt({
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
         Where you&apos;re finding these feelings again
       </h2>
       {item.fillItIdeas.length ? (
@@ -526,10 +526,10 @@ export function HealWaysToFillIt({
                 </p>
                 <button
                   type="button"
-                  className="mt-2 cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+                  className="mt-2 cursor-pointer text-[13px] font-semibold text-accent-strong"
                   onClick={() => onTried(idea)}
                 >
-                  {already ? "How's it been lately?" : "I tried this"}
+                  {already ? "Check in" : "I tried this"}
                 </button>
               </li>
             );
@@ -543,7 +543,7 @@ export function HealWaysToFillIt({
       )}
       <button
         type="button"
-        className="mt-4 cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+        className="mt-4 cursor-pointer text-[13px] font-semibold text-accent-strong"
         onClick={onAdd}
       >
         + Add
@@ -571,7 +571,7 @@ export function HealThenAndNowCard({ text }: { text: string }) {
   if (!text.trim()) return null;
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
         What you&apos;d say to you back then
       </h2>
       <p className="mt-3 font-display text-[17px] italic leading-snug text-foreground">
@@ -594,7 +594,7 @@ export function HealPracticesDone({
   if (!runs.length) return null;
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
         Practices done
       </h2>
       <ul className="mt-2">
@@ -620,14 +620,41 @@ export function HealPracticesDone({
   );
 }
 
+/** Leading kind icon in a mist circle (consciously-heal-exercise-rows). */
+function HealExerciseKindIcon({ id }: { id: HealGuidedPracticeId }) {
+  const icon: ReactNode =
+    id === "then_and_now" ? (
+      <Clock className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    ) : id === "friend" ? (
+      <MessageCircle className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    ) : id === "unsent_letter" ? (
+      <Mail className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    ) : id === "let_it_go" ? (
+      <Wind className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    ) : (
+      <MessageCircle className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    );
+  return (
+    <span
+      className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-foreground"
+      aria-hidden
+    >
+      {icon}
+    </span>
+  );
+}
+
 export function HealWorkOnItList({
   store,
   item,
   onOpen,
+  onOpenLetters,
 }: {
   store: HealStoreV1;
   item: HealItem;
   onOpen: (id: HealGuidedPracticeId) => void;
+  /** Unsent letter with kept letters → Your letters list. */
+  onOpenLetters?: () => void;
 }) {
   const defs = practicesForItem(item).filter((d) =>
     HEAL_WORK_ON_IT_IDS.includes(d.id),
@@ -636,47 +663,74 @@ export function HealWorkOnItList({
   const suggested = suggestedNextPractice(item, runs);
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
-        Work on it
+    <section className="rounded-2xl border border-border bg-card px-4 py-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="px-1 text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
+        Exercises
       </h2>
-      <ul className="mt-2">
+      <ul className="mt-1">
         {defs.map((def) => {
           const run = latestRunForPractice(runs, item.id, def.id);
           const isSuggested = suggested === def.id;
+          const letterCount =
+            def.id === "unsent_letter"
+              ? store.entries.filter(
+                  (e) => e.itemId === item.id && e.kind === "letter",
+                ).length
+              : 0;
           const status =
-            def.id === "let_it_go" && !run
-              ? def.statusHint
-              : !run && def.mode === "chat"
+            def.id === "unsent_letter"
+              ? letterCount
+                ? (() => {
+                    const latest = store.entries
+                      .filter(
+                        (e) => e.itemId === item.id && e.kind === "letter",
+                      )
+                      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]!;
+                    const day = formatHealDate(latest.createdAt) || "";
+                    return `${letterCount} letter${letterCount === 1 ? "" : "s"} · last ${day}`;
+                  })()
+                : "Private, never sent"
+              : def.id === "let_it_go" && !run
                 ? def.statusHint
-                : practiceStatusLine(def, run);
+                : !run && def.mode === "chat"
+                  ? def.statusHint
+                  : practiceStatusLine(def, run);
           return (
             <li key={def.id}>
               <button
                 type="button"
-                onClick={() => onOpen(def.id)}
-                className="flex w-full cursor-pointer items-start justify-between gap-3 border-b border-border/70 py-3 text-left last:border-b-0"
+                onClick={() => {
+                  if (def.id === "unsent_letter" && letterCount && onOpenLetters) {
+                    onOpenLetters();
+                    return;
+                  }
+                  onOpen(def.id);
+                }}
+                className="flex w-full cursor-pointer items-center gap-3 border-b border-border py-3.5 text-left last:border-b-0"
               >
+                <HealExerciseKindIcon id={def.id} />
                 <span className="min-w-0 flex-1">
                   {isSuggested ? (
-                    <span className="text-[11px] font-semibold uppercase tracking-[1.2px] text-[#C8A46A]">
+                    <span className="text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                       Suggested next
                     </span>
                   ) : null}
                   <span
-                    className={`block text-sm font-semibold text-foreground ${
+                    className={`block text-[15px] font-semibold text-foreground ${
                       isSuggested ? "mt-0.5" : ""
                     }`}
                   >
                     {def.name}
                   </span>
-                  <span className="mt-0.5 block text-[12px] text-muted">
+                  <span className="mt-0.5 block text-[13px] text-muted">
                     {status}
                   </span>
                 </span>
-                <span className="mt-1 text-muted" aria-hidden>
-                  ›
-                </span>
+                <ChevronRight
+                  className="size-4 shrink-0 text-muted"
+                  strokeWidth={1.85}
+                  aria-hidden
+                />
               </button>
             </li>
           );
@@ -712,7 +766,7 @@ export function HealThemeLink({
         </div>
         <button
           type="button"
-          className="cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+          className="cursor-pointer text-[13px] font-semibold text-accent-strong"
           onClick={() => setOpen((v) => !v)}
         >
           {linked ? "Change" : "Pick a theme"}

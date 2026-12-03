@@ -3,7 +3,7 @@
  * (consciously-heal-deeper).
  */
 
-import { healTypeLabel } from "@/lib/heal-copy";
+import { healItemKindLabel } from "@/lib/heal-copy";
 import {
   actionsForItem,
   checkinsForItem,
@@ -38,8 +38,8 @@ export type { HealGuidedPracticeId, HealPracticeRun, HealThoughtBehind };
 export type HealPracticeDef = {
   id: HealGuidedPracticeId;
   name: string;
-  /** Non-chat timed writing stays as-is. */
-  mode: "chat" | "timed_writing";
+  /** chat | writing (unsent letter) | release (let it go) | timed_writing. */
+  mode: "chat" | "timed_writing" | "writing" | "release";
   minutes: number;
   statusHint: string;
   kinds: HealType[] | "all";
@@ -73,15 +73,27 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
   {
     id: "unsent_letter",
     name: "Unsent letter",
-    mode: "chat",
+    mode: "writing",
     minutes: 12,
-    statusHint: "To yourself back then",
-    kinds: ["grief", "heartbreak", "resentment", "regret", "other"],
+    statusHint: "Private, never sent",
+    kinds: [
+      "grief",
+      "heartbreak",
+      "resentment",
+      "regret",
+      "self_doubt",
+      "worry",
+      "other",
+      "assault",
+      "abuse",
+      "loss",
+      "illness",
+    ],
   },
   {
     id: "let_it_go",
     name: "Let it go",
-    mode: "chat",
+    mode: "release",
     minutes: 3,
     statusHint: "3 min · any time it hits",
     kinds: "all",
@@ -96,7 +108,7 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
   },
 ];
 
-/** Practices shown on the item page Work on it card (heal-item-page-v4). */
+/** Practices shown on the item page Exercises card (heal-item-page-v5). */
 export const HEAL_WORK_ON_IT_IDS: HealGuidedPracticeId[] = [
   "then_and_now",
   "friend",
@@ -134,6 +146,11 @@ export function feelLabelToScore(label: HealFeelLabel): number {
   }
 }
 
+/**
+ * Continuum left→right / chart bottom→top: index 0 = mood 1 (worst),
+ * index 4 = mood 5 (best). Higher is always better — never invert for
+ * carrying-it or “heavy” labels (consciously-heal-chart-orientation-v2).
+ */
 export const HEAL_FEEL_OPTIONS: HealFeelLabel[] = [
   "Bad day",
   "Mostly bad",
@@ -142,7 +159,7 @@ export const HEAL_FEEL_OPTIONS: HealFeelLabel[] = [
   "Good day",
 ];
 
-/** Continuum positions 0–4 map to feel labels / scores. */
+/** Continuum positions 0–4 map to feel labels / scores (0 = low/worst). */
 export function continuumIndexToScore(index: number): number {
   const clamped = Math.max(0, Math.min(4, Math.round(index)));
   return feelLabelToScore(HEAL_FEEL_OPTIONS[clamped]!);
@@ -191,20 +208,20 @@ export function howLongAgoLabel(since: string | null | undefined): string | null
 }
 
 export function itemEyebrow(item: HealItem): string {
-  const kind = healTypeLabel(item.type);
-  const ago = howLongAgoLabel(item.since);
-  if (ago) return `${kind} · about ${ago}`;
+  const kind = healItemKindLabel(item);
+  // Prefer author/seed when-label (e.g. "two years ago") over computed ago.
   if (item.sinceApprox?.trim()) {
     const phrase = item.sinceApprox.trim();
-    return phrase.toLowerCase().startsWith("since")
-      ? `${kind} · ${phrase}`
-      : `${kind} · ${phrase}`;
+    // Kindless: eyebrow is only the when (heal-kinds-chip).
+    return kind ? `${kind} · ${phrase}` : phrase;
   }
+  const ago = howLongAgoLabel(item.since);
+  if (ago) return kind ? `${kind} · about ${ago}` : `about ${ago}`;
   if (item.since) {
     const d = new Date(item.since);
     if (!Number.isNaN(d.getTime())) {
       const month = d.toLocaleDateString("en-US", { month: "long" });
-      return `${kind} · since ${month}`;
+      return kind ? `${kind} · since ${month}` : `since ${month}`;
     }
   }
   return kind;
@@ -505,6 +522,17 @@ export function listHealThemeOptions(): Array<{ key: string; name: string }> {
   }));
 }
 
+/**
+ * Themes that look like carrying-it topics must never appear as Heal
+ * journal suggestions (consciously-heal-carrying-it-v2).
+ */
+const CARRYING_THEME_RE =
+  /\b(rape|raped|assault|abused|abuse|molest|incest|stalked|domestic\s*violence|coercive\s*control|miscarriage|stillbirth|bereavement|died|death|suicide|cancer|dementia|terminal)\b/i;
+
+export function themeLooksLikeCarryingIt(name: string): boolean {
+  return CARRYING_THEME_RE.test(name.trim());
+}
+
 /** Recurring journal themes that do not yet have a linked Heal item. */
 export function listOpenHealJournalThemes(): Array<{
   key: string;
@@ -523,6 +551,7 @@ export function listOpenHealJournalThemes(): Array<{
     return buildThemeRows(entries, analyses, "all")
       .filter((row) => row.entryCount >= 2)
       .filter((row) => !linked.has(resolveThemeCanonical(row.name)))
+      .filter((row) => !themeLooksLikeCarryingIt(row.name))
       .map((row) => ({
         key: resolveThemeCanonical(row.name),
         name: row.name,
@@ -533,14 +562,13 @@ export function listOpenHealJournalThemes(): Array<{
   }
 }
 
-export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {
+export function practiceSteps(
+  practiceId: HealGuidedPracticeId,
+  opts?: { sensitive?: boolean },
+): string[] {
   switch (practiceId) {
     case "then_and_now":
-      return [
-        "Who were you then?",
-        "What did you believe?",
-        "What would you say now?",
-      ];
+      return ["Who you were", "What you believed", "What you'd say"];
     case "question_thought":
       return [
         "Does it feel true?",
@@ -549,14 +577,15 @@ export function practiceSteps(practiceId: HealGuidedPracticeId): string[] {
         "Turn it around",
       ];
     case "friend":
-      return [
-        "What would you say to a friend?",
-        "Read it back to yourself",
-      ];
+      // Carrying-it: skip "Their story" so they never retell it.
+      return opts?.sensitive
+        ? ["What you'd tell them", "Read it back"]
+        : ["Their story", "What you'd tell them", "Read it back"];
     case "unsent_letter":
-      return ["Who is this for?", "Write the letter", "Save it privately"];
+      // Was: ["Write it", "Read it back", "Keep or let go"]
+      return ["Write it", "Keep or delete"];
     case "let_it_go":
-      return ["Notice it", "Name it", "Let it pass"];
+      return ["Notice it", "Allow it", "Let it go", "Now"];
     case "write15":
       return ["Write for 15 minutes"];
   }

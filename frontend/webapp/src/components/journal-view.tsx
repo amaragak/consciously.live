@@ -59,6 +59,7 @@ import {
   type JournalEntriesSort,
 } from "@/lib/journal-entries-sort-pref";
 import { healScreenRisk } from "@/lib/heal-ai";
+import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
 import { journalMeditationForEntry } from "@/lib/heal-meditation-links";
 import { JournalEntryLinks } from "@/components/journal-entry-links";
 import {
@@ -1661,8 +1662,13 @@ export function JournalView() {
       if (pathname === href) return;
       // Legacy UUID /entries paths → permanent-style replace to readable URL.
       // Also replace bare `/journal/gratitudes` so "open today" does not stack history.
+      // Replace `?new=1` so breadcrumb back does not re-fire create-entry.
+      const onNewEntryDeepLink =
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("new") === "1";
       const replace =
         opts?.replace === true ||
+        onNewEntryDeepLink ||
         Boolean(journalEntrySlugFromPath(pathname) && looksLikeUuid(journalEntrySlugFromPath(pathname)!)) ||
         Boolean(gratitudeEntrySlugFromPath(pathname) && looksLikeUuid(gratitudeEntrySlugFromPath(pathname)!)) ||
         pathname.startsWith("/journal/entries/") ||
@@ -1970,6 +1976,12 @@ export function JournalView() {
     } catch {
       /* ignore */
     }
+    rememberCreateOpenOrigin({
+      label:
+        entry.title.trim() ||
+        journalEntryListTitle(entry, "Journal"),
+      href: `/journal/entries/${encodeURIComponent(entry.id)}`,
+    });
     navigate("/meditate/create?step=shape&fromJournal=1");
   }, [activeEntry, flushSaveSync, navigate]);
 

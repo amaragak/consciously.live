@@ -1988,6 +1988,10 @@ function applyPropose(
     action.name === "propose_tracker"
       ? (action as Extract<AssistantAction, { name: "propose_tracker" }>)
       : null;
+  const heal =
+    action.name === "propose_heal"
+      ? (action as Extract<AssistantAction, { name: "propose_heal" }>)
+      : null;
   const sug = buildProposeSuggestion({
     kind,
     title: action.title,
@@ -1998,6 +2002,8 @@ function applyPropose(
     lifeAreaTitle: tracker?.lifeAreaTitle,
     parentTaskId: tracker?.parentTaskId,
     parentTaskTitle: tracker?.parentTaskTitle,
+    sensitive: heal?.sensitive === true,
+    carryingKind: heal?.carryingKind,
   });
   if (!sug) {
     return { ok: false, label: "Suggestion skipped" };

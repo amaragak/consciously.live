@@ -69,6 +69,11 @@ import {
   pronounsLabel,
   type AccountPronouns,
 } from "@/lib/story-pronouns";
+import { HEAL_SUPPORT_COUNTRY_OPTIONS } from "@/lib/heal-support-directory";
+import {
+  readStoredSupportCountry,
+  writeStoredSupportCountry,
+} from "@/lib/support-country";
 import {
   defaultUserSettings,
   type ChatActionMode,
@@ -179,6 +184,41 @@ function useDebouncedCommit(
     const t = window.setTimeout(() => commitRef.current(value), delayMs);
     return () => window.clearTimeout(t);
   }, [value, delayMs]);
+}
+
+function SupportCountrySettingsRow() {
+  const [code, setCode] = useState(() => readStoredSupportCountry() ?? "");
+  const missing = !code;
+  return (
+    <SettingsRow
+      settingsKey="account.country"
+      title="Country"
+      helper={
+        missing
+          ? "Needed for local support numbers in Heal. We never infer it from your IP alone."
+          : "Used for local support numbers in Heal."
+      }
+      control={
+        <select
+          aria-label="Country"
+          className="max-w-[220px] cursor-pointer rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm text-foreground"
+          value={code}
+          onChange={(e) => {
+            const next = e.target.value.trim().toUpperCase();
+            setCode(next);
+            if (next) writeStoredSupportCountry(next);
+          }}
+        >
+          <option value="">{missing ? "Choose…" : "—"}</option>
+          {HEAL_SUPPORT_COUNTRY_OPTIONS.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      }
+    />
+  );
 }
 
 function AccountSection({ settings, onPatch }: SectionProps) {
@@ -437,6 +477,12 @@ function AccountSection({ settings, onPatch }: SectionProps) {
           />
         }
       />,
+    );
+  }
+
+  if (shouldShowSettingsRow("account.country")) {
+    rows.push(
+      <SupportCountrySettingsRow key="country" />,
     );
   }
 

@@ -69,6 +69,7 @@ import {
   type HealStoreV1,
   type HealView,
 } from "@/lib/heal-store";
+import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
 import { healItemHref, lifeAreaHrefById } from "@/lib/entity-href";
 
 const SEE_LENSES: { id: HealSeeLens; label: string }[] = [
@@ -587,6 +588,10 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
   }
 
   function createMeditation() {
+    rememberCreateOpenOrigin({
+      label: current.title.trim() || "Heal",
+      href: healItemHref(current),
+    });
     router.push(
       `/meditate/create?step=shape&fromHeal=${encodeURIComponent(current.urlSlug || current.id)}`,
     );

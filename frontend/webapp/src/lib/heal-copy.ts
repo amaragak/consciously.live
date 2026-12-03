@@ -10,11 +10,39 @@ export const HEAL_TYPES: { id: HealType; label: string }[] = [
   { id: "belief", label: "Belief" },
   { id: "fear", label: "Fear" },
   { id: "shame", label: "Shame" },
-  { id: "other", label: "Other" },
+  { id: "self_doubt", label: "Self-doubt" },
+  { id: "worry", label: "Worry" },
+  { id: "assault", label: "Assault" },
+  { id: "abuse", label: "Abuse" },
+  { id: "loss", label: "Loss" },
+  { id: "illness", label: "Illness" },
+  // Was: { id: "other", label: "Other" } — kindless; not offered in pickers.
+];
+
+/** Presets shown in Settings / legacy type pickers (no Other). */
+export const HEAL_TYPES_PICKABLE = HEAL_TYPES;
+
+/** Kinds shown when creating/editing a carrying-it item. */
+export const HEAL_CARRYING_TYPES: { id: HealType; label: string }[] = [
+  { id: "assault", label: "Assault" },
+  { id: "abuse", label: "Abuse" },
+  { id: "loss", label: "Loss" },
+  { id: "illness", label: "Illness" },
 ];
 
 export function healTypeLabel(type: HealType): string {
-  return HEAL_TYPES.find((row) => row.id === type)?.label ?? "Other";
+  if (type === "other") return ""; // kindless — was "Other"
+  return HEAL_TYPES.find((row) => row.id === type)?.label ?? "";
+}
+
+/** Eyebrow / chip kind text — custom Settings label wins. */
+export function healItemKindLabel(item: {
+  type: HealType;
+  kindLabel?: string | null;
+}): string {
+  const custom = item.kindLabel?.trim();
+  if (custom) return custom;
+  return healTypeLabel(item.type);
 }
 
 export type HealPrompt = { key: string; label: string };
@@ -76,6 +104,33 @@ const PROMPTS: Record<HealType, HealPrompt[]> = {
   other: [
     { key: "afraid", label: "What I'm afraid of" },
     { key: "control", label: "What's in my control" },
+    { key: "help", label: "What would help" },
+  ],
+  self_doubt: [
+    { key: "what_i_tell", label: "What I tell myself" },
+    { key: "where_from", label: "Where it comes from" },
+    { key: "evidence", label: "Evidence against it" },
+    { key: "keep", label: "What I want to keep" },
+  ],
+  worry: [
+    { key: "afraid", label: "What I'm afraid of" },
+    { key: "control", label: "What's in my control" },
+    { key: "help", label: "What would help" },
+  ],
+  assault: [
+    { key: "what_happened", label: "What happened" },
+    { key: "help", label: "What would help" },
+  ],
+  abuse: [
+    { key: "what_happened", label: "What happened" },
+    { key: "help", label: "What would help" },
+  ],
+  loss: [
+    { key: "what_i_miss", label: "What I miss" },
+    { key: "keep", label: "What I want to keep" },
+  ],
+  illness: [
+    { key: "afraid", label: "What I'm afraid of" },
     { key: "help", label: "What would help" },
   ],
 };

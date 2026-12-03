@@ -1,0 +1,489 @@
+{
+ "_about": "Heal items for guest Sam, new shape. Replaces heal_items in sam-guest-fixture.json. All dates are days_ago from the seed date; the seed shifts them so the newest journal entry is yesterday. Mood values are 1–5 (1 = the low end).",
+ "account": {
+  "country": "GB",
+  "nation": "England"
+ },
+ "people_add": {
+  "Dad": "Sam’s dad, died about two years before the seed"
+ },
+ "heal_items": [
+  {
+   "id": "heal-jamie",
+   "title": "Me and Jamie",
+   "kind": "Break-up",
+   "when_label": "Since June",
+   "created_days_ago": 181,
+   "sensitive": false,
+   "what_you_said": "We broke up after three years. I keep thinking I wasted three years and I won’t find that again. It’s worst in the evenings, finding their things, friends’ posts, our song. It stops me dating again and going to places we went together.",
+   "mood": {
+    "question": "How do you feel about this today?",
+    "ends": [
+     "Still hurts a lot",
+     "Moved on"
+    ],
+    "events": [
+     {
+      "days_ago": 181,
+      "value": 1,
+      "type": "changed",
+      "note": "Jamie moved the last things out"
+     },
+     {
+      "days_ago": 150,
+      "value": 2,
+      "type": "changed"
+     },
+     {
+      "days_ago": 110,
+      "value": 3,
+      "type": "changed",
+      "note": "Better week"
+     },
+     {
+      "days_ago": 75,
+      "value": 3,
+      "type": "confirmed"
+     },
+     {
+      "days_ago": 57,
+      "value": 2,
+      "type": "changed",
+      "note": "Saw their post"
+     },
+     {
+      "days_ago": 50,
+      "value": 3,
+      "type": "changed"
+     },
+     {
+      "days_ago": 20,
+      "value": 4,
+      "type": "changed",
+      "note": "Good day at the wall with Priya"
+     },
+     {
+      "days_ago": 12,
+      "value": 2,
+      "type": "changed",
+      "note": "Found their jumper"
+     },
+     {
+      "days_ago": 6,
+      "value": 4,
+      "type": "changed"
+     },
+     {
+      "days_ago": 2,
+      "value": 4,
+      "type": "confirmed"
+     }
+    ]
+   },
+   "feelings_to_find_again": [
+    {
+     "name": "Feeling at home",
+     "state": "Coming back",
+     "history": [
+      {
+       "state": "Not yet",
+       "days_ago": 181
+      },
+      {
+       "state": "Coming back",
+       "days_ago": 40
+      }
+     ]
+    },
+    {
+     "name": "Being looked after",
+     "state": "Coming back",
+     "history": [
+      {
+       "state": "Not yet",
+       "days_ago": 181
+      },
+      {
+       "state": "Coming back",
+       "days_ago": 92
+      }
+     ]
+    },
+    {
+     "name": "Excitement about the future",
+     "state": "Not yet",
+     "history": [
+      {
+       "state": "Not yet",
+       "days_ago": 181
+      }
+     ]
+    }
+   ],
+   "found_again_in": [
+    {
+     "text": "Climbing with Priya",
+     "kind": "have",
+     "checkins": [
+      {
+       "days_ago": 20,
+       "answers": {
+        "Feeling at home": "A bit",
+        "Being looked after": "Yes",
+        "Excitement about the future": "A bit"
+       },
+       "note": "Felt like myself for the first time in ages."
+      }
+     ]
+    },
+    {
+     "text": "Sunday calls with Dan",
+     "kind": "have",
+     "checkins": [
+      {
+       "days_ago": 30,
+       "answers": {
+        "Being looked after": "Yes",
+        "Feeling at home": "A bit"
+       },
+       "note": null
+      }
+     ]
+    },
+    {
+     "text": "Cooking for friends at the flat",
+     "kind": "try",
+     "checkins": []
+    }
+   ],
+   "next_steps": [
+    {
+     "text": "Go back to the café on Market Street",
+     "done_days_ago": null
+    },
+    {
+     "text": "Have friends over for dinner",
+     "done_days_ago": 34
+    }
+   ],
+   "exercises_done": [
+    {
+     "exercise": "If a friend were carrying this",
+     "days_ago": 95,
+     "saved_line": "I’d tell a friend: you loved someone and it ended. That isn’t failure. It means you were brave enough to try."
+    },
+    {
+     "exercise": "Then and now",
+     "days_ago": 41,
+     "saved_line": "Those three years showed me what I want. They weren’t wasted."
+    }
+   ],
+   "unsent_letter": null
+  },
+  {
+   "id": "heal-notgood",
+   "title": "Not good enough",
+   "kind": "Self-doubt",
+   "when_label": "Since August",
+   "created_days_ago": 131,
+   "sensitive": false,
+   "what_you_said": "Proper makers do this. I’m playing at it. It hits when I look at other makers’ shops online, price my work or pitch. Hot face, stomach drops. It stops me charging properly, sending the pitch and showing my work.",
+   "mood": {
+    "question": "How do you feel about this today?",
+    "ends": [
+     "Doubting myself",
+     "Trusting myself"
+    ],
+    "events": [
+     {
+      "days_ago": 131,
+      "value": 2,
+      "type": "changed"
+     },
+     {
+      "days_ago": 99,
+      "value": 1,
+      "type": "changed",
+      "note": "The voice again"
+     },
+     {
+      "days_ago": 66,
+      "value": 2,
+      "type": "changed",
+      "note": "After the friend exercise"
+     },
+     {
+      "days_ago": 61,
+      "value": 1,
+      "type": "changed"
+     },
+     {
+      "days_ago": 52,
+      "value": 2,
+      "type": "changed",
+      "note": "Sent the pitch"
+     },
+     {
+      "days_ago": 32,
+      "value": 3,
+      "type": "changed",
+      "note": "Hearth & Co said yes"
+     },
+     {
+      "days_ago": 15,
+      "value": 3,
+      "type": "confirmed"
+     }
+    ]
+   },
+   "feelings_to_find_again": [
+    {
+     "name": "Feeling capable",
+     "state": "Coming back",
+     "history": [
+      {
+       "state": "Not yet",
+       "days_ago": 131
+      },
+      {
+       "state": "Coming back",
+       "days_ago": 32
+      }
+     ]
+    },
+    {
+     "name": "Pride in my work",
+     "state": "Not yet",
+     "history": [
+      {
+       "state": "Not yet",
+       "days_ago": 131
+      }
+     ]
+    }
+   ],
+   "found_again_in": [
+    {
+     "text": "Hearth & Co stocking the range",
+     "kind": "have",
+     "checkins": [
+      {
+       "days_ago": 15,
+       "answers": {
+        "Feeling capable": "Yes",
+        "Pride in my work": "A bit"
+       },
+       "note": "Seeing the mugs on their shelf."
+      }
+     ]
+    },
+    {
+     "text": "Teaching a beginners’ throwing class",
+     "kind": "try",
+     "checkins": []
+    }
+   ],
+   "next_steps": [
+    {
+     "text": "Put prices on the website",
+     "done_days_ago": null
+    }
+   ],
+   "exercises_done": [
+    {
+     "exercise": "If a friend were carrying this",
+     "days_ago": 66,
+     "saved_line": "The work speaks for itself. The worst outcome is a no from someone who didn’t know you yesterday."
+    }
+   ],
+   "unsent_letter": null
+  },
+  {
+   "id": "heal-dad",
+   "title": "Losing Dad",
+   "kind": "Loss",
+   "when_label": "Two years ago",
+   "created_days_ago": 150,
+   "sensitive": true,
+   "what_you_said": "My dad died two years ago. Today would have been his birthday and I still pick up the phone to tell him things about the studio.",
+   "mood": {
+    "question": "How are you doing with this?",
+    "ends": [
+     "Overwhelmed by it",
+     "It has less hold on me"
+    ],
+    "events": [
+     {
+      "days_ago": 150,
+      "value": 1,
+      "type": "changed",
+      "note": "His birthday"
+     },
+     {
+      "days_ago": 128,
+      "value": 2,
+      "type": "changed"
+     },
+     {
+      "days_ago": 92,
+      "value": 1,
+      "type": "changed",
+      "note": "Dan’s wedding without him"
+     },
+     {
+      "days_ago": 88,
+      "value": 2,
+      "type": "changed"
+     },
+     {
+      "days_ago": 60,
+      "value": 3,
+      "type": "changed",
+      "note": "After writing the letter"
+     },
+     {
+      "days_ago": 44,
+      "value": 3,
+      "type": "confirmed"
+     },
+     {
+      "days_ago": 18,
+      "value": 3,
+      "type": "confirmed",
+      "note": "Used his toolbox"
+     },
+     {
+      "days_ago": 4,
+      "value": 2,
+      "type": "changed",
+      "note": "Anniversary coming up"
+     }
+    ]
+   },
+   "what_youve_lost": [
+    "Someone in my corner",
+    "Asking him for advice"
+   ],
+   "exercises_done": [
+    {
+     "exercise": "Unsent letter",
+     "days_ago": 60,
+     "to": "Someone you trust",
+     "kept": true,
+     "text": "Dad, Hearth & Co said yes to the range. You’d have rung everyone you know. I wish I could hear you be smug about it. I still do the glaze test the way you taught me to check the shed roof: twice, and then once more for luck."
+    },
+    {
+     "exercise": "If a friend were carrying this",
+     "days_ago": 30,
+     "saved_line": "Missing him this much is what loving him looks like now."
+    }
+   ],
+   "talk_it_through": [
+    {
+     "days_ago": 92,
+     "messages": [
+      {
+       "role": "user",
+       "text": "Dan got married today. Everyone kept saying Dad would have loved it and I had to go and sit in the car for a bit."
+      },
+      {
+       "role": "assistant",
+       "text": "That sounds like such a hard mix: a day you were happy for Dan, with him missing from it. Going to sit in the car makes sense.\n\nWhat was it like being there without him?"
+      },
+      {
+       "role": "user",
+       "text": "Like there was a chair no one else could see was empty."
+      },
+      {
+       "role": "assistant",
+       "text": "That’s a very real way to put it. You don’t have to do anything with it tonight. If it would help, I can note “Someone in my corner” under what you’ve lost. Only if you want."
+      }
+     ]
+    }
+   ],
+   "support_situation": "bereavement"
+  }
+ ],
+ "journal_entries_add": [
+  {
+   "days_ago": 150,
+   "time": "22:05",
+   "mood": "Low",
+   "title": "Dad’s birthday",
+   "body": "Would have been 71 today. I bought the card at the shop without thinking and then stood there holding it.\n\nRang Dan. We didn’t really talk about it, just talked, which helped.",
+   "life_areas": [
+    "Relationships"
+   ],
+   "heal": [
+    "Losing Dad"
+   ],
+   "user_tags": [],
+   "expected_themes": [
+    "dad",
+    "grief"
+   ]
+  },
+  {
+   "days_ago": 92,
+   "time": "23:40",
+   "mood": "Heavy",
+   "title": "The empty chair",
+   "body": "Back from the wedding. It was lovely and I’m so happy for Dan. Every speech had Dad in it somewhere and I had to go and sit in the car for ten minutes.\n\nHe would have danced badly and been the last one up.",
+   "life_areas": [
+    "Relationships"
+   ],
+   "heal": [
+    "Losing Dad"
+   ],
+   "user_tags": [],
+   "expected_themes": [
+    "dad",
+    "grief",
+    "wedding"
+   ]
+  },
+  {
+   "days_ago": 60,
+   "time": "21:15",
+   "mood": "Calm",
+   "title": "Letter",
+   "body": "Wrote to Dad in the Heal thing. Didn’t expect it to make me laugh. Told him about Hearth & Co. I think he’d have framed the email.",
+   "life_areas": [
+    "Relationships"
+   ],
+   "heal": [
+    "Losing Dad"
+   ],
+   "user_tags": [],
+   "expected_themes": [
+    "dad",
+    "grief"
+   ]
+  },
+  {
+   "days_ago": 18,
+   "time": "19:30",
+   "mood": "Calm",
+   "title": "His toolbox",
+   "body": "Kiln shelf wobbling again so I got Dad’s toolbox out of the cupboard. Still smells of his shed. Fixed it with his spirit level. Felt close to him, not sad exactly.",
+   "life_areas": [
+    "Relationships",
+    "Successful Business"
+   ],
+   "heal": [
+    "Losing Dad"
+   ],
+   "user_tags": [],
+   "expected_themes": [
+    "dad",
+    "studio"
+   ]
+  }
+ ],
+ "test_hooks_add": [
+  "Losing Dad is a sensitive (carrying-it) Loss item: Sensitive chip on the overview, support card from the bereavement entry for the account’s country, What you’ve lost chips, no feelings to find again",
+  "Me and Jamie mood line breaks between day 110 and day 75 (35 days untouched) and has two confirmations",
+  "Not good enough shows the stale “Still right?” prompt (last touched 15 days ago)",
+  "Each moving-on item has feeling state history for Insights and at least one Check in answer"
+ ]
+}

@@ -81,11 +81,17 @@ export function AssistantChatSuggestionCard({
         Suggestion · {suggestKindLabel(suggestion.kind)}
       </p>
       <p className="mt-1.5 font-display text-[17px] leading-snug text-foreground">
-        {suggestion.kind === "heal"
-          ? `New Heal item: ${suggestion.title}`
-          : suggestion.title}
+        {suggestion.kind === "heal" && suggestion.sensitive
+          ? "Keep a space for this"
+          : suggestion.kind === "heal"
+            ? `New Heal item: ${suggestion.title}`
+            : suggestion.title}
       </p>
-      <p className="mt-1.5 text-[13px] leading-snug text-muted">{suggestion.reason}</p>
+      <p className="mt-1.5 text-[13px] leading-snug text-muted">
+        {suggestion.kind === "heal" && suggestion.sensitive
+          ? "Nothing is set up unless you say so."
+          : suggestion.reason}
+      </p>
 
       {suggestion.kind === "tracker" ? (
         <div className="relative mt-3">
@@ -155,7 +161,9 @@ export function AssistantChatSuggestionCard({
             onChange(created);
           }}
         >
-          {createButtonLabel(suggestion.kind)}
+          {createButtonLabel(suggestion.kind, {
+            sensitive: suggestion.sensitive === true,
+          })}
         </button>
         <button
           type="button"

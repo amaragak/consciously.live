@@ -127,12 +127,15 @@ input[type="search"].app-search-input::-webkit-search-cancel-button {
   --color-accent-button: var(--accent-button);
   --color-accent-soft: var(--accent-soft);
   --color-accent-link: var(--accent-link);
+  --color-accent-strong: var(--accent-strong);
   --color-gold: var(--gold);
   --color-deep: var(--deep);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-surface-2-edge: var(--surface-2-edge);
   --color-surface-rail: var(--surface-rail);
+  --color-surface-sidebar: var(--surface-sidebar);
+  --color-surface-sidebar-active: var(--surface-sidebar-active);
   --color-sidebar-border: var(--sidebar-border);
   --color-on-accent: var(--on-accent);
   --color-overlay: var(--overlay);

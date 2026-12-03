@@ -15,6 +15,7 @@ export type SettingsKey =
   | "account.displayName"
   | "account.username"
   | "account.pronouns"
+  | "account.country"
   | "account.email"
   | "account.changeEmail"
   | "account.changePassword"
@@ -75,6 +76,7 @@ export const SETTINGS_STATUS: Record<SettingsKey, SettingsStatus> = {
   "account.displayName": "wired",
   "account.username": "wired",
   "account.pronouns": "wired",
+  "account.country": "wired",
   "account.email": "wired",
   "account.changeEmail": "not_available",
   "account.changePassword": "wired",

@@ -220,6 +220,9 @@ export type AssistantAction =
       journalIds?: string;
       messageIds?: string;
       chatCount?: number;
+      /** Carrying-it keep-a-space offer (Set it up). */
+      sensitive?: boolean;
+      carryingKind?: string;
     }
   | {
       name: "propose_tracker";
@@ -814,6 +817,26 @@ function coerceAction(
           : {}),
       };
     }
+    if (name === "propose_heal") {
+      const carryingKind = optStr(params, "carryingKind", "kind");
+      const sensitiveFlag = optBool(params, "sensitive");
+      const carryingHint = optStr(params, "carrying");
+      const sensitive =
+        sensitiveFlag === true ||
+        carryingHint === "true" ||
+        carryingHint === "carrying" ||
+        carryingHint === "carrying_it" ||
+        Boolean(carryingKind);
+      return {
+        name: "propose_heal",
+        title,
+        ...(journalIds ? { journalIds } : {}),
+        ...(messageIds ? { messageIds } : {}),
+        ...(chatCount != null ? { chatCount } : {}),
+        ...(sensitive ? { sensitive: true } : {}),
+        ...(carryingKind ? { carryingKind } : {}),
+      };
+    }
     return {
       name,
       title,
@@ -1036,6 +1059,8 @@ export function encodeAssistantAction(action: AssistantAction): string {
       add("journalIds", action.journalIds);
       add("messageIds", action.messageIds);
       add("chatCount", action.chatCount);
+      if (action.sensitive) add("sensitive", "true");
+      add("carryingKind", action.carryingKind);
       return `[[ACTION:propose_heal|${parts.join("|")}]]`;
     case "propose_tracker":
       add("title", action.title);

@@ -17,18 +17,25 @@ import {
   HEAL_GUIDED_PRACTICES,
   practiceResultLabel,
   practiceSteps,
-  scoreToFeelLabel,
   type HealGuidedPracticeId,
 } from "@/lib/heal-deeper";
 import { setupKindFromHealType } from "@/lib/heal-setup-kinds";
+import { CreateOneFlowStepper } from "@/components/create-one-flow-stepper";
+import {
+  MobileHeaderSubPillPortal,
+  MobileHeaderSubPillShell,
+} from "@/components/mobile-header-sub-pill";
+// Was: HealExerciseStepStrip (consciously-heal-unsent-letter → Create stepper).
 import {
   addHealCheckin,
-  addHealEntry,
   addHealPracticeRun,
+  clearHealPracticeDraft,
   latestCheckin,
   loadHealStore,
   patchHealItem,
+  practiceDraftFor,
   setHealThoughtBehind,
+  upsertHealPracticeDraft,
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
@@ -70,16 +77,27 @@ export function HealPracticeChatView({
           "What it stops",
           "Confirm",
         ]
-      : practiceSteps(practiceId);
+      : practiceSteps(practiceId, { sensitive: item.sensitive });
   const skipThenWho =
     practiceId === "then_and_now" &&
     Boolean(item.thoughtBehind?.whoYouWereThen?.trim());
-  const [stepIndex, setStepIndex] = useState(skipThenWho ? 1 : 0);
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const existingDraft =
+    practiceId === "find_thought"
+      ? null
+      : practiceDraftFor(store, item.id, practiceId);
+  const [stepIndex, setStepIndex] = useState(
+    existingDraft?.stepIndex ?? (skipThenWho ? 1 : 0),
+  );
+  const [messages, setMessages] = useState<Msg[]>(
+    () => existingDraft?.messages ?? [],
+  );
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [end, setEnd] = useState<EndPayload | null>(null);
-  const [afterScore, setAfterScore] = useState<number | null>(null);
+  const [editingResult, setEditingResult] = useState(false);
+  const [resultDraft, setResultDraft] = useState("");
+  const checkinBefore = latestCheckin(store, item.id)?.score ?? null;
+  const [afterScore, setAfterScore] = useState<number | null>(checkinBefore);
   const [findDraft, setFindDraft] = useState<{
     thought: string;
     broughtUpBy: string;
@@ -89,7 +107,6 @@ export function HealPracticeChatView({
   const opened = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const typewriter = useAssistantTypewriter();
-  const checkinBefore = latestCheckin(store, item.id)?.score ?? null;
 
   const title =
     practiceId === "find_thought"
@@ -99,13 +116,29 @@ export function HealPracticeChatView({
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    void openStep(skipThenWho ? 1 : 0, []);
+    if (existingDraft?.messages?.length) return;
+    void openStep(existingDraft?.stepIndex ?? (skipThenWho ? 1 : 0), []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [messages, busy]);
+
+  useEffect(() => {
+    if (end || practiceId === "find_thought") return;
+    onStore(
+      upsertHealPracticeDraft(loadHealStore(), {
+        itemId: item.id,
+        practiceId,
+        stepIndex,
+        messages,
+        letterText: null,
+        answers: [],
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex, messages, end]);
 
   async function typeAssistant(history: Msg[], text: string): Promise<Msg[]> {
     setBusy(false);
@@ -131,6 +164,7 @@ export function HealPracticeChatView({
       journal: healJournalContext(item),
       messages: history,
       opening: true,
+      sensitive: item.sensitive === true,
     });
     const reply =
       result?.reply || fallbackOpening(practiceId, index, item);
@@ -156,6 +190,7 @@ export function HealPracticeChatView({
       journal: healJournalContext(item),
       messages: history,
       userText: trimmed,
+      sensitive: item.sensitive === true,
     });
 
     if (!result) {
@@ -211,7 +246,7 @@ export function HealPracticeChatView({
     setMessages(history);
   }
 
-  function saveEnd() {
+  function saveEnd(resultOverride?: string) {
     let next = loadHealStore();
     if (practiceId === "find_thought") {
       const draft =
@@ -225,61 +260,70 @@ export function HealPracticeChatView({
       return;
     }
 
-    const after = afterScore ?? checkinBefore ?? 7;
-    if (afterScore != null) {
-      next = addHealCheckin(next, item.id, after, null);
+    const resultText =
+      (resultOverride ?? end?.resultText ?? "").trim() || end?.resultText || "";
+    const moodMoved =
+      afterScore != null &&
+      (checkinBefore == null || afterScore !== checkinBefore);
+    if (moodMoved) {
+      next = addHealCheckin(next, item.id, afterScore, null);
     }
     const added = addHealPracticeRun(next, {
       itemId: item.id,
       practiceId: practiceId as HealGuidedPracticeId,
-      resultText: end?.resultText ?? "",
+      resultText,
       resultLabel: end?.resultLabel ?? "",
       checkinBefore,
-      checkinAfter: afterScore,
+      checkinAfter: moodMoved ? afterScore : checkinBefore,
       messages: historyMsgs(messages),
     });
     next = added.store;
-    if (practiceId === "then_and_now" && end?.resultText) {
+    if (practiceId === "then_and_now" && resultText) {
       next = patchHealItem(next, item.id, {
-        thenAndNowText: end.resultText,
+        thenAndNowText: resultText,
         thenAndNowAt: new Date().toISOString(),
-        lastPracticeResult: end.resultText,
+        lastPracticeResult: resultText,
         lastPracticeResultAt: new Date().toISOString(),
       });
-    } else if (end?.resultText) {
+    } else if (resultText) {
       next = patchHealItem(next, item.id, {
-        lastPracticeResult: end.resultText,
+        lastPracticeResult: resultText,
         lastPracticeResultAt: new Date().toISOString(),
       });
     }
-    if (practiceId === "unsent_letter" && end?.resultText) {
-      const entry = addHealEntry(next, {
-        itemId: item.id,
-        kind: "letter",
-        promptKey: "unsent_letter",
-        text: end.resultText,
-      });
-      next = entry.store;
+    if (practiceId !== "find_thought") {
+      next = clearHealPracticeDraft(next, item.id, practiceId);
     }
     onStore(next);
   }
 
   if (end) {
+    const resultText = editingResult ? resultDraft : end.resultText;
     return (
       <div className={HEAL_PAGE}>
         <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-muted">
           Done · {title}
         </p>
         <h1 className="mt-2 font-display text-[28px] leading-tight">
-          How you see it now
+          {practiceId === "then_and_now"
+            ? "Here's what you'd say to yourself back then:"
+            : practiceId === "friend"
+              ? "Here's what you'd tell them:"
+              : "How you see it now"}
         </h1>
         <section className="mt-5 rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-          <p className="font-display text-[18px] italic leading-snug">
-            &ldquo;{end.resultText}&rdquo;
-          </p>
-          <p className="mt-3 text-[13px] text-muted">
-            Saved to {item.title}. Shown on bad days.
-          </p>
+          {editingResult ? (
+            <textarea
+              value={resultDraft}
+              onChange={(e) => setResultDraft(e.target.value)}
+              rows={4}
+              className="w-full resize-none whitespace-pre-wrap break-words rounded-xl border border-border bg-background px-3 py-2 text-[16px] leading-snug outline-none"
+            />
+          ) : (
+            <p className="font-display text-[18px] italic leading-snug">
+              &ldquo;{resultText}&rdquo;
+            </p>
+          )}
         </section>
         {practiceId !== "find_thought" ? (
           <div className="mt-4">
@@ -287,37 +331,44 @@ export function HealPracticeChatView({
               before={end.checkinBefore}
               after={afterScore}
               onChange={setAfterScore}
+              healType={item.type}
               setupKind={setupKindFromHealType(item.type)}
             />
           </div>
         ) : null}
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-          {practiceId !== "find_thought" ? (
-            <CreateMeditationButton
-              item={item}
-              resultText={end.resultText}
-              onBefore={() => saveEnd()}
-            />
-          ) : null}
+        <div className="mt-6 flex flex-col gap-2">
+          <button
+            type="button"
+            className={HEAL_PRIMARY}
+            onClick={() => {
+              const text = editingResult
+                ? resultDraft.trim() || end.resultText
+                : end.resultText;
+              saveEnd(text);
+              onClose();
+            }}
+          >
+            Save to item
+          </button>
           <button
             type="button"
             className={HEAL_OUTLINE}
             onClick={() => {
-              saveEnd();
-              onClose();
+              if (editingResult) {
+                setEnd({
+                  ...end,
+                  resultText: resultDraft.trim() || end.resultText,
+                });
+                setEditingResult(false);
+                return;
+              }
+              setResultDraft(end.resultText);
+              setEditingResult(true);
             }}
           >
-            {practiceId === "find_thought"
-              ? `Save to ${item.title}`
-              : `Back to ${item.title}`}
+            {editingResult ? "Done editing" : "Change the wording"}
           </button>
         </div>
-        {end.checkinBefore != null && afterScore != null ? (
-          <p className="mt-3 text-[12px] text-muted">
-            Before: {scoreToFeelLabel(end.checkinBefore)} → Now:{" "}
-            {scoreToFeelLabel(afterScore)}
-          </p>
-        ) : null}
       </div>
     );
   }
@@ -349,19 +400,20 @@ export function HealPracticeChatView({
             </button>
           }
           header={
-            <div className="pt-4">
-              <p className="text-[12px] font-semibold text-muted">
-                {title} · step {stepIndex + 1} of {steps.length}
-              </p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-                <div
-                  className="h-full rounded-full bg-heal-accent transition-[width]"
-                  style={{
-                    width: `${((stepIndex + 1) / steps.length) * 100}%`,
-                  }}
+            <MobileHeaderSubPillPortal>
+              <MobileHeaderSubPillShell
+                aria-label="Steps"
+                className="!px-2 !pt-1.5 !pb-1"
+              >
+                <CreateOneFlowStepper
+                  step={steps[stepIndex] ? `s${stepIndex}` : "s0"}
+                  steps={steps.map((label, i) => ({
+                    id: `s${i}`,
+                    label,
+                  }))}
                 />
-              </div>
-            </div>
+              </MobileHeaderSubPillShell>
+            </MobileHeaderSubPillPortal>
           }
         />
       </div>

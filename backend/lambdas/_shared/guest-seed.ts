@@ -231,6 +231,10 @@ export type DeviceSeedPayload = {
   fixtureVersion: number;
   expectedThemes: Record<string, string[]>;
   testHooks: string[];
+  /** Heal support country (ISO-2) from guest-heal-seed account. */
+  supportCountry?: string | null;
+  /** UK nation for region-filtered support services. */
+  supportNation?: string | null;
 };
 
 export async function wipeGuestUserData(userId: string): Promise<void> {
@@ -474,6 +478,8 @@ export async function seedGuestUserFromFixture(params: {
     fixtureVersion: 1,
     expectedThemes: converted.expectedThemes,
     testHooks: converted.testHooks,
+    supportCountry: converted.supportCountry ?? null,
+    supportNation: converted.supportNation ?? null,
   };
 
   await ddb.send(

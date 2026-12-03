@@ -158,8 +158,8 @@ export function withAuthColorSchemeQuery(
 
 /** Keep iOS Safari / PWA status-bar tint in sync with the painted header. */
 function syncThemeColorMeta(scheme: ColorScheme): void {
-  // Must match `--nav` in theme-colors (SPA navy `#1E232E` vs hybrid cream).
-  const content = scheme === "hybrid" ? "#FAF6F0" : "#1E232E";
+  // Must match `--nav` in theme-colors (navy SPA header; cream on hybrid marketing).
+  const content = scheme === "hybrid" ? "#F8F1E4" : "#1E232E";
   let meta = document.querySelector('meta[name="theme-color"]');
   if (!meta) {
     meta = document.createElement("meta");

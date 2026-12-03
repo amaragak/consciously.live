@@ -194,12 +194,12 @@ export function HealNextStepsCard({
     return (
       <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
         <div className="flex items-start justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
             Next steps out there
           </h2>
           <button
             type="button"
-            className="shrink-0 cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+            className="shrink-0 cursor-pointer text-[13px] font-semibold text-accent-strong"
             onClick={openAddFlow}
           >
             + Add
@@ -217,20 +217,20 @@ export function HealNextStepsCard({
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-[#C8A46A]">
+        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
           Next steps out there
         </h2>
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+            className="cursor-pointer text-[13px] font-semibold text-accent-strong"
             onClick={() => setEditing((v) => !v)}
           >
             {editing ? "Done" : "Edit"}
           </button>
           <button
             type="button"
-            className="cursor-pointer text-[13px] font-semibold text-[#C8A46A]"
+            className="cursor-pointer text-[13px] font-semibold text-accent-strong"
             onClick={openAddFlow}
           >
             + Add

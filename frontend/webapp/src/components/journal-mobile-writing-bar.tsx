@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  APP_MOBILE_TAB_BAR_GAP_PX,
   APP_MOBILE_TAB_BAR_H_PX,
   APP_MOBILE_TAB_PILL_INSET_PX,
   readMobileTabPillBottomOffsetPx,
@@ -31,6 +32,11 @@ type Props = {
   onKeyboardOpenChange?: (open: boolean) => void;
   /** Optional strip docked just above the pill (e.g. "From your theme … · Back"). */
   aboveBar?: ReactNode;
+  /**
+   * Optional strip docked under the writing pill (e.g. Create Back/Next).
+   * Hidden while the keyboard is open so formatting stays closest to the keys.
+   */
+  belowBar?: ReactNode;
 };
 
 function readViewportKeyboardOpen(): boolean {
@@ -51,9 +57,14 @@ export function JournalMobileWritingBar({
   nativeResize = false,
   onKeyboardOpenChange,
   aboveBar,
+  belowBar,
 }: Props) {
   const [bottomPx, setBottomPx] = useState(readMobileTabPillBottomOffsetPx());
   const [keyboardOpen, setKeyboardOpen] = useState(readViewportKeyboardOpen);
+  const showBelowBar = Boolean(belowBar) && !keyboardOpen;
+  const belowLiftPx = showBelowBar
+    ? APP_MOBILE_TAB_BAR_H_PX + APP_MOBILE_TAB_BAR_GAP_PX
+    : 0;
 
   useEffect(() => {
     onKeyboardOpenChange?.(keyboardOpen);
@@ -148,6 +159,7 @@ export function JournalMobileWritingBar({
     };
   }, [nativeResize]);
 
+  const writingBottomPx = bottomPx + belowLiftPx;
   const chrome = (
     <>
       {/*
@@ -160,7 +172,7 @@ export function JournalMobileWritingBar({
           style={{
             left: APP_MOBILE_TAB_PILL_INSET_PX,
             right: APP_MOBILE_TAB_PILL_INSET_PX,
-            bottom: bottomPx + APP_MOBILE_TAB_BAR_H_PX + 8,
+            bottom: writingBottomPx + APP_MOBILE_TAB_BAR_H_PX + APP_MOBILE_TAB_BAR_GAP_PX,
           }}
         >
           {aboveBar}
@@ -171,7 +183,7 @@ export function JournalMobileWritingBar({
         style={{
           left: APP_MOBILE_TAB_PILL_INSET_PX,
           right: APP_MOBILE_TAB_PILL_INSET_PX,
-          bottom: bottomPx,
+          bottom: writingBottomPx,
           height: APP_MOBILE_TAB_BAR_H_PX,
           borderRadius: 9999,
         }}
@@ -197,6 +209,19 @@ export function JournalMobileWritingBar({
           ) : null}
         </div>
       </div>
+      {showBelowBar ? (
+        <div
+          className="fixed z-[120] md:hidden"
+          style={{
+            left: APP_MOBILE_TAB_PILL_INSET_PX,
+            right: APP_MOBILE_TAB_PILL_INSET_PX,
+            bottom: bottomPx,
+            height: APP_MOBILE_TAB_BAR_H_PX,
+          }}
+        >
+          {belowBar}
+        </div>
+      ) : null}
     </>
   );
 

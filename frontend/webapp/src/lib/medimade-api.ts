@@ -5907,6 +5907,8 @@ export async function fetchGuestDeviceSeed(): Promise<{
   seededAt: string;
   expectedThemes?: Record<string, string[]>;
   testHooks?: string[];
+  supportCountry?: string | null;
+  supportNation?: string | null;
 } | null> {
   const base = getMedimadeApiBase();
   if (!base) return null;
@@ -5921,6 +5923,8 @@ export async function fetchGuestDeviceSeed(): Promise<{
       seededAt?: string;
       expectedThemes?: Record<string, string[]>;
       testHooks?: string[];
+      supportCountry?: string | null;
+      supportNation?: string | null;
     };
     error?: string;
   };
@@ -5937,6 +5941,14 @@ export async function fetchGuestDeviceSeed(): Promise<{
         : new Date().toISOString(),
     expectedThemes: data.seed.expectedThemes,
     testHooks: data.seed.testHooks,
+    supportCountry:
+      typeof data.seed.supportCountry === "string"
+        ? data.seed.supportCountry
+        : null,
+    supportNation:
+      typeof data.seed.supportNation === "string"
+        ? data.seed.supportNation
+        : null,
   };
 }
 

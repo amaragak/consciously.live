@@ -392,8 +392,10 @@ export function buildShapeContextBlock(opts: {
   }
 
   if (state.heal) {
-    const focus =
-      state.heal.focus === "sit_with_it"
+    const sensitive = state.heal.sensitive === true;
+    const focus = sensitive
+      ? "calm support for what they're carrying — never moving on, letting go, or replacing what was lost"
+      : state.heal.focus === "sit_with_it"
         ? "sit with the feeling"
         : state.heal.focus === "move_towards"
           ? "move towards the good-day view"
@@ -406,6 +408,11 @@ export function buildShapeContextBlock(opts: {
       `Focus: ${focus}.`,
       "Do not quote their private writing in the chat. If a style is attached and its questions are still open, ask the next style question.",
     );
+    if (sensitive) {
+      lines.push(
+        "PLAIN WORDS ONLY for this Heal item: no metaphors or vague phrases such as \"move anywhere\" or \"sit with how it feels\". Questions must be answerable in a few words. Never suggest moving on, letting go, or replacing what was lost.",
+      );
+    }
   }
 
   if (state.goal || lifeArea) {

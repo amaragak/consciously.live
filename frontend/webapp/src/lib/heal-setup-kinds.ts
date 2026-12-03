@@ -1,6 +1,6 @@
 /**
  * Heal setup kinds: progress pieces + daily check-in labels
- * (consciously-heal-setup-update-v4).
+ * (consciously-heal-setup-update-v4 + heal-kinds-chip).
  */
 
 import type { HealType } from "@/lib/heal-store";
@@ -11,6 +11,8 @@ export type HealSetupKind =
   | "breakup"
   | "loss"
   | "self_doubt"
+  | "worry"
+  /** Kindless — not offered as a chip; AI leaves kind empty. Was: "other". */
   | "other";
 
 export type HealSetupPieceKey =
@@ -119,7 +121,17 @@ const BY_KIND: Record<HealSetupKind, HealSetupPieceDef[]> = {
       ask: "Where does that belief come from — who or what taught you this?",
     },
   ],
+  worry: CORE,
 };
+
+/** Chips shown in find-thought — no "Other" / "Anything else" (heal-kinds-chip). */
+export const HEAL_SETUP_KIND_CHIPS: HealSetupKind[] = [
+  "regret",
+  "breakup",
+  "loss",
+  "self_doubt",
+  "worry",
+];
 
 export function piecesForSetupKind(kind: HealSetupKind): HealSetupPieceDef[] {
   return BY_KIND[kind] ?? CORE;
@@ -129,8 +141,12 @@ export function setupKindFromChip(label: string): HealSetupKind {
   const t = label.trim().toLowerCase();
   if (t.includes("break")) return "breakup";
   if (t.includes("loss") || t.includes("grief")) return "loss";
-  if (t.includes("doubt") || t.includes("belief")) return "self_doubt";
+  if (t.includes("doubt") || t.includes("belief") || t.includes("enough"))
+    return "self_doubt";
+  if (t.includes("worry") || t.includes("money") || t.includes("anxious"))
+    return "worry";
   if (t.includes("regret")) return "regret";
+  // Was: return "other" — leave kindless only when AI cannot pick.
   return "other";
 }
 
@@ -141,17 +157,40 @@ export function setupKindFromHealType(type: HealType): HealSetupKind {
     case "heartbreak":
       return "breakup";
     case "grief":
+    case "loss":
       return "loss";
+    case "self_doubt":
     case "belief":
     case "pattern":
     case "recurring_thought":
     case "shame":
     case "fear":
       return "self_doubt";
+    case "worry":
+      return "worry";
+    case "assault":
+    case "abuse":
+    case "illness":
+    case "other":
+      return "other";
     default:
       return "other";
   }
 }
+
+/** Mood slider ends for carrying-it items (consciously-heal-carrying-it-v2). */
+/** Left = mood 1 (worst), right = mood 5 (best). Higher is always better. */
+export const CARRYING_CHECKIN_LABELS = {
+  left: "Overwhelmed by it",
+  right: "It has less hold on me",
+  values: [
+    "Overwhelmed by it",
+    "Still heavy",
+    "Mixed",
+    "Lighter hold",
+    "It has less hold on me",
+  ] as [string, string, string, string, string],
+};
 
 export function healTypeFromSetupKind(kind: HealSetupKind): HealType {
   switch (kind) {
@@ -162,8 +201,11 @@ export function healTypeFromSetupKind(kind: HealSetupKind): HealType {
     case "loss":
       return "grief";
     case "self_doubt":
-      return "belief";
+      return "self_doubt";
+    case "worry":
+      return "worry";
     default:
+      // Kindless — was "other" as a visible kind.
       return "other";
   }
 }
@@ -178,12 +220,18 @@ export function setupKindLabel(kind: HealSetupKind): string {
       return "Loss";
     case "self_doubt":
       return "Self-doubt";
+    case "worry":
+      return "Worry";
     default:
-      return "Other";
+      // Was: "Other"
+      return "";
   }
 }
 
-/** Continuum end labels + mid value labels for the Today slider. */
+/**
+ * Continuum end + mid labels (consciously-heal-mood-slider + heal-kinds-chip).
+ * values[0] = mood 1 (left/worst); values[4] = mood 5 (right/best).
+ */
 export function checkInLabelsForKind(kind: HealSetupKind): {
   left: string;
   right: string;
@@ -192,38 +240,115 @@ export function checkInLabelsForKind(kind: HealSetupKind): {
   switch (kind) {
     case "regret":
       return {
-        left: "I can't forgive myself",
-        right: "I understand why I did it",
+        left: "Can't forgive myself",
+        right: "Understand why",
         values: [
           "Can't forgive myself",
           "Still hard on myself",
           "Mixed",
           "Mostly understanding",
-          "I understand why I did it",
+          "Understand why",
+        ],
+      };
+    case "loss":
+      return {
+        left: "Overwhelmed by it",
+        right: "At peace with it",
+        values: [
+          "Overwhelmed by it",
+          "Still heavy",
+          "Mixed",
+          "Mostly at peace",
+          "At peace with it",
+        ],
+      };
+    case "breakup":
+      return {
+        left: "Still hurts a lot",
+        right: "Moved on",
+        values: [
+          "Still hurts a lot",
+          "Hurts often",
+          "Mixed",
+          "Mostly moved on",
+          "Moved on",
         ],
       };
     case "self_doubt":
       return {
-        left: "I believe it completely",
-        right: "I don't believe it",
+        left: "Doubting myself",
+        right: "Trusting myself",
         values: [
-          "Believe it completely",
-          "Mostly believe it",
+          "Doubting myself",
+          "Often doubt",
           "Mixed",
-          "Mostly don't believe it",
-          "Don't believe it",
+          "Mostly trusting",
+          "Trusting myself",
         ],
       };
-    case "breakup":
-    case "loss":
+    case "worry":
+      return {
+        left: "It takes over",
+        right: "It doesn't run my day",
+        values: [
+          "It takes over",
+          "Often takes over",
+          "Mixed",
+          "Mostly contained",
+          "It doesn't run my day",
+        ],
+      };
     case "other":
     default:
+      // Kindless ends (heal-kinds-chip).
       return {
-        left: "Bad day",
-        right: "Good day",
-        values: ["Bad day", "Mostly bad", "Mixed", "Mostly good", "Good day"],
+        left: "Struggling with it",
+        right: "At peace with it",
+        values: [
+          "Struggling with it",
+          "Still hard",
+          "Mixed",
+          "Mostly at peace",
+          "At peace with it",
+        ],
       };
   }
+}
+
+/** Hurt-by-someone ends (resentment) — not a setup-kind chip. */
+const HURT_LABELS = {
+  left: "Still angry",
+  right: "Let it go",
+  values: [
+    "Still angry",
+    "Often angry",
+    "Mixed",
+    "Mostly let go",
+    "Let it go",
+  ] as [string, string, string, string, string],
+};
+
+/** Labels from stored item type (maps resentment → hurt-by-someone). */
+export function checkInLabelsForHealType(type: HealType): {
+  left: string;
+  right: string;
+  values: [string, string, string, string, string];
+} {
+  if (type === "resentment") return HURT_LABELS;
+  return checkInLabelsForKind(setupKindFromHealType(type));
+}
+
+/** Carrying-it items always use the heavy/hold ends, whatever the kind. */
+export function checkInLabelsForItem(item: {
+  type: HealType;
+  sensitive?: boolean;
+}): {
+  left: string;
+  right: string;
+  values: [string, string, string, string, string];
+} {
+  if (item.sensitive) return CARRYING_CHECKIN_LABELS;
+  return checkInLabelsForHealType(item.type);
 }
 
 /** Gold used for Heal setup progress (not heal-accent blue). */

@@ -63,6 +63,9 @@ export type ChatSuggestion = {
   parentTaskId?: string | null;
   parentTaskTitle?: string | null;
   positionLabel?: string | null;
+  /** Carrying-it keep-a-space (Set it up). */
+  sensitive?: boolean;
+  carryingKind?: string | null;
   state: ChatSuggestionState;
   createdItemId?: string | null;
   createdHref?: string | null;
@@ -218,6 +221,8 @@ export function buildProposeSuggestion(input: {
   parentTaskId?: string;
   parentTaskTitle?: string;
   chatMentionCount?: number;
+  sensitive?: boolean;
+  carryingKind?: string;
 }): ChatSuggestion | null {
   const title = input.title.trim();
   if (!title) return null;
@@ -242,6 +247,8 @@ export function buildProposeSuggestion(input: {
   );
   // Recurrence rule: ≥2 in chat, or 1 in chat + journal
   if (chatCount < 2 && journalIds.length < 1) return null;
+  // Never suggest a carrying-it item from journal-only evidence.
+  if (input.kind === "heal" && input.sensitive && chatCount < 2) return null;
 
   let lifeAreaId = input.lifeAreaId?.trim() || null;
   let lifeAreaTitle = input.lifeAreaTitle?.trim() || null;
@@ -293,6 +300,11 @@ export function buildProposeSuggestion(input: {
     parentTaskId,
     parentTaskTitle,
     positionLabel,
+    sensitive: input.kind === "heal" && input.sensitive === true,
+    carryingKind:
+      input.kind === "heal" && input.carryingKind
+        ? input.carryingKind.trim()
+        : null,
     state: "pending",
   };
 }
@@ -306,13 +318,26 @@ export function createFromSuggestion(
   },
 ): ChatSuggestion {
   if (sug.kind === "heal") {
+    const carrying = sug.sensitive === true;
+    const kindRaw = (sug.carryingKind ?? "").trim().toLowerCase();
+    const carryingType =
+      kindRaw === "assault" ||
+      kindRaw === "abuse" ||
+      kindRaw === "loss" ||
+      kindRaw === "illness"
+        ? kindRaw
+        : carrying
+          ? "other"
+          : null;
     let store = createHealItem(loadHealStore(), {
-      type: "other",
+      type: carryingType ?? "other",
       title: sug.title,
       since: null,
       aboutText: "",
       photoDataUrl: null,
-      journalThemeKey: sug.title ? resolveThemeCanonical(sug.title) : null,
+      journalThemeKey:
+        carrying || !sug.title ? null : resolveThemeCanonical(sug.title),
+      sensitive: carrying,
     });
     const item = store.items[0]!;
     const journalIds = validateJournalIds(sug.basedOnJournalIds);
@@ -428,8 +453,13 @@ export function suggestKindLabel(kind: ChatSuggestKind): string {
   return "Journal";
 }
 
-export function createButtonLabel(kind: ChatSuggestKind): string {
-  if (kind === "heal") return "Create Heal item";
+export function createButtonLabel(
+  kind: ChatSuggestKind,
+  opts?: { sensitive?: boolean },
+): string {
+  if (kind === "heal") {
+    return opts?.sensitive ? "Set it up" : "Create Heal item";
+  }
   if (kind === "tracker") return "Add to Tracker";
   if (kind === "life_area") return "Create life area";
   return "Save as journal entry";

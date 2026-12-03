@@ -10,6 +10,8 @@ import {
 } from "@/config/support-resources";
 
 const PREF_KEY = "mm_support_country_v1";
+/** UK nation for Heal support region filtering (England / Scotland / …). */
+const NATION_PREF_KEY = "mm_support_nation_v1";
 
 /** Common IANA zones → ISO country (best-effort; never blocks the banner). */
 const TZ_TO_COUNTRY: Record<string, string> = {
@@ -35,11 +37,18 @@ const TZ_TO_COUNTRY: Record<string, string> = {
   "Pacific/Auckland": "NZ",
 };
 
+/** Accept ISO-2 codes used by Heal support-services.json (broader than Insights seed). */
+function isIsoCountryCode(code: string): boolean {
+  return /^[A-Z]{2}$/.test(code);
+}
+
 export function readStoredSupportCountry(): string | null {
   if (typeof window === "undefined") return null;
   try {
     const v = window.localStorage.getItem(PREF_KEY)?.trim().toUpperCase();
-    return v && getSupportCountry(v) ? v : null;
+    if (!v) return null;
+    if (getSupportCountry(v) || isIsoCountryCode(v)) return v;
+    return null;
   } catch {
     return null;
   }
@@ -49,8 +58,29 @@ export function writeStoredSupportCountry(code: string): void {
   if (typeof window === "undefined") return;
   try {
     const c = code.trim().toUpperCase();
-    if (!getSupportCountry(c)) return;
+    if (!getSupportCountry(c) && !isIsoCountryCode(c)) return;
     window.localStorage.setItem(PREF_KEY, c);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readStoredSupportNation(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(NATION_PREF_KEY)?.trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredSupportNation(nation: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const n = nation.trim();
+    if (!n) return;
+    window.localStorage.setItem(NATION_PREF_KEY, n);
   } catch {
     /* ignore */
   }

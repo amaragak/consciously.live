@@ -2,7 +2,8 @@
  * Theme source of truth.
  *
  * `PRIMARY` is the brand fill (gold-peach). Neutrals (paper, navy ink, borders)
- * are independent so the page stays cream and the light header matches the app canvas.
+ * are independent so the page stays cream. Desktop light uses a navy top bar
+ * (consciously-desktop-navy-header-v2) with a deeper cream sidebar.
  */
 
 import {
@@ -16,10 +17,15 @@ import {
 export const PRIMARY = "#F0A865";
 
 /**
- * Eyebrow / selected-nav / insight section labels on cream.
- * Slightly darker than tab gold (`#C8A46A` mixed toward ink) — was terracotta.
+ * Links / soft accents on cream. Slightly darker than tab gold (`#C8A46A`).
+ * Was used for eyebrows — too light for 4.5:1; use `ACCENT_STRONG` for those.
  */
 export const ACCENT_LINK = "#A68B5E";
+/**
+ * Section eyebrows on cream cards (WHAT YOU'VE LOST, EXERCISES, …).
+ * Meets ≥4.5:1 on page cream / surface-card (consciously-heal-carrying-actions-v2).
+ */
+export const ACCENT_STRONG = "#8A6424";
 
 /** Dark warm brown on gold-peach fills. */
 export const ON_ACCENT = "#3D2E10";
@@ -57,17 +63,33 @@ const NAV = "#33465C";
 /** SPA header fill — `#1E232E` (solid, no paisley). */
 const NAV_HEADER = "#1E232E";
 /**
- * Desktop sidebar on the light scheme — one step lighter than the header.
+ * Was: desktop sidebar one step lighter than navy header.
+ * Cream-frame briefly set light `--nav` / `--nav-sidebar` to page cream.
+ * Navy-header-v2: top bar is navy again; sidebar is deeper cream (`SURFACE_SIDEBAR_LIGHT`).
  */
-const NAV_SIDEBAR = mixHex(NAV_HEADER, WHITE, 0.1);
+// const NAV_SIDEBAR = mixHex(NAV_HEADER, WHITE, 0.1);
 /**
  * Light marketing page. Near-white with a faint warm tint — lighter than the
  * cream canvas and distinct from pure white `--surface`. Same in dark: the
  * page that uses it has no dark variant.
  */
 const MARKETING_PAGE_BG = "#FFFDF9";
-/** Light app canvas. Hybrid header fill stays cream; SPA light/dark header is navy. */
+/**
+ * Light app canvas. Page cream; cards are one shade lighter; sidebar one step deeper.
+ * (Was cream-frame: top bar + sidebar matched this canvas.)
+ */
 const APP_CANVAS_LIGHT = "#F8F1E4";
+/** One shade lighter than the page cream — cards / chip fills (no pure white). */
+const SURFACE_CARD_LIGHT = "#FFFBF5";
+/**
+ * Desktop light sidebar — same hue as the page, slightly darker / less saturated
+ * so it reads as its own column without going sandy (desktop-navy-header-v2).
+ * Mix stays gentle; a hard ink mix washed the warmth out.
+ */
+const SURFACE_SIDEBAR_LIGHT = mixHex("#3D3428", APP_CANVAS_LIGHT, 0.94);
+/** Soft active fill on the sidebar — one step deeper than the rail. */
+const SURFACE_SIDEBAR_ACTIVE_LIGHT = mixHex("#3D3428", APP_CANVAS_LIGHT, 0.88);
+/** Cream header fill — hybrid marketing / cream-frame restore. SPA light uses navy. */
 const NAV_LIGHT = APP_CANVAS_LIGHT;
 const NAV_FOREGROUND = WHITE;
 const NAV_MUTED = "rgb(255 255 255 / 0.68)";
@@ -76,8 +98,10 @@ const NAV_CRUMB = "rgb(255 255 255 / 0.88)";
 const NAV_ACTIVE = "rgb(255 255 255 / 0.14)";
 const NAV_FOREGROUND_LIGHT = "#1E2530";
 const NAV_MUTED_LIGHT = "#5A5648";
-/** Trail crumb token on cream header (hybrid / light). */
+/** Trail crumb token on cream header (hybrid). */
 const NAV_CRUMB_LIGHT = "#3D3A32";
+/** Soft active fill on cream header (hybrid / cream-frame). */
+const NAV_ACTIVE_LIGHT = mixHex("#1E2530", APP_CANVAS_LIGHT, 0.94);
 
 /** Light-mode segmented tab active fill + selected-row accent (journal / chat). */
 const TAB_SELECTED_LIGHT = "#C8A46A";
@@ -98,11 +122,11 @@ const PAPER_LIGHT = {
   foreground: "#1E2530",
   muted: "#7A7566",
   faint: "#A39C8C",
-  card: "#FFFFFF",
+  card: SURFACE_CARD_LIGHT,
   border: "#EADFCF",
   borderSubtle: "#F0E7DA",
   deep: "#1E2530",
-  surface: WHITE,
+  surface: SURFACE_CARD_LIGHT,
 } as const;
 
 /** Independent clone of light — edit these hexes without changing `PAPER_LIGHT`. */
@@ -339,6 +363,8 @@ type Semantic = {
   playerSurfaceStart: string;
   accentSoft: string;
   accentLink: string;
+  /** Cream-card eyebrows — deeper gold for WCAG AA body contrast. */
+  accentStrong: string;
   gold: string;
   deep: string;
   surface: string;
@@ -348,6 +374,13 @@ type Semantic = {
   surface2Edge: string;
   /** List rails — midpoint of main sidebar (`surface2`) and header/canvas. */
   surfaceRail: string;
+  /**
+   * Desktop light sidebar column — deeper cream than the page.
+   * Dark: same as surface-2.
+   */
+  surfaceSidebar: string;
+  /** Soft active / hover fill on the cream sidebar (deeper than the rail). */
+  surfaceSidebarActive: string;
   /** Right border on main + secondary sidebars. */
   sidebarBorder: string;
   onAccent: string;
@@ -495,21 +528,27 @@ function assemble(
     surfaceRail: dark
       ? mixHex(SURFACE_2_DARK, paper.background, 0.5)
       : SURFACE_RAIL_LIGHT,
+    surfaceSidebar: dark ? SURFACE_2_DARK : SURFACE_SIDEBAR_LIGHT,
+    surfaceSidebarActive: dark ? NAV_ACTIVE : SURFACE_SIDEBAR_ACTIVE_LIGHT,
     sidebarBorder: dark ? paper.border : SIDEBAR_BORDER_LIGHT,
     overlay: BLACK,
     accentLink: dark ? DARK_PRIMARY : ACCENT_LINK,
+    accentStrong: dark ? HEADER_GOLD : ACCENT_STRONG,
     /**
-     * Light: header `#1E232E`, sidebar one step lighter (`--nav-sidebar`).
+     * Light SPA: navy top bar (desktop-navy-header-v2); cream sidebar via
+     * `--surface-sidebar` / `--nav-sidebar`.
      * Dark: solid navy header; sidebar keeps surface-2.
+     * Cream-frame restore: `nav: NAV_LIGHT`, ink navForeground/Muted/Crumb/Active,
+     * `headerBorder: paper.border`.
      */
     nav: NAV_HEADER,
-    navSidebar: dark ? SURFACE_2_DARK : NAV_SIDEBAR,
+    navSidebar: dark ? SURFACE_2_DARK : SURFACE_SIDEBAR_LIGHT,
     navForeground: NAV_FOREGROUND,
     navMuted: NAV_MUTED,
     navCrumb: NAV_CRUMB,
     navActive: NAV_ACTIVE,
     headerGold: HEADER_GOLD,
-    /** No seam under the desktop header — navy L with the sidebar. */
+    /** No hairline under the navy top bar (light + dark). */
     headerBorder: "transparent",
     headerShadow: "none",
     /** Flat chrome — no sun/right glow (paisley also off in CSS). */
@@ -581,15 +620,15 @@ function assemble(
     marketingMenuMuted: dark ? "#C8C0B2" : "#5A5548",
     journalWarmBg: dark ? "#2A261F" : "#FFFDF9",
     journalWarmBorder: dark ? "#5A4F3A" : warmCreamBorder,
-    journalWarmInputBg: dark ? "#1C1914" : "#FFFFFF",
+    journalWarmInputBg: dark ? "#1C1914" : SURFACE_CARD_LIGHT,
     // Create warm cards: light = cream; dark = former dark:bg-surface-2 / border.
     cardWarmBg: dark ? SURFACE_2_DARK : warmCreamBg,
     cardWarmBorder: dark ? paper.border : warmCreamBorder,
-    cardWarmInputBg: dark ? rgba(paper.background, 0.4) : "#FFFFFF",
+    cardWarmInputBg: dark ? rgba(paper.background, 0.4) : SURFACE_CARD_LIGHT,
     createHairlineBorder: dark ? paper.border : "rgba(180, 140, 80, 0.2)",
     sidebarShadow: dark
       ? "4px 0 18px rgb(20 28 38 / 0.28)"
-      : "4px 0 18px rgb(80 60 30 / 0.06)",
+      : "none",
     proHeaderCtaBg: accentButton,
     proHeaderCtaFg: onAccent,
     proHeaderCtaImage: "none",
@@ -598,7 +637,14 @@ function assemble(
 }
 
 /** Filled CTA / `--gold` token — light tab gold; dark breadcrumb copper. */
-export const light = assemble(PAPER_LIGHT, TAB_SELECTED_LIGHT, false);
+export const light = {
+  ...assemble(PAPER_LIGHT, TAB_SELECTED_LIGHT, false),
+  /* Navy header — no cream sun glow (desktop-navy-header-v2).
+  headerGlowSun: headerSunGlowFromNav(NAV_LIGHT),
+  headerGlowRight:
+    "radial-gradient(circle, rgb(248 241 228 / 0.55) 0%, rgb(248 241 228 / 0) 70%)",
+  */
+};
 export const dark = assemble(PAPER_DARK, DARK_PRIMARY, true);
 /** Light recipe + navy duotone hero/footer field (Next marketing). */
 export const hybrid = {
@@ -696,6 +742,8 @@ function varsFor(s: Semantic, dark: boolean): Record<string, string> {
     "--muted": s.muted,
     "--faint": s.faint,
     "--card": s.card,
+    /** Alias for card — lighter cream on desktop light (no white). */
+    "--surface-card": s.card,
     "--border": s.border,
     "--border-subtle": s.borderSubtle,
     "--accent": s.accent,
@@ -703,12 +751,15 @@ function varsFor(s: Semantic, dark: boolean): Record<string, string> {
     "--player-surface-start": s.playerSurfaceStart,
     "--accent-soft": s.accentSoft,
     "--accent-link": s.accentLink,
+    "--accent-strong": s.accentStrong,
     "--gold": s.gold,
     "--deep": s.deep,
     "--surface": s.surface,
     "--surface-2": s.surface2,
     "--surface-2-edge": s.surface2Edge,
     "--surface-rail": s.surfaceRail,
+    "--surface-sidebar": s.surfaceSidebar,
+    "--surface-sidebar-active": s.surfaceSidebarActive,
     "--sidebar-border": s.sidebarBorder,
     "--on-accent": s.onAccent,
     "--overlay": s.overlay,

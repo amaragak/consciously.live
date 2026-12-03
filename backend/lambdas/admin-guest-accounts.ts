@@ -213,13 +213,20 @@ export async function handler(
         const guest = guests.find((g) => g.email === email);
         if (!guest) return json(event, 404, { error: "Guest not found" });
         const password = await getGuestAccountPassword();
+        const row = await upsertGuestUserRow({
+          email,
+          userId: guest.userId,
+          guestIndex: guest.guestIndex,
+          displayName: "Sam",
+          aiSpendLimitUsd: guest.aiSpendLimitUsd,
+        });
         await ensureGuestCognitoUser({
           email,
-          displayName: guest.displayName,
+          displayName: "Sam",
           password,
         });
         const seeded = await seedGuestUserFromFixture({
-          userId: guest.userId,
+          userId: row.userId,
           email,
         });
         await markGuestReset(email, seeded.counts);

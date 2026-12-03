@@ -1,4 +1,4 @@
-import { Check, Leaf, Mic } from "lucide-react";
+import { Leaf, Mic } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spa-nav";
 import { DictationMicButton } from "@/components/dictation-mic-button";
@@ -13,6 +13,7 @@ import {
   formatHealMonth,
   loadHealStore,
   patchHealItem,
+  qualityLabel,
   releasedHealItems,
   restedHealItems,
   saveHealStore,
@@ -30,19 +31,14 @@ import {
   HealTypeIcon,
   useHealStore,
 } from "@/components/heal/heal-bits";
-import {
-  checkedInToday,
-  overviewNextLine,
-  qualityOverviewLine,
-  qualityStates,
-} from "@/components/heal/heal-item-page-v2";
+import { HealSupportFooter } from "@/components/heal/heal-support-footer";
 import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
 
 const HOW_IT_WORKS = [
   { title: "Name it", body: "Find the thought behind it." },
-  { title: "Work on it", body: "Short guided practices." },
+  { title: "Exercises", body: "Short guided practices." },
   { title: "See it change", body: "Track how it shifts over weeks." },
 ] as const;
 
@@ -92,13 +88,13 @@ export function HealHome() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(58px+env(safe-area-inset-bottom,0px)+16px)] pt-6 sm:px-6 sm:pb-10"
+      className="overview-entrance mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(58px+env(safe-area-inset-bottom,0px)+16px)] pt-3 sm:px-6 sm:pb-10 sm:pt-4"
     >
       {isEmpty ? (
         <>
           <section
             data-dash-reveal
-            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-5 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
+            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
             style={{ backgroundColor: "#0F1B2D" }}
           >
             <div className="navy-paisley-plate" aria-hidden />
@@ -143,10 +139,7 @@ export function HealHome() {
               }
               className="mt-2.5 flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:mt-4 sm:gap-1 sm:py-3.5"
             >
-              <span
-                className="text-[11px] font-semibold uppercase tracking-[1.4px]"
-                style={{ color: HEAL_SETUP_GOLD }}
-              >
+              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
                 From your journal
               </span>
               <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
@@ -157,7 +150,7 @@ export function HealHome() {
           ) : null}
 
           <section data-dash-reveal className="mt-4 sm:mt-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-gold">
+            <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
               How it works
             </p>
             {/* Mobile: one card, three compact rows. Desktop: three cards. */}
@@ -211,22 +204,15 @@ export function HealHome() {
             Most of it happens out there. Heal helps you notice it and take the next
             step.
           </p>
-          <p
-            data-dash-reveal
-            className="mt-2 text-[12px] leading-relaxed text-muted sm:mt-6 sm:text-[12.5px]"
-          >
-            Heal is support, not therapy. If you&apos;re struggling, talk to someone:
-            Samaritans 116 123, free, any time.{" "}
-            <Link href="/heal/support" className="font-semibold text-accent-link">
-              More support
-            </Link>
-          </p>
+          <HealSupportFooter
+            className="mt-2 sm:mt-6 sm:text-[12.5px]"
+          />
         </>
       ) : (
         <>
           <section
             data-dash-reveal
-            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-5 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
+            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
             style={{ backgroundColor: "#1E232E" }}
           >
             <div className="navy-paisley-plate" aria-hidden />
@@ -252,34 +238,14 @@ export function HealHome() {
 
           <ul
             data-dash-reveal
-            className="mt-3 grid grid-cols-1 gap-2 md:mt-4 md:grid-cols-2 md:gap-3"
+            className="mt-3 grid grid-cols-1 gap-2 md:mt-4 md:grid-cols-3 md:gap-3"
           >
             {active.map((item) => (
-              <CarryCard key={item.id} item={item} store={store} />
+              <CarryCard key={item.id} item={item} />
             ))}
           </ul>
 
-          {journalSuggest ? (
-            <button
-              type="button"
-              data-dash-reveal
-              onClick={() =>
-                startIntake(journalSuggest.name, journalSuggest.key)
-              }
-              className="mt-2.5 flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,#C8A46A_55%,transparent)] bg-[color-mix(in_srgb,#C8A46A_10%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,#C8A46A_16%,transparent)] sm:mt-4 sm:gap-1 sm:py-3.5 md:col-span-2"
-            >
-              <span
-                className="text-[11px] font-semibold uppercase tracking-[1.4px]"
-                style={{ color: HEAL_SETUP_GOLD }}
-              >
-                From your journal
-              </span>
-              <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
-                <strong className="font-semibold">{journalSuggest.name}</strong> has
-                come up in {journalSuggest.entryCount} entries. Start with that?
-              </span>
-            </button>
-          ) : null}
+          {/* Was full-width journal suggest; now one column beside Resolved (navy-header-v2). */}
         </>
       )}
 
@@ -350,26 +316,52 @@ export function HealHome() {
       </section>
       */}
 
-      {released.length > 0 && !isEmpty ? (
-        <Link
+      {/* Short blocks sit on the 3-col grid — one column each, never full bleed. */}
+      {!isEmpty && (journalSuggest || released.length > 0) ? (
+        <div
           data-dash-reveal
-          href="/heal/resolved"
-          className="mt-[18px] flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 sm:mt-8"
+          className="mt-[18px] grid grid-cols-1 gap-2 sm:mt-8 md:grid-cols-3 md:gap-3"
         >
-          <span className="text-[15px] font-semibold text-foreground">
-            Resolved{" "}
-            <span className="font-normal text-muted">{released.length}</span>
-          </span>
-          <SelectChevron direction="right" />
-        </Link>
+          {journalSuggest ? (
+            <button
+              type="button"
+              onClick={() =>
+                startIntake(journalSuggest.name, journalSuggest.key)
+              }
+              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,#C8A46A_55%,transparent)] bg-[color-mix(in_srgb,#C8A46A_10%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,#C8A46A_16%,transparent)] sm:gap-1 sm:py-3.5"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
+                From your journal
+              </span>
+              <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
+                <strong className="font-semibold">{journalSuggest.name}</strong> has
+                come up in {journalSuggest.entryCount} entries. Start with that?
+              </span>
+            </button>
+          ) : null}
+          {released.length > 0 ? (
+            <Link
+              href="/heal/resolved"
+              className="flex items-center justify-between self-start rounded-xl border border-border bg-card px-4 py-3"
+            >
+              <span className="text-[15px] font-semibold text-foreground">
+                Resolved{" "}
+                <span className="font-normal text-muted">{released.length}</span>
+              </span>
+              <SelectChevron direction="right" />
+            </Link>
+          ) : null}
+        </div>
       ) : null}
+      {/* Was: full-width Resolved link alone.
+      {released.length > 0 && !isEmpty ? (
+        <Link href="/heal/resolved" className="mt-[18px] flex …">…</Link>
+      ) : null}
+      */}
 
       {rested.length > 0 && !isEmpty ? (
         <section data-dash-reveal className="mt-[18px] sm:mt-8">
-          <h2
-            className="text-xs font-semibold uppercase tracking-[1.6px]"
-            style={{ color: HEAL_SETUP_GOLD }}
-          >
+          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
             Laid to rest
           </h2>
           <ul className="mt-3 flex flex-col gap-2 opacity-[0.85]">
@@ -389,10 +381,7 @@ export function HealHome() {
                     <HealTypeIcon type={item.type} size={15} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span
-                      className="block text-[11px] font-semibold uppercase tracking-[1.2px]"
-                      style={{ color: HEAL_SETUP_GOLD }}
-                    >
+                    <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                       {healTypeLabel(item.type)}
                     </span>
                     <span className="block truncate font-display text-[18px] text-foreground">
@@ -413,16 +402,7 @@ export function HealHome() {
 
       {/* Previous support card — first-visit uses muted line under How it works; list view keeps a compact line. */}
       {!isEmpty ? (
-        <p
-          data-dash-reveal
-          className="mt-6 text-[12.5px] leading-relaxed text-muted sm:mt-8"
-        >
-          Heal is support, not therapy. If you&apos;re struggling, talk to someone:
-          Samaritans 116 123, free, any time.{" "}
-          <Link href="/heal/support" className="font-semibold text-accent-link">
-            More support
-          </Link>
-        </p>
+        <HealSupportFooter className="mt-6 sm:mt-8 sm:text-[12.5px]" />
       ) : null}
 
       {/* Previous support card with Heart icon:
@@ -462,79 +442,56 @@ export function HealHome() {
   );
 }
 
-function CarryCard({ item, store }: { item: HealItem; store: HealStoreV1 }) {
-  const rows = qualityStates(store, item);
-  const statusLine = qualityOverviewLine(store, item);
-  const next = overviewNextLine(store, item);
-  const doneToday = checkedInToday(store, item.id);
-  const DOT: Record<string, string> = {
-    not_yet: "bg-muted",
-    coming_back: "bg-[#C8A46A]",
-    back: "bg-success",
-  };
+function CarryCard({ item }: { item: HealItem }) {
+  // Was: state dots, status line, Next/check-in footer (heal-overview-cards).
+  const feelings = item.qualities;
 
   return (
     <li>
       <Link
         href={healItemHref(item)}
-        className="block rounded-2xl border border-border bg-card px-3.5 py-3.5 sm:px-4"
+        className="block rounded-2xl border border-border bg-card px-3.5 py-3.5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-4"
       >
         <span className="flex items-start justify-between gap-2">
-          <span
-            className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-            style={{ color: HEAL_SETUP_GOLD }}
-          >
+          <span className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
             {itemEyebrow(item)}
           </span>
           <SelectChevron direction="right" />
         </span>
-        <span className="mt-2.5 flex items-start gap-3">
-          <span
-            className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full"
-            style={{
-              backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
-              color: HEAL_SETUP_GOLD,
-            }}
-          >
+        <span className="mt-2.5 flex items-center gap-3">
+          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full accent-fill-gradient text-foreground">
             <HealTypeIcon type={item.type} size={17} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[20px] leading-tight text-foreground">
               {item.title}
             </span>
-            {rows.length ? (
-              <span className="mt-2 flex gap-1.5" aria-hidden>
-                {rows.map(({ quality, state }) => (
-                  <span
-                    key={quality.id}
-                    className={`size-2 rounded-full ${DOT[state] ?? DOT.not_yet}`}
-                  />
-                ))}
-              </span>
-            ) : null}
-            <span className="mt-1.5 block text-[13px] leading-snug text-muted">
-              {statusLine}
-            </span>
           </span>
         </span>
-        <span className="mt-3 flex items-center justify-between gap-3 border-t border-border/70 pt-3">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
-            {next ? `Next: ${next}` : "Next: check in"}
+        {item.sensitive ? (
+          <span className="mt-3 block">
+            {/* Outlined label — not a filled feeling chip (heal-kinds-chip). */}
+            <span className="inline-flex rounded-full border border-border bg-transparent px-2.5 py-1 text-[12px] font-semibold text-muted">
+              Sensitive
+            </span>
           </span>
-          {doneToday ? (
-            <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-success">
-              <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
-              Checked in today
+        ) : feelings.length ? (
+          <span className="mt-3 block">
+            <span className="block text-[13px] text-muted">
+              The feelings to find again
             </span>
-          ) : (
-            <span
-              className="inline-flex h-8 shrink-0 items-center rounded-full border border-border bg-background px-3 text-[13px] font-semibold text-foreground"
-              role="presentation"
-            >
-              Check in
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              {feelings.map((quality) => (
+                <span
+                  key={quality.id}
+                  className="rounded-full border border-border bg-background px-2.5 py-1 text-[12px] font-medium text-foreground"
+                >
+                  {qualityLabel(item, quality)}
+                </span>
+              ))}
             </span>
-          )}
-        </span>
+          </span>
+        ) : null}
       </Link>
     </li>
   );
@@ -654,10 +611,7 @@ export function HealRested() {
             <li key={item.id} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
               <HealAvatar item={item} store={store} size={36} />
               <Link href={healItemHref(item)} className="min-w-0 flex-1">
-                <span
-                  className="block text-[11px] font-semibold uppercase tracking-[1.2px]"
-                  style={{ color: HEAL_SETUP_GOLD }}
-                >
+                <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                   {healTypeLabel(item.type)}
                 </span>
                 <span className="block font-display text-[18px] text-foreground">{item.title}</span>
@@ -685,10 +639,7 @@ export function HealResolved() {
   const released = releasedHealItems(store);
   return (
     <div className={HEAL_PAGE}>
-      <p
-        className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-        style={{ color: HEAL_SETUP_GOLD }}
-      >
+      <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
         Resolved
       </p>
       {released.length === 0 ? (
@@ -710,10 +661,7 @@ export function HealResolved() {
                 <HealTypeIcon type={item.type} size={15} />
               </span>
               <Link href={healItemHref(item)} className="min-w-0 flex-1">
-                <span
-                  className="block text-[11px] font-semibold uppercase tracking-[1.2px]"
-                  style={{ color: HEAL_SETUP_GOLD }}
-                >
+                <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                   {healTypeLabel(item.type)}
                 </span>
                 <span className="block font-display text-[18px] text-foreground">
@@ -725,8 +673,7 @@ export function HealResolved() {
               </Link>
               <button
                 type="button"
-                className="cursor-pointer text-[13px] font-semibold"
-                style={{ color: HEAL_SETUP_GOLD }}
+                className="cursor-pointer text-[13px] font-semibold text-accent-strong"
                 onClick={() =>
                   setStore(setHealItemStatus(loadHealStore(), item.id, "active"))
                 }

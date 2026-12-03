@@ -116,11 +116,16 @@ export function JournalPromptsPanel({
   usedIds,
   onPick,
   onClose,
+  fixedPrompts,
+  title = "Prompts",
 }: {
   sources: JournalPromptSources;
   usedIds: ReadonlySet<string>;
   onPick: (prompt: JournalPrompt) => void;
   onClose: () => void;
+  /** When set, show only these prompts (Heal unsent letter). */
+  fixedPrompts?: readonly JournalPrompt[];
+  title?: string;
 }) {
   const [includes, setIncludes] = useState(readIncludes);
   const [filter, setFilter] = useState<JournalPromptFilter>({ kind: "all" });
@@ -135,16 +140,18 @@ export function JournalPromptsPanel({
 
   const library = useMemo(
     () =>
-      buildJournalPromptLibrary({
-        includeLifeAreas: includes.areas,
-        includeValues: includes.values,
-        includeHeal: includes.heal,
-        areas: sources.areas,
-        values: sources.values,
-        healItems: sources.healItems,
-        meditations: sources.meditations,
-      }),
-    [includes, sources],
+      fixedPrompts
+        ? [...fixedPrompts]
+        : buildJournalPromptLibrary({
+            includeLifeAreas: includes.areas,
+            includeValues: includes.values,
+            includeHeal: includes.heal,
+            areas: sources.areas,
+            values: sources.values,
+            healItems: sources.healItems,
+            meditations: sources.meditations,
+          }),
+    [includes, sources, fixedPrompts],
   );
 
   const linked = useMemo(
@@ -317,20 +324,33 @@ export function JournalPromptsPanel({
     </>
   );
 
+  const fixedBody = fixedPrompts ? (
+    <div className="flex flex-col">
+      {fixedPrompts.map((prompt) => (
+        <PromptRow
+          key={prompt.id}
+          prompt={prompt}
+          used={usedIds.has(prompt.id)}
+          onPick={onPick}
+        />
+      ))}
+    </div>
+  ) : null;
+
   if (typeof document === "undefined") return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[130]">
       <button
         type="button"
-        aria-label="Close prompts"
+        aria-label={`Close ${title}`}
         className="absolute inset-0 cursor-pointer bg-[rgb(15_27_45_/_0.4)] sm:bg-[rgb(15_27_45_/_0.18)]"
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Prompts"
+        aria-label={title}
         className="absolute inset-x-0 bottom-0 top-[120px] flex flex-col overflow-hidden rounded-t-[24px] border border-b-0 border-border bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2.5 shadow-xl sm:inset-y-3 sm:right-3 sm:left-auto sm:top-3 sm:w-[min(380px,calc(100%-1.5rem))] sm:rounded-[18px] sm:border sm:pb-4 sm:pt-4 sm:shadow-[0_2px_12px_rgba(15,27,45,0.05)]"
       >
         <div className="flex justify-center pb-2 sm:hidden" aria-hidden>
@@ -338,7 +358,7 @@ export function JournalPromptsPanel({
         </div>
         <div className="flex items-center">
           <span className="flex-1 text-[11.5px] font-semibold uppercase tracking-[1.4px] text-[#8A6424]">
-            Prompts
+            {title}
           </span>
           <button
             type="button"
@@ -350,7 +370,7 @@ export function JournalPromptsPanel({
           </button>
         </div>
         <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
-          {body}
+          {fixedBody ?? body}
         </div>
       </div>
     </div>,

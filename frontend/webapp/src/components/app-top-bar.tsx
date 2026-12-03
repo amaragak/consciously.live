@@ -6,8 +6,14 @@ import { ChevronLeft, Settings, Shield } from "lucide-react";
 import { History } from "lucide-react";
 */
 import { Link, usePathname, useRouter } from "@/lib/spa-nav";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import {
+  getAppMobileSubpage,
+  isAppMobileSubpagePath,
+  setAppMobileSubpage,
+  subscribeAppMobileSubpage,
+} from "@/lib/app-mobile-subpage";
 import {
   COLOR_SCHEME_CHANGED_EVENT,
   getLiveColorScheme,
@@ -44,6 +50,7 @@ import {
   clearMedimadeSession,
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
+  isDemoGuestAccount,
 } from "@/lib/auth-session";
 import { findEntityByPathSlug } from "@/lib/entity-href";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
@@ -77,11 +84,10 @@ import {
 } from "@/lib/journal-entry-live-title";
 
 function accountLabelFromSession(): string {
-  return (
-    getMedimadeSessionDisplayName()?.trim() ||
-    getMedimadeSessionEmail()?.trim() ||
-    "Guest"
-  );
+  const name = getMedimadeSessionDisplayName()?.trim();
+  if (name && !/^guest$/i.test(name)) return name;
+  if (isDemoGuestAccount()) return "Sam";
+  return getMedimadeSessionEmail()?.trim() || "Guest";
 }
 
 function AccountMenu({ accountLabel }: { accountLabel: string }) {
@@ -460,6 +466,23 @@ export function AppTopBar({
   const [leftMaxPx, setLeftMaxPx] = useState<number | undefined>(undefined);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const subPillActive = useMobileHeaderSubPillActive();
+  const mobileSubpageRaw = useSyncExternalStore(
+    subscribeAppMobileSubpage,
+    getAppMobileSubpage,
+    () => null,
+  );
+  // Heal in-page modes only — never let a leftover override steal Journal /
+  // Create / library breadcrumb back after leaving /heal/<item>.
+  const mobileSubpage =
+    mobileSubpageRaw && isAppMobileSubpagePath(pathname)
+      ? mobileSubpageRaw
+      : null;
+
+  useEffect(() => {
+    if (!isAppMobileSubpagePath(pathname) && getAppMobileSubpage()) {
+      setAppMobileSubpage(null);
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const sync = () => {
@@ -650,6 +673,62 @@ export function AppTopBar({
         Boolean(phoneHubLeaf) ||
         (Boolean(location.verb) && trail[0]?.label !== location.verb)));
 
+  const phoneNested =
+    Boolean(mobileSubpage) ||
+    onNotifications ||
+    isLibraryDetail ||
+    onJournalEntry ||
+    trail.length > 0;
+  const phoneParentLabel = mobileSubpage
+    ? mobileSubpage.parent
+    : location.verb || trail[0]?.label || "";
+  const phoneTitleLabel = mobileSubpage
+    ? mobileSubpage.title
+    : trail[trail.length - 1]?.label ||
+      detailTitle?.trim() ||
+      location.verb ||
+      "";
+  function goPhoneNestedBack() {
+    if (mobileSubpage) {
+      mobileSubpage.onBack();
+      return;
+    }
+    if (onNotifications) {
+      if (window.history.length > 1) router.back();
+      else router.push("/");
+      return;
+    }
+    if (isLibraryDetail) {
+      goLibraryDetailBack();
+      return;
+    }
+    if (onJournalEntry) {
+      goJournalEntriesBack();
+      return;
+    }
+    // Create opened from Heal / journal / Chat: prefer history.back so swipe
+    // and the header arrow land on the same page (heal-right-now-fix-v2).
+    const createFeatureParent =
+      !location.verb &&
+      trail.length > 1 &&
+      trail[trail.length - 1]?.label === "Create" &&
+      trail[0]?.href;
+    if (createFeatureParent) {
+      const idx = (window.history.state as { idx?: number } | null)?.idx;
+      if (typeof idx === "number" && idx > 0) {
+        router.back();
+        return;
+      }
+      router.push(createFeatureParent);
+      return;
+    }
+    const parentHref =
+      trail.length > 1 ? trail[trail.length - 2]?.href : location.href;
+    if (parentHref) router.push(parentHref);
+    else if (window.history.length > 1) router.back();
+    else router.push("/");
+  }
+
   return (
     <header
       ref={headerRef}
@@ -687,7 +766,7 @@ export function AppTopBar({
               type="button"
               aria-label="Back to Entries"
               onClick={goJournalEntriesBack}
-              className="mr-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-nav-foreground transition-colors hover:bg-white/10"
+              className="mr-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-nav-foreground transition-colors hover:bg-nav-active"
             >
               <ChevronLeft className="size-5" strokeWidth={1.85} aria-hidden />
             </button>
@@ -721,62 +800,44 @@ export function AppTopBar({
         aria-hidden={mobileSearchOpen}
       >
         <div className="flex min-w-0 max-w-full items-center">
-          {/* Phone: round sun always goes to the dashboard. */}
-          <Link
-            href="/"
-            title="Home"
-            aria-label="Home"
-            className="app-header-home-btn md:hidden"
-          >
-            <img
-              src="/brand/icon-only.png"
-              alt=""
-              width={40}
-              height={40}
-              draggable={false}
-              className="app-header-home-icon"
-              aria-hidden
-            />
-          </Link>
-          {onNotifications ? (
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={() => {
-                if (window.history.length > 1) router.back();
-                else router.push("/");
-              }}
-              className="mr-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent-soft md:hidden"
-            >
-              <ChevronLeft className="size-5" strokeWidth={1.85} aria-hidden />
-            </button>
-          ) : isLibraryDetail ? (
+          {/* Phone nested: round back + parent/title. Top-level keeps Home sun. */}
+          {phoneNested ? (
             <button
               type="button"
               aria-label={
-                detailFromCrumb?.label
-                  ? `Back to ${detailFromCrumb.label}`
-                  : "Back"
+                phoneParentLabel ? `Back to ${phoneParentLabel}` : "Back"
               }
-              onClick={goLibraryDetailBack}
-              className="mr-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent-soft md:hidden"
+              onClick={goPhoneNestedBack}
+              className="app-header-home-btn md:hidden"
             >
-              <ChevronLeft className="size-5" strokeWidth={1.85} aria-hidden />
+              <ChevronLeft
+                className="size-5 text-foreground"
+                strokeWidth={1.85}
+                aria-hidden
+              />
             </button>
-          ) : onJournalEntry ? (
-            <button
-              type="button"
-              aria-label="Back to Entries"
-              onClick={goJournalEntriesBack}
-              className="mr-0.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent-soft"
+          ) : (
+            <Link
+              href="/"
+              title="Home"
+              aria-label="Home"
+              className="app-header-home-btn md:hidden"
             >
-              <ChevronLeft className="size-5" strokeWidth={1.85} aria-hidden />
-            </button>
-          ) : null}
+              <img
+                src="/brand/icon-only.png"
+                alt=""
+                width={40}
+                height={40}
+                draggable={false}
+                className="app-header-home-icon"
+                aria-hidden
+              />
+            </Link>
+          )}
           {/* md–lg: previous sun + wordmark/verb cluster. */}
           <div
             ref={phraseCompactRef}
-            className={`hidden shrink-0 md:block ${onNotifications ? "max-md:hidden" : ""}`}
+            className={`hidden shrink-0 md:block ${phoneNested ? "max-md:hidden" : ""}`}
           >
             <BrandPhrase
               verb={location.verb}
@@ -787,14 +848,23 @@ export function AppTopBar({
               className="shrink-0"
             />
           </div>
-          {phoneTrailUsesVerbPrefix ? (
+          {phoneNested ? (
+            <div className="ml-0.5 flex min-w-0 flex-1 flex-col justify-center md:hidden">
+              {phoneParentLabel ? (
+                <span className="truncate text-[11px] leading-tight text-muted">
+                  {phoneParentLabel}
+                </span>
+              ) : null}
+              <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
+                {phoneTitleLabel}
+              </span>
+            </div>
+          ) : phoneTrailUsesVerbPrefix ? (
             <>
-              {/* Phone: section / Home title in serif italic. */}
               <AppBreadcrumb
                 crumbs={phoneTrail}
                 className="app-header-phone-feature ml-0.5 min-w-0 flex-1 text-[13px] md:hidden"
               />
-              {/* md–lg: leaf only — italic verb is visible in BrandPhrase. */}
               {trail.length > 0 ? (
                 <>
                   <span
@@ -817,6 +887,18 @@ export function AppTopBar({
               <AppBreadcrumb
                 crumbs={phoneTrail}
                 className="app-header-phone-feature max-md:ml-0.5 min-w-0 flex-1 text-[13px] md:flex-none md:shrink-0"
+              />
+            </>
+          ) : null}
+          {phoneNested && trail.length > 0 ? (
+            <>
+              <span
+                className="app-header-crumb-divider mx-2 hidden h-[16px] w-px shrink-0 self-center md:inline-block"
+                aria-hidden
+              />
+              <AppBreadcrumb
+                crumbs={trail}
+                className="hidden min-w-0 text-[13px] md:inline-flex md:shrink-0"
               />
             </>
           ) : null}

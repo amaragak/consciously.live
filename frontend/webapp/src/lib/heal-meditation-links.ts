@@ -27,7 +27,37 @@ export type HealMeditationLink = {
   journalEntryId?: string | null;
 };
 
-export function healShapeOpeningLine(name: string): string {
+/** Concrete options for the Create opener from a carrying-it Heal item. */
+function carryingHelpOptions(kind?: string | null, title?: string | null): string {
+  const k = (kind ?? "").toLowerCase();
+  if (k === "loss" || k.includes("grief")) {
+    // Example (Losing Dad): "…or time to remember him?"
+    const remember = /\bdad\b/i.test(title ?? "")
+      ? "time to remember him"
+      : "time to remember";
+    return `something calming for when it feels like too much, something to help you sleep, or ${remember}`;
+  }
+  if (k === "illness") {
+    return "something calming for when it feels like too much, something to help you sleep, or a steadier stretch for hard days";
+  }
+  if (k === "assault" || k === "abuse") {
+    return "something calming for when it feels like too much, something to help you sleep, or a short practice to feel steadier";
+  }
+  return "something calming for when it feels like too much, something to help you sleep, or a short practice to feel steadier";
+}
+
+/**
+ * First Shape message when Create opens from a Heal item.
+ * Plain words, one answerable question — no metaphors (heal-right-now-fix-v2).
+ */
+export function healShapeOpeningLine(
+  name: string,
+  opts?: { sensitive?: boolean; kind?: string | null },
+): string {
+  if (opts?.sensitive) {
+    // Was: "Shall we make something calming to sit with how it feels — no need to move anywhere from here?"
+    return `This is for ${name}. What would help most right now: ${carryingHelpOptions(opts.kind, name)}?`;
+  }
   return `This is for ${name}. Do you want it to help you sit with how it feels, or move towards your good-day view?`;
 }
 
@@ -95,9 +125,17 @@ export function healCreateAttachment(
     .filter(Boolean);
   const thought = item.thoughtBehind?.thought?.trim() || "";
   const practiceResult = item.lastPracticeResult?.trim() || "";
+  const lost = (item.lostFeelings ?? [])
+    .map((row) => row.text.trim())
+    .filter(Boolean)
+    .slice(0, 8);
   const context = [
     thought ? `Thought behind it: ${thought}` : "",
     practiceResult ? `How they see it now: ${practiceResult}` : "",
+    lost.length ? `What they've lost (acknowledged only): ${lost.join(", ")}` : "",
+    item.sensitive
+      ? "Sensitive/carrying-it item: calm support only — no replacing what was lost, no good-day framing."
+      : "",
     capWords(
       [healUpdateNarrative(store, item.id, 10_000), journalContextForHealItem(item.id)]
         .filter(Boolean)
@@ -113,10 +151,13 @@ export function healCreateAttachment(
     title: item.title.trim() || "Untitled",
     kind: item.type,
     canDo: item.canDo ?? null,
-    goodDay: practiceResult || good?.text?.trim() || "",
+    goodDay: item.sensitive
+      ? ""
+      : practiceResult || good?.text?.trim() || "",
     badDay: thought || bad?.text?.trim() || "",
-    goodViewId: good?.id ?? null,
+    goodViewId: item.sensitive ? null : good?.id ?? null,
     context,
-    focus: null,
+    focus: item.sensitive ? "sit_with_it" : null,
+    sensitive: item.sensitive === true,
   };
 }

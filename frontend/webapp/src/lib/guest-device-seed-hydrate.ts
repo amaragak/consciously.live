@@ -14,6 +14,10 @@ import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import {
+  writeStoredSupportCountry,
+  writeStoredSupportNation,
+} from "@/lib/support-country";
 
 const APPLIED_KEY = "mm_guest_device_seed_applied_v1";
 export const GUEST_EXPECTED_THEMES_KEY = "mm_guest_expected_themes_v1";
@@ -45,6 +49,13 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
         GUEST_EXPECTED_THEMES_KEY,
         JSON.stringify(expected),
       );
+    }
+    // Guest Heal support country (heal-support-bottom-v2) — GB / England.
+    if (typeof seed.supportCountry === "string" && seed.supportCountry.trim()) {
+      writeStoredSupportCountry(seed.supportCountry);
+    }
+    if (typeof seed.supportNation === "string" && seed.supportNation.trim()) {
+      writeStoredSupportNation(seed.supportNation);
     }
     window.localStorage.setItem(APPLIED_KEY, seed.seededAt);
   } catch (e) {

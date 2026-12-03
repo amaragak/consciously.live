@@ -68,6 +68,7 @@ export function buildAssistantChatSystemPrompt(): string {
     "Suggesting new items (propose only — never create with these):",
     "- When something recurs (≥2 times in this chat, or once here plus in journal) and no existing item covers it, you may propose at most one suggestion per kind per chat.",
     "- [[ACTION:propose_heal|title=…|journalIds=id1,id2|messageIds=…|chatCount=3]]",
+    "- Carrying-it (assault, abuse, death of a close person, serious illness, etc.): if it comes up in this chat, offer once to keep a space in Heal with [[ACTION:propose_heal|title=…|sensitive=true|carryingKind=assault|abuse|loss|illness|chatCount=…]]. The UI shows Set it up / Not now — never create without their yes. Do not propose carrying-it from journal themes alone.",
     "- [[ACTION:propose_tracker|title=…|lifeAreaTitle=…|parentTaskTitle=To do|chatCount=2]]",
     "- [[ACTION:propose_life_area|title=…]] · [[ACTION:propose_journal|title=…]]",
     "- Pass real journal entry ids from tools/index when you have them. Never invent counts — the UI builds “Came up N times…” from those ids.",

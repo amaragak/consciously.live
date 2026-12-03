@@ -734,7 +734,15 @@ export function CreateOneFlow({
           ...stateRef.current,
           prompt: attachment.title,
           heal: attachment,
-          chat: [{ role: "assistant", text: healShapeOpeningLine(attachment.title) }],
+          chat: [
+            {
+              role: "assistant",
+              text: healShapeOpeningLine(attachment.title, {
+                sensitive: item.sensitive === true,
+                kind: item.type,
+              }),
+            },
+          ],
         };
         stateRef.current = next;
         setState(next);
@@ -1272,7 +1280,9 @@ export function CreateOneFlow({
     const hasAssistant = s.chat.some((m) => m.role === "assistant");
     if (hasAssistant) return;
     if (s.heal) {
-      const text = healShapeOpeningLine(s.heal.title);
+      const text = healShapeOpeningLine(s.heal.title, {
+        sensitive: s.heal.sensitive === true,
+      });
       setState((prev) => ({
         ...prev,
         chat: [...prev.chat, { role: "assistant", text }],
@@ -1636,13 +1646,24 @@ export function CreateOneFlow({
         chat:
           alreadyTalking || step !== "shape"
             ? prev.chat
-            : [...prev.chat, { role: "assistant", text: healShapeOpeningLine(att.title) }],
+            : [
+                ...prev.chat,
+                {
+                  role: "assistant",
+                  text: healShapeOpeningLine(att.title, {
+                    sensitive: item.sensitive === true,
+                    kind: item.type,
+                  }),
+                },
+              ],
       }));
       if (alreadyTalking) {
         contextKind = "heal";
         contextLabel = att.title;
         contextDetail = null;
-        contextNote = `Heal item "${att.title}" was just attached. Do not quote their private writing. If you have not already asked, ask whether they want to sit with the feeling, move towards their good-day view, or both.`;
+        contextNote = item.sensitive
+          ? `Heal item "${att.title}" was just attached (carrying-it / sensitive). Do not quote their private writing. Plain words only — no metaphors or vague phrases like "move anywhere" or "sit with how it feels". Ask one plain question about what the meditation should help with, with two or three concrete options. Never suggest moving on, letting go, or replacing what was lost.`
+          : `Heal item "${att.title}" was just attached. Do not quote their private writing. If you have not already asked, ask whether they want to sit with the feeling, move towards their good-day view, or both.`;
       }
     }
     setPicker(null);

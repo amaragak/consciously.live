@@ -6,6 +6,35 @@ const playedScopes = new Set<string>();
 
 const STEP_MS = 110;
 
+export const OVERVIEW_ENTRANCE_KICK = "consciously-overview-entrance-kick";
+
+/** Start (or continue) overview rises — e.g. while an onboarding sheet is up. */
+export function kickOverviewEntrance(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(OVERVIEW_ENTRANCE_KICK));
+}
+
+/** End any in-flight rises so dismissing an overlay doesn’t leave a late nudge. */
+export function finishOverviewEntrance(): void {
+  if (typeof document === "undefined") return;
+  document
+    .querySelectorAll<HTMLElement>(".overview-entrance [data-dash-reveal]")
+    .forEach((el) => {
+      el.getAnimations().forEach((a) => {
+        try {
+          a.finish();
+        } catch {
+          /* ignore */
+        }
+      });
+      el.dataset.dashPlayed = "1";
+      el.classList.add("is-in");
+      el.style.animationDelay = "0ms";
+      el.style.opacity = "1";
+      el.style.transform = "none";
+    });
+}
+
 /**
  * Stagger whole-card reveals on feature overview hubs (and the dashboard).
  * Cards stay hidden until the boot splash has cleared, then rise in order.
@@ -61,9 +90,12 @@ export function useOverviewEntrance(scope: string) {
         mo.observe(node, { childList: true, subtree: true });
       };
 
+      const onKick = () => startEntrance();
+      window.addEventListener(OVERVIEW_ENTRANCE_KICK, onKick);
       const offSplash = onNativeSplashCleared(startEntrance);
       cleanupRef.current = () => {
         cancelled = true;
+        window.removeEventListener(OVERVIEW_ENTRANCE_KICK, onKick);
         offSplash();
         mo?.disconnect();
       };

@@ -126,7 +126,7 @@ export function ManifestOverviewStoryCard({
       className={`${CARD} flex flex-col gap-3 px-4 py-3.5 sm:px-5 sm:py-4 ${className}`}
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className={`${MANIFESTO_EYEBROW_CLASS} text-[#8A6424]`}>
+        <h2 className={`${MANIFESTO_EYEBROW_CLASS} text-accent-strong`}>
           Your story
         </h2>
         {model.kind === "narrated" ? (

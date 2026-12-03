@@ -12,6 +12,7 @@ import {
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
   getMedimadeSessionJwt,
+  isDemoGuestAccount,
   isMedimadeGuestAccount,
   isMedimadeSessionActive,
 } from "@/lib/auth-session";
@@ -104,6 +105,8 @@ const LIFE_AREA_DASH_TINTS = ["#E7D3AE", "#EBDFC8", "#DCC39A", "#E3CFAA"] as con
 function greetingName(): string {
   const raw = getMedimadeSessionDisplayName()?.trim();
   if (raw && !/^guest$/i.test(raw)) return raw.split(/\s+/)[0] || raw;
+  // Password demo guests are Sam (guest@… is only the login email).
+  if (isDemoGuestAccount()) return "Sam";
   if (isMedimadeGuestAccount()) {
     const email = getMedimadeSessionEmail()?.trim() ?? "";
     const local = email.split("@")[0]?.trim();
@@ -524,7 +527,7 @@ export function WelcomeDashboard() {
       <section
         data-dash-reveal
         aria-label="Today"
-        className="relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] px-5 pb-1.5 pt-4 text-[#F3EDE2] shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:flex-row md:gap-7 md:px-[30px] md:py-7"
+        className="relative flex flex-col gap-2.5 overflow-hidden rounded-[22px] px-5 pb-1.5 pt-4 text-[#F3EDE2] shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:flex-row md:gap-7 md:px-[30px] md:py-7"
         style={{ backgroundColor: "#0F1B2D" }}
       >
         <div className="navy-paisley-plate" aria-hidden />
@@ -545,25 +548,23 @@ export function WelcomeDashboard() {
               </Link>
             )}
           </div>
-          {/* Always reserve streak row height so late onStats doesn’t grow the hero. */}
-          <div className="flex min-h-8 flex-wrap items-center gap-2">
-            {/* “Becoming · …” chip removed (random tracker item; consciously-dashboard-compact-mobile).
-            {chip ? (
-              <Link
-                href={chip.href}
-                className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-[rgba(243,237,226,0.3)] px-3 text-[13px] text-[#F3EDE2]"
+          {/* Was: reserved streak band under greeting (consciously-home-streak-row). */}
+        </div>
+        <div className="relative hidden w-px self-stretch bg-[rgba(243,237,226,0.15)] md:block" />
+        <div className="relative h-px bg-[rgba(243,237,226,0.15)] md:hidden" />
+        <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+          <div className="relative flex items-center justify-between gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#D9B87C]">
+              Today
+            </span>
+            {todayStats.partialStreak >= 2 ? (
+              <span
+                className="pointer-events-none absolute left-1/2 top-1/2 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 text-[12.5px] font-semibold text-[#D9B87C]"
+                aria-label={`${todayStats.partialStreak}-day streak`}
               >
-                <span className="text-[rgba(243,237,226,0.6)]">Becoming</span>
-                <span className="truncate">· {chip.title}</span>
-                <SelectChevron direction="right" className="text-[#F3EDE2]" />
-              </Link>
-            ) : null}
-            */}
-            {todayStats.partialStreak > 0 ? (
-              <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[rgba(200,164,106,0.45)] bg-[rgba(200,164,106,0.16)] px-3 text-[13px] font-semibold text-[#E6C98A]">
                 <svg width="14" height="14" viewBox="0 0 48 48" aria-hidden>
-                  <circle cx="24" cy="24" r="8.2" fill="#C8A46A" />
-                  <g stroke="#C8A46A" strokeWidth="2" strokeLinecap="round">
+                  <circle cx="24" cy="24" r="8.2" fill="#D9B87C" />
+                  <g stroke="#D9B87C" strokeWidth="2" strokeLinecap="round">
                     <line x1="36.5" y1="24" x2="45" y2="24" />
                     <line x1="32.8" y1="32.8" x2="38.8" y2="38.8" />
                     <line x1="24" y1="36.5" x2="24" y2="45" />
@@ -577,13 +578,6 @@ export function WelcomeDashboard() {
                 {todayStats.partialStreak}-day streak
               </span>
             ) : null}
-          </div>
-        </div>
-        <div className="relative hidden w-px self-stretch bg-[rgba(243,237,226,0.15)] md:block" />
-        <div className="relative h-px bg-[rgba(243,237,226,0.15)] md:hidden" />
-        <div className="relative flex min-w-0 flex-1 flex-col justify-center gap-1.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#D9B87C]">Today</span>
             <span className="text-[12.5px] text-[rgba(243,237,226,0.6)]">
               {todayStats.doneCount} of {todayStats.totalCount} done
             </span>
@@ -957,7 +951,7 @@ function FitGreeting({ text }: { text: string }) {
   return (
     <h1
       ref={ref}
-      className="min-h-[calc(22px*1.1*2)] font-display text-[32px] font-normal leading-[1.1] md:min-h-0 md:text-[40px]"
+      className="min-h-[calc(22px*1.1*1.45)] font-display text-[32px] font-normal leading-[1.1] md:min-h-0 md:text-[40px]"
     >
       {text}
     </h1>

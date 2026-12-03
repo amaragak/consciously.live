@@ -1,18 +1,17 @@
 /**
- * Heal item page v2 — feelings-first hero, one-tap check-in, one thing next
- * (consciously-heal-item-page-v2).
+ * Heal item page hero + sheets — feelings-first check-in
+ * (consciously-heal-item-page-v2 / v5).
  */
 
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { HEAL_OUTLINE, HEAL_PRIMARY } from "@/components/heal/heal-bits";
-import { HealThoughtCard } from "@/components/heal/heal-deeper-sections";
+// Was: HealThoughtCard for HealWhatYouSaidPage.
+import { HealMoodHoldSlider } from "@/components/heal/heal-feel-slider";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
 import {
-  continuumIndexToScore,
   itemEyebrow,
   practiceRunsForItem,
-  scoreToContinuumIndex,
   suggestedNextPractice,
   HEAL_GUIDED_PRACTICES,
   type HealGuidedPracticeId,
@@ -22,9 +21,12 @@ import {
   checkinsForItem,
   fillItIdeaTried,
   healActionDisplayText,
+  latestCheckin,
+  moodNeedsStillRight,
+  moodSetDateLabel,
   qualityFeelingState,
   qualityLabel,
-  resolveThoughtField,
+  // Was: resolveThoughtField for What you said row.
   type HealAction,
   type HealFillItIdea,
   type HealItem,
@@ -32,11 +34,7 @@ import {
   type HealStoreV1,
   type QualityFeelingState,
 } from "@/lib/heal-store";
-import {
-  checkInLabelsForKind,
-  HEAL_SETUP_GOLD,
-  setupKindFromHealType,
-} from "@/lib/heal-setup-kinds";
+import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import { currentNextStep } from "@/lib/heal-next-steps";
 
 const STATE_LABEL: Record<QualityFeelingState, string> = {
@@ -146,32 +144,33 @@ export function overviewNextLine(
   return def ? `${def.name}` : "a practice";
 }
 
+const STATE_DESC: Record<QualityFeelingState, string> = {
+  not_yet: "Still missing",
+  coming_back: "Some of it, sometimes",
+  back: "It has a real place again",
+};
+
 export function HealItemHeroCard({
   store,
   item,
   score,
   onCheckIn,
-  onTried,
-  onHowsItBeen,
-  onAddFinding,
+  onConfirmMood,
+  onEditFeelingState,
+  onOpenDetails,
 }: {
   store: HealStoreV1;
   item: HealItem;
   score: number | null;
   onCheckIn: (score: number) => void;
-  onTried: (idea: HealFillItIdea) => void;
-  onHowsItBeen: (idea: HealFillItIdea) => void;
-  onAddFinding: () => void;
+  onConfirmMood: () => void;
+  onEditFeelingState: (quality: HealQuality) => void;
+  onOpenDetails: () => void;
 }) {
-  const setupKind = setupKindFromHealType(item.type);
-  const labels = checkInLabelsForKind(setupKind);
-  const index = score == null ? null : scoreToContinuumIndex(score);
-  const [savedLabel, setSavedLabel] = useState<string | null>(null);
   const rows = qualityStates(store, item);
-  const showFindings =
-    item.fillItIdeas.length > 0 ||
-    item.type === "regret" ||
-    item.type === "grief";
+  const lastChangeAt = latestCheckin(store, item.id)?.createdAt ?? null;
+  const setDate = moodSetDateLabel(lastChangeAt);
+  const stillRight = moodNeedsStillRight(store, item.id);
 
   return (
     <section
@@ -180,12 +179,21 @@ export function HealItemHeroCard({
     >
       <div className="navy-paisley-plate" aria-hidden />
       <div className="relative">
-        <p
-          className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-          style={{ color: HEAL_SETUP_GOLD }}
-        >
-          {itemEyebrow(item)}
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <p
+            className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+            style={{ color: HEAL_SETUP_GOLD }}
+          >
+            {itemEyebrow(item)}
+          </p>
+          <button
+            type="button"
+            className="cursor-pointer text-[12px] font-semibold text-[rgb(243_237_226_/_0.7)]"
+            onClick={onOpenDetails}
+          >
+            Details
+          </button>
+        </div>
         <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
           {item.title}
         </h1>
@@ -208,120 +216,180 @@ export function HealItemHeroCard({
                   <span className="min-w-0 flex-1 break-words">
                     {qualityLabel(item, quality)}
                   </span>
-                  <span
-                    className={`shrink-0 text-[13px] font-medium ${STATE_TEXT[state]}`}
+                  <button
+                    type="button"
+                    onClick={() => onEditFeelingState(quality)}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-[rgb(243_237_226_/_0.22)] bg-[rgb(243_237_226_/_0.08)] py-1 pl-2.5 pr-1.5 text-[13px] font-medium ${STATE_TEXT[state]}`}
                   >
                     {STATE_LABEL[state]}
-                  </span>
+                    <ChevronDown
+                      className="size-3.5 opacity-80"
+                      strokeWidth={2}
+                      aria-hidden
+                    />
+                  </button>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
 
-        {showFindings ? (
-          <div className="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4">
-            <div className="flex items-start justify-between gap-2">
-              <p
-                className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-                style={{ color: HEAL_SETUP_GOLD }}
-              >
-                Where you&apos;re finding these feelings again
-              </p>
-              <button
-                type="button"
-                className="shrink-0 cursor-pointer text-[13px] font-semibold"
-                style={{ color: HEAL_SETUP_GOLD }}
-                onClick={onAddFinding}
-              >
-                + Add
-              </button>
-            </div>
-            {item.fillItIdeas.length ? (
-              <ul className="mt-3 space-y-3">
-                {item.fillItIdeas.map((idea) => {
-                  const text =
-                    item.useOwnWords && idea.textOwn?.trim()
-                      ? idea.textOwn
-                      : idea.text;
-                  const already = idea.kind !== "to_try";
-                  return (
-                    <li key={idea.id}>
-                      <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-[#F3EDE2]">
-                        {text}
-                      </p>
-                      <button
-                        type="button"
-                        className="mt-1.5 cursor-pointer text-[13px] font-semibold"
-                        style={{ color: HEAL_SETUP_GOLD }}
-                        onClick={() =>
-                          already ? onHowsItBeen(idea) : onTried(idea)
-                        }
-                      >
-                        {already
-                          ? "Already in your life. How's it been lately?"
-                          : "To try · I tried this"}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="mt-3 text-[13px] text-[rgb(243_237_226_/_0.55)]">
-                Nothing here yet. When something gives even a bit of that
-                feeling, add it.
-              </p>
-            )}
-          </div>
-        ) : null}
+        {/* Was: 1–5 check-in circles (heal-mood-slider → held slider). */}
 
         <div className="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <p
-              className="text-[11px] font-semibold uppercase tracking-[1.6px]"
-              style={{ color: HEAL_SETUP_GOLD }}
-            >
-              Today
-            </p>
-            <p className="text-[12px] text-[rgb(243_237_226_/_0.45)]">Tap one</p>
-          </div>
-          <div className="mt-3 flex justify-between gap-2">
-            {[0, 1, 2, 3, 4].map((i) => {
-              const on = index === i;
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  aria-label={labels.values[i]}
-                  className={`grid size-11 cursor-pointer place-items-center rounded-full text-[15px] font-semibold transition-colors ${
-                    on
-                      ? "bg-[#C8A46A] text-[#1E232E]"
-                      : "border border-[rgb(243_237_226_/_0.28)] text-[rgb(243_237_226_/_0.85)]"
-                  }`}
-                  onClick={() => {
-                    const next = continuumIndexToScore(i);
-                    onCheckIn(next);
-                    setSavedLabel(labels.values[i] ?? "");
-                  }}
-                >
-                  {i + 1}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-2 flex justify-between gap-3 text-[11px] text-[rgb(243_237_226_/_0.5)]">
-            <span className="max-w-[45%]">{labels.left.replace(/^I /i, "")}</span>
-            <span className="max-w-[45%] text-right">
-              {labels.right.replace(/^I /i, "")}
-            </span>
-          </div>
-          {savedLabel ? (
-            <p className="mt-2 text-[13px] text-[#C8A46A]">
-              Saved · {savedLabel}
-            </p>
-          ) : null}
+          <HealMoodHoldSlider
+            score={score}
+            setDateLabel={setDate}
+            showStillRight={stillRight}
+            onCommit={onCheckIn}
+            onConfirmStillRight={onConfirmMood}
+            healType={item.type}
+            dark
+          />
         </div>
       </div>
+    </section>
+  );
+}
+
+export function HealFeelingStateSheet({
+  open,
+  qualityName,
+  value,
+  onChange,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  qualityName: string;
+  value: QualityFeelingState;
+  onChange: (next: QualityFeelingState) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const options: QualityFeelingState[] = ["not_yet", "coming_back", "back"];
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={qualityName}
+      top={140}
+      footer={
+        <button type="button" className={HEAL_PRIMARY} onClick={onSave}>
+          Save
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-3 px-1 pb-2">
+        <p className="text-[15px] leading-snug text-foreground">
+          How much is this feeling back in your life?
+        </p>
+        <ul className="space-y-2">
+          {options.map((opt) => {
+            const on = value === opt;
+            return (
+              <li key={opt}>
+                <button
+                  type="button"
+                  onClick={() => onChange(opt)}
+                  className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-left ${
+                    on
+                      ? "border-[#C8A46A] bg-[rgb(200_164_106_/_0.12)]"
+                      : "border-border bg-card"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${
+                      on ? "border-[#C8A46A]" : "border-border"
+                    }`}
+                    aria-hidden
+                  >
+                    {on ? (
+                      <span className="size-2 rounded-full bg-[#C8A46A]" />
+                    ) : null}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold text-foreground">
+                      {STATE_LABEL[opt]}
+                    </span>
+                    <span className="mt-0.5 block text-[13px] text-muted">
+                      {STATE_DESC[opt]}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </BottomSheet>
+  );
+}
+
+export function HealFindingsCard({
+  item,
+  onAdd,
+  onTried,
+  onHowsItBeen,
+}: {
+  item: HealItem;
+  onAdd: () => void;
+  onTried: (idea: HealFillItIdea) => void;
+  onHowsItBeen: (idea: HealFillItIdea) => void;
+}) {
+  const show =
+    item.fillItIdeas.length > 0 ||
+    item.type === "regret" ||
+    item.type === "grief";
+  if (!show) return null;
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
+          Good feelings found again in
+        </h2>
+        <button
+          type="button"
+          className="shrink-0 cursor-pointer text-[13px] font-semibold text-accent-strong"
+          onClick={onAdd}
+        >
+          + Add
+        </button>
+      </div>
+      {item.fillItIdeas.length ? (
+        <ul className="mt-3 space-y-4">
+          {item.fillItIdeas.map((idea) => {
+            const full =
+              item.useOwnWords && idea.textOwn?.trim()
+                ? idea.textOwn
+                : idea.text;
+            const summary = idea.summary?.trim() || full;
+            const already = idea.kind !== "to_try";
+            return (
+              <li key={idea.id}>
+                <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-foreground">
+                  {summary}
+                </p>
+                <button
+                  type="button"
+                  className={`${HEAL_OUTLINE} mt-2`}
+                  onClick={() =>
+                    already ? onHowsItBeen(idea) : onTried(idea)
+                  }
+                >
+                  {already ? "Check in" : "I tried this"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-muted">
+          Nothing here yet. When something gives even a bit of that feeling, add
+          it.
+        </p>
+      )}
     </section>
   );
 }
@@ -461,15 +529,17 @@ export function HealItemNavRows({
   onOpenWays,
   onOpenSteps,
   onOpenPractices,
-  onOpenSaid,
+  onOpenSaid: _onOpenSaid,
 }: {
   store: HealStoreV1;
   item: HealItem;
   onOpenWays: () => void;
   onOpenSteps: () => void;
   onOpenPractices: () => void;
-  onOpenSaid: () => void;
+  /** @deprecated What you said row removed — Details is in the hero. */
+  onOpenSaid?: () => void;
 }) {
+  void _onOpenSaid;
   const steps = actionsForItem(store, item.id);
   const doneSteps = steps.filter((s) => s.done).length;
   const runs = practiceRunsForItem(store, item.id);
@@ -493,11 +563,7 @@ export function HealItemNavRows({
         ? `${suggestedName} suggested`
         : "None yet";
 
-  const thought = resolveThoughtField(
-    item.thoughtBehind,
-    "thought",
-    item.useOwnWords,
-  );
+  /* Was: thought = resolveThoughtField(...) for What you said row. */
 
   const Row = ({
     label,
@@ -540,6 +606,7 @@ export function HealItemNavRows({
         <Row label="Next steps" meta={stepsMeta} onClick={onOpenSteps} />
         <Row label="Practices" meta={practicesMeta} onClick={onOpenPractices} />
       </section>
+      {/* Was: What you said row → Details (consciously-heal-details-slider).
       {thought.trim() ? (
         <section className="rounded-2xl border border-border bg-card px-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
           <Row
@@ -553,10 +620,13 @@ export function HealItemNavRows({
           <Row label="What you said" meta="Add the thought behind it" onClick={onOpenSaid} />
         </section>
       )}
+      */}
     </div>
   );
 }
 
+/* Was: HealWhatYouSaidPage (← Back + eyebrow + Update this item).
+ * Replaced by HealItemDetailsPage (consciously-heal-details-slider).
 export function HealWhatYouSaidPage({
   item,
   onBack,
@@ -604,6 +674,7 @@ export function HealWhatYouSaidPage({
     </div>
   );
 }
+*/
 
 export function HealSomethingElseSheet({
   open,
@@ -611,14 +682,14 @@ export function HealSomethingElseSheet({
   onWays,
   onSteps,
   onPractice,
-  onSaid,
+  onDetails,
 }: {
   open: boolean;
   onClose: () => void;
   onWays: () => void;
   onSteps: () => void;
   onPractice: () => void;
-  onSaid: () => void;
+  onDetails: () => void;
 }) {
   return (
     <BottomSheet open={open} onClose={onClose} title="Something else" top={160}>
@@ -628,7 +699,8 @@ export function HealSomethingElseSheet({
             ["Where you're finding these feelings again", onWays],
             ["Next steps", onSteps],
             ["Practices", onPractice],
-            ["What you said", onSaid],
+            /* Was: ["What you said", onSaid] */
+            ["Details", onDetails],
           ] as const
         ).map(([label, fn]) => (
           <button

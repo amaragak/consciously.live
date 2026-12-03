@@ -9,6 +9,7 @@ import { ChatThread } from "@/components/chat-thread";
 import {
   HEAL_PRIMARY,
 } from "@/components/heal/heal-bits";
+import { HealSupportPreviewCard } from "@/components/heal/heal-support-card";
 import {
   healPracticeChat,
   type HealFindThoughtCard,
@@ -23,10 +24,12 @@ import {
   healJournalContext,
   listOpenHealJournalThemes,
 } from "@/lib/heal-deeper";
+import { HEAL_CARRYING_TYPES, healTypeLabel } from "@/lib/heal-copy";
 import {
   HEAL_SETUP_GOLD,
   healTypeFromSetupKind,
   piecesForSetupKind,
+  HEAL_SETUP_KIND_CHIPS,
   setupKindFromChip,
   setupKindFromHealType,
   setupKindLabel,
@@ -49,6 +52,7 @@ import {
   type HealQuality,
   type HealThoughtBehind,
   type HealThoughtFieldKey,
+  type HealType,
   type HealWordingPair,
 } from "@/lib/heal-store";
 import { healItemHref } from "@/lib/entity-href";
@@ -86,6 +90,8 @@ type CardDraft = {
   fillItIdea: string;
   /** Roughly when it happened. */
   roughlyWhen: string;
+  sensitive?: boolean;
+  carryingKind?: string;
 };
 
 const EMPTY_COVERAGE: HealFindThoughtCoverage = {
@@ -113,6 +119,8 @@ function emptyCard(seed = ""): CardDraft {
     qualities: [],
     fillItIdea: "",
     roughlyWhen: "",
+    sensitive: false,
+    carryingKind: "",
   };
 }
 
@@ -136,6 +144,8 @@ function fromApiCard(card: HealFindThoughtCard, fallbackName: string): CardDraft
       : [],
     fillItIdea: (card.fillItIdea ?? "").trim(),
     roughlyWhen: (card.roughlyWhen ?? "").trim(),
+    sensitive: card.sensitive === true,
+    carryingKind: (card.carryingKind ?? "").trim(),
   };
 }
 
@@ -296,6 +306,23 @@ export function HealNewThoughtChat({
     else setTidyDraft(next);
   };
   const [done, setDone] = useState(false);
+  /** Carrying-it path: no checklist; support once; Talk now / Just keep a space. */
+  const [carryingActive, setCarryingActive] = useState(
+    () => updateItem?.sensitive === true,
+  );
+  const [carryingKind, setCarryingKind] = useState<HealType>(() =>
+    updateItem?.type === "assault" ||
+    updateItem?.type === "abuse" ||
+    updateItem?.type === "loss" ||
+    updateItem?.type === "illness"
+      ? updateItem.type
+      : "assault",
+  );
+  const [showCarryingOffer, setShowCarryingOffer] = useState(false);
+  const [supportShown, setSupportShown] = useState(false);
+  const [carryingSavedHref, setCarryingSavedHref] = useState<string | null>(
+    null,
+  );
   const [setupKind, setSetupKind] = useState<HealSetupKind>(() =>
     updateItem
       ? setupKindFromHealType(updateItem.type)
@@ -516,18 +543,48 @@ export function HealNewThoughtChat({
     }
 
     pendingRetry.current = null;
+    const turnSensitive =
+      result.sensitive === true ||
+      result.card?.sensitive === true ||
+      carryingActive;
+    if (turnSensitive) {
+      setCarryingActive(true);
+      const kindRaw = (
+        result.carryingKind ||
+        result.card?.carryingKind ||
+        ""
+      ).toLowerCase();
+      if (
+        kindRaw === "assault" ||
+        kindRaw === "abuse" ||
+        kindRaw === "loss" ||
+        kindRaw === "illness"
+      ) {
+        setCarryingKind(kindRaw);
+      }
+      if (!supportShown) setSupportShown(true);
+      if (!result.done && !showCarryingOffer) setShowCarryingOffer(true);
+    }
     if (
       result.inferredKind &&
       (result.inferredKind === "regret" ||
         result.inferredKind === "breakup" ||
         result.inferredKind === "loss" ||
         result.inferredKind === "self_doubt" ||
-        result.inferredKind === "other")
+        result.inferredKind === "worry")
     ) {
       nextKind = result.inferredKind;
       setSetupKind(nextKind);
     }
-    const nextCoverage = mergeCoverage(prior, result.coverage);
+    // Was: inferredKind === "other" → setup other. Kindless stays empty (heal-kinds-chip).
+    const nextCoverage = turnSensitive
+      ? {
+          whatHappened: true,
+          howYouFeel: true,
+          whenItHits: true,
+          whatItStops: true,
+        }
+      : mergeCoverage(prior, result.coverage);
     setCoverage(nextCoverage);
     if (result.coverageDetail) {
       setCoverageDetail((prev) => {
@@ -607,11 +664,27 @@ export function HealNewThoughtChat({
         }
         setPieceHistory(hist);
       }
+      if (turnSensitive || nextTidy.sensitive) {
+        nextTidy.sensitive = true;
+        nextOwn.sensitive = true;
+        if (!nextTidy.carryingKind) nextTidy.carryingKind = carryingKind;
+        if (!nextOwn.carryingKind) nextOwn.carryingKind = carryingKind;
+        setShowCarryingOffer(false);
+      }
       setTidyDraft(nextTidy);
       setOwnDraft(nextOwn);
       setUseOwnWords(false);
       setDone(true);
-      setCoverage(coverageForKind(nextKind, true));
+      setCoverage(
+        turnSensitive || nextTidy.sensitive
+          ? {
+              whatHappened: true,
+              howYouFeel: true,
+              whenItHits: true,
+              whatItStops: true,
+            }
+          : coverageForKind(nextKind, true),
+      );
     }
   }
 
@@ -785,8 +858,28 @@ export function HealNewThoughtChat({
       (tidyDraft ?? preferred).roughlyWhen.trim() ||
       (ownDraft ?? preferred).roughlyWhen.trim();
     const sinceIso = parseRoughlyWhenToIso(roughly);
+    const carrying =
+      preferred.sensitive === true ||
+      tidyDraft?.sensitive === true ||
+      ownDraft?.sensitive === true;
+    const carryingKindRaw = (
+      preferred.carryingKind ||
+      tidyDraft?.carryingKind ||
+      ownDraft?.carryingKind ||
+      (carrying ? carryingKind : "") ||
+      ""
+    ).toLowerCase();
+    const carryingType =
+      carryingKindRaw === "assault" ||
+      carryingKindRaw === "abuse" ||
+      carryingKindRaw === "loss" ||
+      carryingKindRaw === "illness"
+        ? carryingKindRaw
+        : carrying
+          ? carryingKind
+          : null;
     let next = createHealItem(loadHealStore(), {
-      type: healTypeFromSetupKind(setupKind),
+      type: carryingType ?? healTypeFromSetupKind(setupKind),
       title,
       since: sinceIso,
       aboutText: messages
@@ -795,11 +888,14 @@ export function HealNewThoughtChat({
         .join("\n\n")
         .slice(0, 2000),
       photoDataUrl: null,
-      journalThemeKey: themeKey,
+      journalThemeKey: carrying ? null : themeKey,
+      sensitive: carrying,
     });
     const item = next.items[0];
     if (!item) return;
-    next = persistThought(next, item.id, preferred);
+    if (!carrying) {
+      next = persistThought(next, item.id, preferred);
+    }
     next = patchHealItem(next, item.id, {
       setupMessages: setupMsgs,
       setupAt: now,
@@ -807,8 +903,18 @@ export function HealNewThoughtChat({
       useOwnWords,
       since: sinceIso,
       sinceApprox: roughly || null,
+      sensitive: carrying,
+      supportSexual:
+        carrying &&
+        (carryingType === "assault" ||
+          /rape|sexual|assault/i.test(title) ||
+          /rape|sexual|assault/i.test(
+            messages.map((m) => m.text).join(" "),
+          ))
+          ? true
+          : undefined,
     });
-    if (qualityRows.length) {
+    if (!carrying && qualityRows.length) {
       next = setHealItemQualities(
         next,
         item.id,
@@ -817,7 +923,7 @@ export function HealNewThoughtChat({
         meantOwn || null,
       );
     }
-    if (tidyFill || ownFill) {
+    if (!carrying && (tidyFill || ownFill)) {
       next = addHealFillItIdea(
         next,
         item.id,
@@ -830,6 +936,21 @@ export function HealNewThoughtChat({
     saveHealStore(next);
     onCreated();
     pushAppToast("Saved to Heal");
+    if (carrying) {
+      const href = healItemHref(item);
+      setCarryingSavedHref(href);
+      setDone(false);
+      setTidyDraft(null);
+      setOwnDraft(null);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: "Whenever you come back, you can talk it through, or not. It's up to you.",
+        },
+      ]);
+      return;
+    }
     router.push(healItemHref(item));
   }
 
@@ -888,7 +1009,7 @@ export function HealNewThoughtChat({
           composerStatusTone={callError ? "danger" : "muted"}
           scrollClassName="mt-2"
           header={
-            !empty ? (
+            !empty && !carryingActive ? (
               <NameItProgressStrip
                 filled={filledCount}
                 total={pieces.length}
@@ -926,6 +1047,57 @@ export function HealNewThoughtChat({
           }
           threadFooter={
             <>
+              {supportShown &&
+              carryingActive &&
+              !done &&
+              !carryingSavedHref &&
+              (showCarryingOffer ||
+                messages.filter((m) => m.role === "assistant").length <= 1) ? (
+                <HealSupportPreviewCard
+                  type={carryingKind}
+                  sexual={
+                    carryingKind === "assault" ||
+                    /rape|sexual|assault/i.test(
+                      messages.map((m) => m.text).join(" "),
+                    )
+                  }
+                />
+              ) : null}
+              {showCarryingOffer && carryingActive && !done && !busy ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-full border border-border bg-card px-3.5 py-2 text-[13px] font-semibold text-foreground"
+                    onClick={() => {
+                      setShowCarryingOffer(false);
+                      void send("Talk now");
+                    }}
+                  >
+                    Talk now
+                  </button>
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded-full border border-border bg-card px-3.5 py-2 text-[13px] font-semibold text-foreground"
+                    onClick={() => {
+                      setShowCarryingOffer(false);
+                      void send("Just keep a space for now");
+                    }}
+                  >
+                    Just keep a space
+                  </button>
+                </div>
+              ) : null}
+              {carryingSavedHref ? (
+                <div className="mt-3 mb-1">
+                  <button
+                    type="button"
+                    className={`${HEAL_PRIMARY} w-full sm:w-auto`}
+                    onClick={() => router.push(carryingSavedHref)}
+                  >
+                    Open in Heal
+                  </button>
+                </div>
+              ) : null}
               {callError ? (
                 <div className="mt-3 mb-1 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
                   <p className="text-[14px] text-muted">
@@ -952,6 +1124,18 @@ export function HealNewThoughtChat({
                   onKindChange={(k) => {
                     setSetupKind(k);
                     setCoverage((c) => mergeCoverage(c, coverageForKind(k, false)));
+                  }}
+                  carrying={draft.sensitive === true || carryingActive}
+                  carryingKind={
+                    (draft.carryingKind as HealType) || carryingKind
+                  }
+                  onCarryingKindChange={(k) => {
+                    setCarryingKind(k);
+                    setDraft({
+                      ...draft,
+                      carryingKind: k,
+                      sensitive: true,
+                    });
                   }}
                   onLooksRight={() => {
                     saveItem();
@@ -1166,6 +1350,9 @@ function ConfirmCard({
   onUseOwnWords,
   onChange,
   onKindChange,
+  carrying = false,
+  carryingKind = "assault",
+  onCarryingKindChange,
   onLooksRight,
 }: {
   draft: CardDraft;
@@ -1175,6 +1362,9 @@ function ConfirmCard({
   onUseOwnWords: (next: boolean) => void;
   onChange: (next: CardDraft) => void;
   onKindChange: (kind: HealSetupKind) => void;
+  carrying?: boolean;
+  carryingKind?: HealType;
+  onCarryingKindChange?: (kind: HealType) => void;
   onLooksRight: () => void;
 }) {
   const pieces = piecesForSetupKind(setupKind);
@@ -1182,8 +1372,128 @@ function ConfirmCard({
     null,
   );
   const showFillIt =
+    !carrying &&
     (setupKind === "regret" || setupKind === "loss") &&
     Boolean(draft.fillItIdea.trim());
+
+  if (carrying) {
+    return (
+      <section className="mt-4 mb-2 rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+        <p
+          className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+          style={{ color: HEAL_SETUP_GOLD }}
+        >
+          Your Heal item
+        </p>
+        <p className="mt-1 text-[13px] text-muted">
+          Change anything, including what it&apos;s called.
+        </p>
+        <div className="mt-3.5 space-y-3.5">
+          <div className="border-b border-border/60 pb-3.5">
+            <span className="text-[12px] font-medium text-muted">Name</span>
+            {editingKey === "name" ? (
+              <input
+                autoFocus
+                value={draft.name}
+                onChange={(e) => onChange({ ...draft, name: e.target.value })}
+                onBlur={() => setEditingKey(null)}
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-[#C8A46A]"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingKey("name")}
+                className="mt-1 flex w-full cursor-pointer items-start gap-2 text-left"
+              >
+                <span className="min-w-0 flex-1 text-[15px] text-foreground">
+                  {draft.name || "—"}
+                </span>
+                <Pencil
+                  className="mt-0.5 size-3.5 shrink-0 text-[#C8A46A]"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              </button>
+            )}
+          </div>
+          <div className="border-b border-border/60 pb-3.5">
+            <span className="text-[12px] font-medium text-muted">Kind</span>
+            {editingKey === "kind" ? (
+              <select
+                autoFocus
+                value={carryingKind}
+                onChange={(e) => {
+                  onCarryingKindChange?.(e.target.value as HealType);
+                  setEditingKey(null);
+                }}
+                onBlur={() => setEditingKey(null)}
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-[#C8A46A]"
+              >
+                {HEAL_CARRYING_TYPES.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingKey("kind")}
+                className="mt-1 flex w-full cursor-pointer items-start gap-2 text-left"
+              >
+                <span className="min-w-0 flex-1 text-[15px] text-foreground">
+                  {healTypeLabel(carryingKind)}
+                </span>
+                <Pencil
+                  className="mt-0.5 size-3.5 shrink-0 text-[#C8A46A]"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              </button>
+            )}
+          </div>
+          <div className="border-b border-border/60 pb-3.5 last:border-b-0">
+            <span className="text-[12px] font-medium text-muted">When</span>
+            {editingKey === "roughlyWhen" ? (
+              <input
+                autoFocus
+                value={draft.roughlyWhen}
+                onChange={(e) =>
+                  onChange({ ...draft, roughlyWhen: e.target.value })
+                }
+                onBlur={() => setEditingKey(null)}
+                className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-[#C8A46A]"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingKey("roughlyWhen")}
+                className="mt-1 flex w-full cursor-pointer items-start gap-2 text-left"
+              >
+                <span className="min-w-0 flex-1 text-[15px] text-foreground">
+                  {draft.roughlyWhen || "—"}
+                </span>
+                <Pencil
+                  className="mt-0.5 size-3.5 shrink-0 text-[#C8A46A]"
+                  strokeWidth={2}
+                  aria-hidden
+                />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="mt-4">
+          <button
+            type="button"
+            className={`${HEAL_PRIMARY} w-full sm:w-auto`}
+            onClick={onLooksRight}
+          >
+            Looks right
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const field = (label: string, key: keyof CardDraft, multiline = false) => {
     const histKey = FIELD_HISTORY_KEY[key];
@@ -1284,9 +1594,7 @@ function ConfirmCard({
             onBlur={() => setEditingKey(null)}
             className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-[15px] text-foreground outline-none focus:border-[#C8A46A]"
           >
-            {(
-              ["regret", "breakup", "loss", "self_doubt", "other"] as const
-            ).map((k) => (
+            {HEAL_SETUP_KIND_CHIPS.map((k) => (
               <option key={k} value={k}>
                 {setupKindLabel(k)}
               </option>

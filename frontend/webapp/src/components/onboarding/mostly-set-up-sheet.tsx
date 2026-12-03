@@ -22,6 +22,10 @@ import {
   ensureOnboardingMotionCss,
   usePrefersReducedMotion,
 } from "@/lib/onboarding-motion";
+import {
+  finishOverviewEntrance,
+  kickOverviewEntrance,
+} from "@/hooks/use-overview-entrance";
 import { useRouter } from "@/lib/spa-nav";
 
 const MIST_BTN =
@@ -55,6 +59,8 @@ export function MostlySetUpSheet() {
       if (next !== "sheet") return;
       const cov = detectOnboardingCoverage();
       if (cov.missing.length === 0 || cov.allCovered) return;
+      // Rise under the sheet — don’t freeze mid-flight above the fold.
+      kickOverviewEntrance();
       setCoverage(cov);
       setMounted(true);
       window.requestAnimationFrame(() => {
@@ -71,6 +77,8 @@ export function MostlySetUpSheet() {
   if (!mounted || !coverage || typeof document === "undefined") return null;
 
   function dismiss(then?: () => void) {
+    // Finish any remaining rise before the dim lifts so nothing nudges after.
+    finishOverviewEntrance();
     setLeaving(true);
     setVisible(false);
     markMostlySetUpSeen();
@@ -151,7 +159,8 @@ export function MostlySetUpSheet() {
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center md:items-center md:p-6">
+    // Above the floating tab bar (z-120 / menu z-130); match BottomSheet (z-210).
+    <div className="fixed inset-0 z-[210] flex items-end justify-center md:items-center md:p-6">
       <button
         type="button"
         aria-label="Dismiss"

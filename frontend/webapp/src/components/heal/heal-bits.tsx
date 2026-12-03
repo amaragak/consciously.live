@@ -26,6 +26,13 @@ export const HEAL_PRIMARY =
 export const HEAL_OUTLINE =
   "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-40";
 
+/** Section eyebrows on cream cards — deeper gold for ≥4.5:1 (heal-carrying-actions-v2). */
+export const HEAL_EYEBROW =
+  "text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong";
+/** Same tracking as HEAL_EYEBROW, slightly smaller (11px). */
+export const HEAL_EYEBROW_SM =
+  "text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong";
+
 export function useHealStore(): [HealStoreV1, (next: HealStoreV1) => void] {
   const [store, setStore] = useState(loadHealStore);
   useEffect(() => subscribeHealStore(() => setStore(loadHealStore())), []);

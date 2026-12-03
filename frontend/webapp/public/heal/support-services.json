@@ -1,0 +1,1723 @@
+{
+ "version": "2026-12-03",
+ "review_every_days": 90,
+ "hide_if_unchecked_days": 180,
+ "situations": {
+  "crisis": "In crisis or struggling to cope",
+  "sexual_violence": "Sexual violence",
+  "domestic_abuse": "Domestic abuse",
+  "victim_support": "Victims of crime (general)",
+  "bereavement": "Bereavement",
+  "serious_illness": "Serious illness"
+ },
+ "fallback_order": {
+  "sexual_violence": [
+   "sexual_violence",
+   "victim_support",
+   "crisis"
+  ],
+  "domestic_abuse": [
+   "domestic_abuse",
+   "victim_support",
+   "crisis"
+  ],
+  "bereavement": [
+   "bereavement",
+   "crisis"
+  ],
+  "serious_illness": [
+   "serious_illness",
+   "crisis"
+  ],
+  "crisis": [
+   "crisis"
+  ]
+ },
+ "no_match": {
+  "link": "https://findahelpline.com"
+ },
+ "countries": {
+  "GB": {
+   "name": "United Kingdom",
+   "emergency": {
+    "number": "999",
+    "also": [
+     "112"
+    ]
+   },
+   "services": [
+    {
+     "name": "Samaritans",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Free emotional support for anyone, any time.",
+     "hours": "24/7",
+     "source": "https://www.walthamforest.gov.uk/births-deaths-and-marriages/deaths/coping-bereavement",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "24/7 Rape & Sexual Abuse Support Line",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "0808 500 2222",
+     "description": "Free, confidential support for anyone 16+ affected by sexual violence at any time. Phone or online chat. Nothing to do with the police.",
+     "hours": "24/7",
+     "website": "https://247sexualabusesupport.org.uk/",
+     "regions": [
+      "England",
+      "Wales"
+     ],
+     "source": "https://www.rbkc.gov.uk/rape-crisis-england-wales",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Rape Crisis Scotland Helpline",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "08088 01 03 02",
+     "description": "Free, confidential support for anyone 13+ affected by sexual violence.",
+     "hours": "Every day, 5pm–midnight",
+     "text": "07537 410 027",
+     "website": "https://www.rapecrisisscotland.org.uk",
+     "regions": [
+      "Scotland"
+     ],
+     "source": "https://www.rapecrisisscotland.org.uk/help-helpline",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Domestic and Sexual Abuse Helpline",
+     "situations": [
+      "sexual_violence",
+      "domestic_abuse"
+     ],
+     "phone": "0808 802 1414",
+     "description": "Support for anyone affected by domestic or sexual abuse.",
+     "regions": [
+      "Northern Ireland"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Domestic Abuse Helpline",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0808 2000 247",
+     "description": "Free, confidential support for anyone experiencing domestic abuse.",
+     "regions": [
+      "England"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Domestic Abuse and Forced Marriage Helpline",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0800 027 1234",
+     "description": "Support for anyone affected by domestic abuse or forced marriage.",
+     "regions": [
+      "Scotland"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Live Fear Free Helpline",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0808 80 10 800",
+     "description": "Support for anyone affected by domestic abuse or sexual violence in Wales.",
+     "regions": [
+      "Wales"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Cruse Bereavement Support",
+     "situations": [
+      "bereavement"
+     ],
+     "phone": "0808 808 1677",
+     "description": "Free support from trained bereavement volunteers.",
+     "website": "https://www.cruse.org.uk",
+     "regions": [
+      "England",
+      "Wales",
+      "Northern Ireland"
+     ],
+     "source": "https://www.cruse.org.uk/get-support/",
+     "checked": "2026-12-03",
+     "status": "verified",
+     "note": "Hours vary by day; check the website."
+    },
+    {
+     "name": "Cruse Scotland",
+     "situations": [
+      "bereavement"
+     ],
+     "phone": "0808 802 6161",
+     "description": "Bereavement support in Scotland.",
+     "regions": [
+      "Scotland"
+     ],
+     "source": "https://www.itv.com/thismorning/articles/adult-bereavement-helplines",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Only found on a secondary source; confirm on the service’s own site."
+    },
+    {
+     "name": "Macmillan Support Line",
+     "situations": [
+      "serious_illness"
+     ],
+     "phone": "0808 808 00 00",
+     "description": "Support for anyone affected by cancer.",
+     "source": "(not confirmed in this pass)",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Number not confirmed in this pass; confirm on macmillan.org.uk."
+    }
+   ]
+  },
+  "IE": {
+   "name": "Ireland",
+   "emergency": {
+    "number": "112",
+    "also": [
+     "999"
+    ]
+   },
+   "services": [
+    {
+     "name": "Samaritans",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Free emotional support for anyone, any time.",
+     "hours": "24/7",
+     "text": "Text HELLO to 50808",
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Rape Crisis 24 Hour Helpline",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "1800 77 8888",
+     "description": "Free, confidential support after rape or sexual abuse.",
+     "hours": "24/7",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "24hr National Freephone Helpline (Women’s Aid)",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "1800 341 900",
+     "description": "Support for women experiencing domestic abuse.",
+     "hours": "24/7",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Irish Hospice Foundation Bereavement Support Line",
+     "situations": [
+      "bereavement"
+     ],
+     "phone": "1800 80 70 77",
+     "description": "Free, confidential support for anyone bereaved.",
+     "hours": "Mon–Fri, 10am–1pm",
+     "website": "https://hospicefoundation.ie",
+     "source": "https://www.fingal.ie/irish-hospice-bereavement-support-line",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Irish Cancer Society Support Line",
+     "situations": [
+      "serious_illness"
+     ],
+     "phone": "1800 200 700",
+     "description": "Free support line from cancer nurses.",
+     "source": "https://cancer.ie/support/coping-with-cancer/bereavement-support",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "US": {
+   "name": "United States",
+   "emergency": {
+    "number": "911"
+   },
+   "services": [
+    {
+     "name": "988 Suicide & Crisis Lifeline",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "988",
+     "description": "Free support for anyone in distress. Call or text.",
+     "hours": "24/7",
+     "text": "988",
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Sexual Assault Hotline (RAINN)",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "800-656-4673",
+     "description": "Free, confidential support in English and Spanish.",
+     "hours": "24/7",
+     "text": "Text HOPE to 64673",
+     "chat_url": "https://rainn.org/hotline",
+     "source": "https://rainn.org/SUPPORT",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Domestic Violence Hotline",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "1-800-799-7233",
+     "description": "Free, confidential support for anyone affected by domestic violence.",
+     "hours": "24/7",
+     "text": "Text START to 88788",
+     "website": "https://www.thehotline.org",
+     "source": "https://rainn.org/hotline",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "American Cancer Society Helpline",
+     "situations": [
+      "serious_illness"
+     ],
+     "phone": "1-800-227-2345",
+     "description": "Cancer information and support.",
+     "hours": "24/7",
+     "source": "https://cancer.org/about-us/what-we-do/providing-support.html",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "CA": {
+   "name": "Canada",
+   "emergency": {
+    "number": "911"
+   },
+   "services": [
+    {
+     "name": "988 Suicide Crisis Helpline",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "988",
+     "description": "Free support in English and French. Call or text.",
+     "hours": "24/7",
+     "text": "988",
+     "languages": [
+      "English",
+      "French"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Canadian Cancer Society Cancer Information Helpline",
+     "situations": [
+      "serious_illness"
+     ],
+     "phone": "1-888-939-3333",
+     "description": "Information and emotional support for anyone affected by cancer.",
+     "hours": "Mon–Fri",
+     "languages": [
+      "English",
+      "French"
+     ],
+     "source": "https://cancer.ca/en/living-with-cancer/how-we-can-help",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "AU": {
+   "name": "Australia",
+   "emergency": {
+    "number": "000"
+   },
+   "services": [
+    {
+     "name": "Lifeline",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "13 11 14",
+     "description": "Crisis support and suicide prevention.",
+     "hours": "24/7",
+     "text": "0477 13 11 14",
+     "source": "https://www.aihw.gov.au/suicide-self-harm-monitoring/resources/crisis-helplines-support-services",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "1800RESPECT",
+     "situations": [
+      "sexual_violence",
+      "domestic_abuse"
+     ],
+     "phone": "1800 737 732",
+     "description": "National domestic, family and sexual violence counselling and support.",
+     "hours": "24/7",
+     "text": "0458 737 732",
+     "source": "https://www.aihw.gov.au/suicide-self-harm-monitoring/resources/crisis-helplines-support-services",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Griefline",
+     "situations": [
+      "bereavement"
+     ],
+     "phone": "1300 845 745",
+     "description": "Free grief and loss support.",
+     "hours": "8am–8pm, 7 days",
+     "source": "https://www.health.gov.au/contacts/griefline",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Lifeline says Griefline is now part of SANE Australia; confirm the number still works."
+    },
+    {
+     "name": "Cancer Council",
+     "situations": [
+      "serious_illness"
+     ],
+     "phone": "13 11 20",
+     "description": "Support from nurses and health professionals for anyone affected by cancer.",
+     "source": "https://ghmfunerals.com.au/help-and-advice/coping-with-grief/grief-support-services",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "NZ": {
+   "name": "New Zealand",
+   "emergency": {
+    "number": "111"
+   },
+   "services": [
+    {
+     "name": "Need to talk? 1737",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "1737",
+     "description": "Free call or text with a trained counsellor.",
+     "hours": "24/7",
+     "text": "1737",
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Safe to Talk",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "0800 044 334",
+     "description": "Free, confidential sexual harm helpline.",
+     "hours": "24/7",
+     "text": "4334",
+     "website": "https://safetotalk.nz",
+     "source": "https://justice.govt.nz/about/news-and-media/covid-19-news/family-violence-and-sexual-violence-helplines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Women’s Refuge",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0800 733 843",
+     "description": "Advocacy and safe accommodation for women and children experiencing family violence.",
+     "hours": "24/7",
+     "source": "https://justice.govt.nz/about/news-and-media/covid-19-news/family-violence-and-sexual-violence-helplines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim Support",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "0800 842 846",
+     "description": "Support for people affected by crime and trauma.",
+     "hours": "24/7",
+     "source": "https://www.women.govt.nz/node/912",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Skylight",
+     "situations": [
+      "bereavement"
+     ],
+     "phone": "0800 299 100",
+     "description": "Support for trauma, grief and loss.",
+     "source": "https://www.canterbury.ac.nz/life/support-and-wellbeing/helplines",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Only found on a secondary source."
+    }
+   ]
+  },
+  "AT": {
+   "name": "Austria",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "TelefonSeelsorge",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "142",
+     "description": "Free emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "German"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Frauenhelpline gegen Gewalt",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "0800 222 555",
+     "description": "Women’s helpline against violence.",
+     "languages": [
+      "German"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "BE": {
+   "name": "Belgium",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Zelfmoordlijn",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "1813",
+     "description": "Suicide prevention line.",
+     "hours": "24/7",
+     "languages": [
+      "Dutch"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Centre de Prévention du Suicide",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "0800 32 123",
+     "description": "Suicide prevention line.",
+     "hours": "24/7",
+     "languages": [
+      "French"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "1712",
+     "situations": [
+      "sexual_violence",
+      "domestic_abuse"
+     ],
+     "phone": "1712",
+     "description": "Helpline for violence and abuse.",
+     "languages": [
+      "Dutch"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "SOS Viol",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "0800 98 100",
+     "description": "Helpline for sexual violence.",
+     "languages": [
+      "French"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Name from general knowledge; the source lists the number only."
+    },
+    {
+     "name": "Écoute violences conjugales",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0800 30 030",
+     "description": "Helpline for partner violence.",
+     "languages": [
+      "French"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "BG": {
+   "name": "Bulgaria",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "National Hotline for Victims of Violence",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence",
+      "victim_support"
+     ],
+     "phone": "0800 1 86 76",
+     "description": "National hotline for victims of violence.",
+     "languages": [
+      "Bulgarian"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "HR": {
+   "name": "Croatia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "National helpline for survivors of violence against women",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "116 016",
+     "description": "National helpline for women affected by violence.",
+     "languages": [
+      "Croatian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "CY": {
+   "name": "Cyprus",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Cyprus Samaritans",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "8000 7773",
+     "description": "Emotional support.",
+     "hours": "Every day, 4pm–midnight",
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Helpline 1440",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "1440",
+     "description": "National helpline for violence.",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "CZ": {
+   "name": "Czechia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Crisis helpline",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Free emotional support for adults.",
+     "hours": "24/7",
+     "languages": [
+      "Czech"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Linka pro oběti násilí na ženách",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "116 016",
+     "description": "Helpline for women affected by violence.",
+     "languages": [
+      "Czech"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "DK": {
+   "name": "Denmark",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Livslinien",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "70 201 201",
+     "description": "Suicide prevention line.",
+     "hours": "11am–4am",
+     "languages": [
+      "Danish"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Lev Uden Vold",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "1888",
+     "description": "National hotline for violence in relationships.",
+     "languages": [
+      "Danish"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "EE": {
+   "name": "Estonia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Hingehoiutelefon",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Emotional and pastoral support.",
+     "languages": [
+      "Estonian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified",
+     "note": "Sources disagree on hours."
+    },
+    {
+     "name": "Ohvriabi kriisitelefon",
+     "situations": [
+      "victim_support",
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "116 006",
+     "description": "Victim support crisis helpline.",
+     "languages": [
+      "Estonian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "FI": {
+   "name": "Finland",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "MIELI Crisis Helpline",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "09 2525 0111",
+     "description": "Crisis support. Swedish: 09 2525 0112. Arabic and English: 09 2525 0113.",
+     "hours": "24/7 (Finnish)",
+     "languages": [
+      "Finnish",
+      "Swedish",
+      "Arabic",
+      "English"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Nollalinja",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "080 005 005",
+     "description": "Helpline for anyone affected by violence in close relationships.",
+     "languages": [
+      "Finnish"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "FR": {
+   "name": "France",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "3114",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "3114",
+     "description": "National suicide prevention line.",
+     "hours": "24/7",
+     "languages": [
+      "French"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Viols Femmes Informations",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "0800 05 95 95",
+     "description": "Helpline for sexual violence.",
+     "languages": [
+      "French"
+     ],
+     "source": "https://ec.europa.eu/justice/saynostopvaw/helpline.html",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Violences Femmes Info",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "3919",
+     "description": "Helpline for violence against women.",
+     "languages": [
+      "French"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "DE": {
+   "name": "Germany",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "TelefonSeelsorge",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "0800 111 0 111",
+     "description": "Free emotional support. Also 0800 111 0 222 or 116 123.",
+     "hours": "24/7",
+     "languages": [
+      "German"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Hilfetelefon Gewalt gegen Frauen",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "116 016",
+     "description": "Helpline for women affected by any form of violence.",
+     "hours": "24/7",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified",
+     "note": "Answers in many languages."
+    }
+   ]
+  },
+  "GR": {
+   "name": "Greece",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Suicide helpline (Klimaka)",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "1018",
+     "description": "Suicide prevention line.",
+     "languages": [
+      "Greek"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "SOS Helpline",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "15900",
+     "description": "Helpline for violence against women.",
+     "languages": [
+      "Greek"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "HU": {
+   "name": "Hungary",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Lelki Elsősegély (LESZ)",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Hungarian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "NANE Segélyvonal",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "06 80 505 101",
+     "description": "Helpline for women affected by violence.",
+     "languages": [
+      "Hungarian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "IT": {
+   "name": "Italy",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Samaritans Onlus",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "800 86 00 22",
+     "description": "Emotional support.",
+     "hours": "Every day, 1pm–10pm",
+     "languages": [
+      "Italian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "1522",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "1522",
+     "description": "National helpline against violence and stalking.",
+     "languages": [
+      "Italian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "LV": {
+   "name": "Latvia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Skalbes",
+     "situations": [
+      "crisis",
+      "domestic_abuse"
+     ],
+     "phone": "116 123",
+     "description": "Crisis and counselling centre. Also 27722292.",
+     "languages": [
+      "Latvian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Centrs MARTA",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "67378539",
+     "description": "Support for women affected by violence.",
+     "languages": [
+      "Latvian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "LT": {
+   "name": "Lithuania",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Vilties linija",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Lithuanian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Pagalbos moterims linija",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "8 800 66366",
+     "description": "Women’s helpline.",
+     "languages": [
+      "Lithuanian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "LU": {
+   "name": "Luxembourg",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "SOS Détresse",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "45 45 45",
+     "description": "Emotional support.",
+     "hours": "Weekdays 11am–11pm; Fri and Sat 11am–3am",
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Helpline Violence domestique",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "2060 1060",
+     "description": "Domestic violence helpline.",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "MT": {
+   "name": "Malta",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Support Line 179",
+     "situations": [
+      "crisis",
+      "domestic_abuse"
+     ],
+     "phone": "179",
+     "description": "National support line.",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "NL": {
+   "name": "Netherlands",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "113 Zelfmoordpreventie",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "0800 0113",
+     "description": "Suicide prevention line. Also 113.",
+     "hours": "24/7",
+     "languages": [
+      "Dutch"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Centrum Seksueel Geweld",
+     "situations": [
+      "sexual_violence"
+     ],
+     "phone": "0800 0188",
+     "description": "Help after sexual violence.",
+     "languages": [
+      "Dutch"
+     ],
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Name from general knowledge; the source lists the number only."
+    },
+    {
+     "name": "Veilig Thuis",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0800 2000",
+     "description": "Advice and support for domestic violence and child abuse.",
+     "languages": [
+      "Dutch"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "NO": {
+   "name": "Norway",
+   "emergency": {
+    "number": "112",
+    "also": [
+     "113 (medical)"
+    ]
+   },
+   "services": [
+    {
+     "name": "Mental Helse",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Norwegian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Kirkens SOS",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "22 40 00 40",
+     "description": "Crisis support.",
+     "hours": "24/7",
+     "languages": [
+      "Norwegian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Vold- og overgrepslinjen",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence",
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "National helpline for violence and abuse.",
+     "languages": [
+      "Norwegian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "PL": {
+   "name": "Poland",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "ITAKA",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "800 70 2222",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Polish"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Telefon zaufania dla kobiet",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "800 107 777",
+     "description": "Helpline for women affected by violence.",
+     "languages": [
+      "Polish"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "PT": {
+   "name": "Portugal",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "SOS Voz Amiga",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "213 544 545",
+     "description": "Emotional support.",
+     "hours": "Every day, 4pm–midnight",
+     "languages": [
+      "Portuguese"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Serviço de Informação a Vítimas de Violência Doméstica",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "800 202 148",
+     "description": "Information line for victims of domestic violence.",
+     "languages": [
+      "Portuguese"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "RO": {
+   "name": "Romania",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Prevenire Suicid",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "0800 080 100",
+     "description": "Suicide prevention line. Also 116 123.",
+     "hours": "24/7",
+     "languages": [
+      "Romanian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National Helpline for Victims of Domestic Violence",
+     "situations": [
+      "domestic_abuse"
+     ],
+     "phone": "0800 500 333",
+     "description": "National domestic violence helpline.",
+     "languages": [
+      "Romanian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "SK": {
+   "name": "Slovakia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Národná linka pre ženy zažívajúce násilie",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "0800 212 212",
+     "description": "National helpline for women affected by violence.",
+     "languages": [
+      "Slovak"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "SI": {
+   "name": "Slovenia",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Samarijan",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "116 123",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Slovenian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "SOS telefon za ženske in otroke",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "080 11 55",
+     "description": "Helpline for women and children affected by violence.",
+     "languages": [
+      "Slovenian"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "ES": {
+   "name": "Spain",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "024",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "024",
+     "description": "Ministry of Health suicide prevention line.",
+     "hours": "24/7",
+     "languages": [
+      "Spanish"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Teléfono de la Esperanza",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "717 003 717",
+     "description": "Emotional support.",
+     "hours": "24/7",
+     "languages": [
+      "Spanish"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "016",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "016",
+     "description": "Help with all forms of violence against women.",
+     "languages": [
+      "Spanish"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "SE": {
+   "name": "Sweden",
+   "emergency": {
+    "number": "112"
+   },
+   "services": [
+    {
+     "name": "Självmordslinjen",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "90101",
+     "description": "Suicide prevention line.",
+     "hours": "24/7",
+     "languages": [
+      "Swedish"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "Kvinnofridslinjen",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence"
+     ],
+     "phone": "116 016",
+     "description": "National women’s helpline.",
+     "languages": [
+      "Swedish"
+     ],
+     "source": "https://wave-network.org/list-of-helplines-in-46-countries/",
+     "checked": "2026-12-03",
+     "status": "verified",
+     "note": "Previously 020-50 50 50; WAVE lists 116 016 as of Jan 2026."
+    },
+    {
+     "name": "Victim support line",
+     "situations": [
+      "victim_support"
+     ],
+     "phone": "116 006",
+     "description": "Support for victims of crime, including violence.",
+     "source": "https://www.coe.int/en/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    }
+   ]
+  },
+  "CH": {
+   "name": "Switzerland",
+   "emergency": {
+    "number": "112",
+    "also": [
+     "117 (police)",
+     "144 (ambulance)"
+    ]
+   },
+   "services": [
+    {
+     "name": "Die Dargebotene Hand / La Main Tendue",
+     "situations": [
+      "crisis"
+     ],
+     "phone": "143",
+     "description": "Emotional support.",
+     "languages": [
+      "German",
+      "French",
+      "Italian"
+     ],
+     "source": "https://en.wikipedia.org/wiki/List_of_suicide_crisis_lines",
+     "checked": "2026-12-03",
+     "status": "verified"
+    },
+    {
+     "name": "National helpline for violence",
+     "situations": [
+      "domestic_abuse",
+      "sexual_violence",
+      "victim_support"
+     ],
+     "phone": "142",
+     "description": "National helpline for violence.",
+     "source": "https://www.coe.int/fr/web/istanbul-convention/help-lines",
+     "checked": "2026-12-03",
+     "status": "needs_check",
+     "note": "Listed on the Council of Europe French page; confirm before showing."
+    }
+   ]
+  }
+ }
+}

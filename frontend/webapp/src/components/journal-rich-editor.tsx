@@ -119,6 +119,12 @@ type Props = {
   emptyBodyPrompts?: readonly string[];
   /** Life areas, values, and Heal items for the Prompts panel. */
   promptSources?: JournalPromptSources;
+  /** Override Prompts pill label (Heal letter: "If you're stuck"). */
+  promptsButtonLabel?: string;
+  /** Fixed prompt list for the panel (Heal unsent letter). */
+  fixedPrompts?: readonly import("@/lib/journal-prompts").JournalPrompt[];
+  /** Hide title / date / overflow chrome — body + writing bar only. */
+  bodyOnly?: boolean;
   /** Sticky bottom bar (word count + actions). */
   bottomBar?: ReactNode;
   /** Hide the created-date line when date is shown elsewhere. */
@@ -132,6 +138,15 @@ type Props = {
   highlightQuote?: string | null;
   /** Opened from a theme page: navy "From your theme …" bar with Back. */
   fromTheme?: { name: string; onBack: () => void } | null;
+  /**
+   * Extra strip docked above the floating writing bar on phone
+   * (e.g. theme context). Prefer writingBarBelow for Create Back/Next.
+   */
+  writingBarAbove?: ReactNode;
+  /**
+   * Extra strip under the floating writing bar (formatting above Back/Next).
+   */
+  writingBarBelow?: ReactNode;
   /** Muted autosave line by the date ("Saving…", "Saved", …). */
   syncStatusLabel?: string | null;
   /**
@@ -175,11 +190,16 @@ export function JournalRichEditor({
   belowHeader,
   emptyBodyPrompts: _emptyBodyPrompts,
   promptSources,
+  promptsButtonLabel = "Prompts",
+  fixedPrompts,
+  bodyOnly = false,
   bottomBar,
   hideCreatedDate = false,
   mobileCardLayout = false,
   highlightQuote = null,
   fromTheme = null,
+  writingBarAbove = null,
+  writingBarBelow = null,
   syncStatusLabel = null,
   syncStatusCanRetry = false,
   onSyncRetry,
@@ -1161,7 +1181,8 @@ export function JournalRichEditor({
         ) : null}
         <JournalMobileWritingBar
           nativeResize
-          aboveBar={fromThemeBar}
+          aboveBar={writingBarAbove ?? fromThemeBar}
+          belowBar={writingBarBelow}
           onKeyboardOpenChange={setKeyboardOpen}
         >
           {voiceRecording ? (
@@ -1197,7 +1218,7 @@ export function JournalRichEditor({
                 style={PRIMARY_ACCENT_FILL_STYLE}
                 className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
               >
-                Prompts
+                {promptsButtonLabel}
               </button>
             </>
           )}
@@ -1205,10 +1226,18 @@ export function JournalRichEditor({
       </>
     ) : null;
 
+  const writingBarStackExtra =
+    (writingBarAbove ?? fromThemeBar
+      ? APP_MOBILE_TAB_BAR_H_PX + APP_MOBILE_TAB_BAR_GAP_PX
+      : 0) +
+    (writingBarBelow
+      ? APP_MOBILE_TAB_BAR_H_PX + APP_MOBILE_TAB_BAR_GAP_PX
+      : 0);
   const writingBarClearancePx =
     APP_MOBILE_TAB_BAR_H_PX +
     APP_MOBILE_TAB_BAR_GAP_PX +
-    readMobileTabPillBottomOffsetPx();
+    readMobileTabPillBottomOffsetPx() +
+    writingBarStackExtra;
 
   return (
     <div
@@ -1269,10 +1298,19 @@ export function JournalRichEditor({
             hideSoftwareKeyboard();
           }}
         >
+          {bodyOnly && headerBefore ? (
+            <div
+              className={`relative px-7 pb-2 pt-3 ${
+                mobileCardLayout ? "max-sm:px-4 max-sm:pb-2 max-sm:pt-3.5" : ""
+              }`}
+            >
+              {headerBefore}
+            </div>
+          ) : null}
           <div
             className={`relative flex items-start gap-2 px-7 pb-3 pt-3 ${
               mobileCardLayout ? "max-sm:flex-col max-sm:gap-2 max-sm:px-4 max-sm:pb-2 max-sm:pt-3.5" : ""
-            }`}
+            } ${bodyOnly ? "hidden" : ""}`}
           >
             {mobileCardLayout ? (
               <div className="hidden w-full items-center gap-2 max-sm:flex">
@@ -1598,7 +1636,7 @@ export function JournalRichEditor({
                 <circle cx="12" cy="12" r="9" />
                 <path d="M9.5 9.5a2.5 2.5 0 015 0c0 1.7-2.5 2-2.5 3.5M12 17h.01" />
               </svg>
-              Prompts
+              {promptsButtonLabel}
             </button>
             </>
           )}
@@ -1647,7 +1685,7 @@ export function JournalRichEditor({
                 style={PRIMARY_ACCENT_FILL_STYLE}
                 className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
               >
-                Prompts
+                {promptsButtonLabel}
               </button>
                 </>
               )}
@@ -1800,7 +1838,7 @@ export function JournalRichEditor({
                   style={PRIMARY_ACCENT_FILL_STYLE}
                   className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent"
                 >
-                  Prompts
+                  {promptsButtonLabel}
                 </button>
               </>
             ) : null}
@@ -1977,11 +2015,18 @@ export function JournalRichEditor({
             }
           }
           usedIds={new Set(usedPromptIds)}
+          fixedPrompts={fixedPrompts}
+          title={promptsButtonLabel}
           onClose={() => setPromptsOpen(false)}
           onPick={(prompt) => {
             const ed = editorRef.current ?? editor;
             if (!ed) return;
-            if (usedPromptIds.includes(prompt.id)) {
+            if (fixedPrompts) {
+              ed.chain().focus().insertContent(`<p>${prompt.text}</p>`).run();
+              setUsedPromptIds((ids) =>
+                ids.includes(prompt.id) ? ids : [...ids, prompt.id],
+              );
+            } else if (usedPromptIds.includes(prompt.id)) {
               ed.commands.focusJournalPrompt(prompt.id);
             } else {
               ed.commands.insertJournalPrompt({
