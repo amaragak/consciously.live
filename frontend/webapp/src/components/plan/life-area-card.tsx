@@ -94,10 +94,8 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
   if (props.loading) {
     return (
       <div className={`${CARD_CLASS} min-h-[220px]`} style={style} aria-hidden>
-        <div
-          className="navy-paisley-plate"
-          style={{ opacity: 0.22, mixBlendMode: "multiply" }}
-        />
+        {/* Was: multiply @ 0.22 — darkened pastels vs VB tiles. Soft overlay only. */}
+        <div className="navy-paisley-plate" style={{ opacity: 0.1 }} />
         <div className={CARD_BODY_CLASS}>
           <div className="h-7 w-[60%] animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.08)]" />
           <div className="h-3.5 w-full animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.06)]" />
@@ -127,11 +125,8 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
 
   return (
     <div className={`${CARD_CLASS} ${CARD_INTERACTIVE_CLASS}`} style={style}>
-      <div
-        className="navy-paisley-plate"
-        style={{ opacity: 0.22, mixBlendMode: "multiply" }}
-        aria-hidden
-      />
+      {/* Was: multiply @ 0.22 — darkened pastels vs VB tiles. Soft overlay only. */}
+      <div className="navy-paisley-plate" style={{ opacity: 0.1 }} aria-hidden />
       <div
         className={
           compact

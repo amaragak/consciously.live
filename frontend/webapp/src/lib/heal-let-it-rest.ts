@@ -36,11 +36,20 @@ export function itemStartedAt(item: HealItem): string {
   return item.setupAt || item.createdAt;
 }
 
+/** Let-it-rest statuses (`at_peace` / `lighter`) — still opens resting item chrome. */
 export function isRestingHealItem(item: HealItem): boolean {
+  return item.status === "at_peace" || item.status === "lighter";
+}
+
+/**
+ * Overview / Resolved list: archived (`released`), let-it-rest (`at_peace` /
+ * `lighter`) — one bucket, not a separate Resting section.
+ */
+export function isResolvedHealItem(item: HealItem): boolean {
   return (
+    item.status === "released" ||
     item.status === "at_peace" ||
-    item.status === "lighter" ||
-    item.status === "released"
+    item.status === "lighter"
   );
 }
 

@@ -281,10 +281,11 @@ export function DreamPoster({ dream, onPatch, onCheckIn }: Props) {
           color: lifeAreaColorToken(dream.colorId).deep,
         }}
       >
+        {/* Was: multiply @ 0.22 — darkened pastels vs VB / cards. Soft overlay only. */}
         <div
           aria-hidden
           className="navy-paisley-plate"
-          style={{ opacity: 0.22, mixBlendMode: "multiply" }}
+          style={{ opacity: 0.1 }}
         />
         {!showPhoto ? (
           <div

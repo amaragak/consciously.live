@@ -201,11 +201,11 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
   }, [item?.id, store]);
 
   useEffect(() => {
-    /* Was: released → HealReleasedLookBack only.
-    if (!item || item.status !== "released") return;
-    setMode({ kind: "released" });
-    */
     if (!item) return;
+    if (item.status === "released" && mode.kind === "item") {
+      setMode({ kind: "released" });
+      return;
+    }
     if (isRestingHealItem(item) && mode.kind === "item") {
       // Stay on resting item page (mode item renders resting view).
       return;
@@ -485,7 +485,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
-  /* Was: released → HealReleasedLookBack (consciously-heal-let-it-rest → Resting page).
+  // Archived / resolved — not Resting (let-it-rest).
   if (mode.kind === "released" || item.status === "released") {
     return (
       <HealReleasedLookBack
@@ -499,7 +499,6 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       />
     );
   }
-  */
 
   if (mode.kind === "let_it_rest") {
     return (

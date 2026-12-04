@@ -1591,6 +1591,18 @@ export function releasedHealItems(store: HealStoreV1): HealItem[] {
     .sort((a, b) => (b.restedAt ?? "").localeCompare(a.restedAt ?? ""));
 }
 
+/** Archived + let-it-rest — single Resolved overview bucket. */
+export function resolvedHealItems(store: HealStoreV1): HealItem[] {
+  return store.items
+    .filter(
+      (item) =>
+        item.status === "released" ||
+        item.status === "at_peace" ||
+        item.status === "lighter",
+    )
+    .sort((a, b) => (b.restedAt ?? "").localeCompare(a.restedAt ?? ""));
+}
+
 export function entriesForItem(store: HealStoreV1, itemId: string): HealEntry[] {
   return store.entries
     .filter((entry) => entry.itemId === itemId)

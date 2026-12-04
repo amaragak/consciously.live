@@ -247,7 +247,7 @@ export function HealLettingItRestView({
         Letting it rest
       </h1>
       <p className="mt-2 text-[15px] leading-snug text-muted">
-        It moves to Resting. Your journal entries, letters and meditations stay,
+        It moves to Resolved. Your journal entries, letters and meditations stay,
         and you can reopen it any time.
       </p>
 
@@ -375,7 +375,7 @@ export function HealRestingItemView({
               className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
               style={{ color: HEAL_SETUP_GOLD }}
             >
-              Resting{since ? ` since ${since}` : ""}
+              Resolved{since ? ` since ${since}` : ""}
             </p>
             <button
               type="button"
@@ -440,7 +440,7 @@ export function HealRestingOverviewCard({
     >
       <div className="flex items-baseline justify-between gap-2 px-1">
         <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-          Resting
+          Resolved
         </h2>
         <span className="text-[13px] text-muted">{items.length}</span>
       </div>
@@ -456,7 +456,7 @@ export function HealRestingOverviewCard({
                   {item.title}
                 </span>
                 <span className="mt-0.5 block text-[13px] text-muted">
-                  Resting since {formatHealDate(item.restedAt) || "—"}
+                  Resolved since {formatHealDate(item.restedAt) || "—"}
                 </span>
                 {restingCameUpAgain(item) ? (
                   <span className="mt-0.5 block text-[13px] font-medium text-accent-strong">

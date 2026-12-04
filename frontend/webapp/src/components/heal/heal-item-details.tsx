@@ -477,7 +477,7 @@ export function HealItemDetailsPage({
               Let it rest
             </span>
             <span className="mt-0.5 block text-[13px] text-muted">
-              Look back at how far you&apos;ve come, then move it to Resting.
+              Look back at how far you&apos;ve come, then move it to Resolved.
               Nothing is deleted; reopen it any time.
             </span>
           </span>
