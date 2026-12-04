@@ -52,8 +52,11 @@ if (onCapacitor && !__NATIVE_BUILD__) {
 
 function render(LaunchOverlay: ComponentType | null): void {
   // No StrictMode on native: it remounts and kills the launch morph mid-FLIP.
+  // useTransitions={false}: RR7 defaults to startTransition for location
+  // updates, which desyncs fixed chrome (sun/back, breadcrumbs) from the
+  // page — especially with useSyncExternalStore in the top bar.
   const tree = (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <App />
     </BrowserRouter>
   );

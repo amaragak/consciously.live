@@ -1164,7 +1164,10 @@ function healBreadcrumbs(pathname: string): AppBreadcrumbCrumb[] {
     return [home, { label: "Support", href: null }];
   }
   if (pathname.startsWith("/heal/rested")) {
-    return [home, { label: "Laid to rest", href: null }];
+    return [home, { label: "Resting", href: null }];
+  }
+  if (pathname.startsWith("/heal/resolved")) {
+    return [home, { label: "Resting", href: null }];
   }
   const parts = pathname.split("/").filter(Boolean);
   const itemSeg = parts[1] ?? "";

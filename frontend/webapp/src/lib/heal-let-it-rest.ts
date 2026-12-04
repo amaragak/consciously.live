@@ -36,21 +36,24 @@ export function itemStartedAt(item: HealItem): string {
   return item.setupAt || item.createdAt;
 }
 
-/** Let-it-rest statuses (`at_peace` / `lighter`) — still opens resting item chrome. */
+/** Done + visible on Resting (not soft-archived). */
 export function isRestingHealItem(item: HealItem): boolean {
-  return item.status === "at_peace" || item.status === "lighter";
+  if (item.archivedAt) return false;
+  return (
+    item.status === "at_peace" ||
+    item.status === "lighter" ||
+    item.status === "released"
+  );
 }
 
-/**
- * Overview / Resolved list: archived (`released`), let-it-rest (`at_peace` /
- * `lighter`) — one bucket, not a separate Resting section.
- */
+/** Soft-archived — hidden from overview; shown under Archived on /heal/rested. */
+export function isArchivedHealItem(item: HealItem): boolean {
+  return Boolean(item.archivedAt);
+}
+
+/** @deprecated Resting is the overview bucket; kept for old Resolved call sites. */
 export function isResolvedHealItem(item: HealItem): boolean {
-  return (
-    item.status === "released" ||
-    item.status === "at_peace" ||
-    item.status === "lighter"
-  );
+  return isRestingHealItem(item);
 }
 
 function linkedJournalEntries(item: HealItem): JournalEntry[] {

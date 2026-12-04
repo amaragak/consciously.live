@@ -45,6 +45,8 @@ import {
 import {
   activeHealItems,
   loadHealStore,
+  archivedHealItems,
+  restingOverviewHealItems,
   restedHealItems,
   subscribeHealStore,
 } from "@/lib/heal-store";
@@ -412,7 +414,10 @@ export function AppMobileTabBar() {
     const sync = () => {
       const store = loadHealStore();
       const items = activeHealItems(store);
-      const rested = restedHealItems(store);
+      const hasRested =
+        restingOverviewHealItems(store).length > 0 ||
+        archivedHealItems(store).length > 0 ||
+        restedHealItems(store).length > 0;
       setHealChildren([
         { id: "heal-home", label: "What you're carrying", href: "/heal" },
         ...items.map((item) => ({
@@ -420,8 +425,8 @@ export function AppMobileTabBar() {
           label: item.title.trim() || "Untitled",
           href: healItemHref(item),
         })),
-        ...(rested.length > 0
-          ? [{ id: "heal-rested", label: "Laid to rest", href: "/heal/rested" }]
+        ...(hasRested
+          ? [{ id: "heal-rested", label: "Resting", href: "/heal/rested" }]
           : []),
       ]);
     };

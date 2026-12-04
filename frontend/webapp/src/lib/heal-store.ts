@@ -345,6 +345,11 @@ export type HealItem = {
   valuesAction: string | null;
   status: HealStatus;
   restedAt: string | null;
+  /**
+   * Soft-hide from Resting overview (Archive). Cleared by Unarchive / Reopen.
+   * Done items without this still show under Resting.
+   */
+  archivedAt: string | null;
   aiEnabled: boolean;
   createdAt: string;
   updatedAt: string;
@@ -770,6 +775,7 @@ function normalizeItem(x: unknown): HealItem | null {
     valuesAction: typeof o.valuesAction === "string" ? o.valuesAction : null,
     status: asStatus(o.status),
     restedAt: typeof o.restedAt === "string" ? o.restedAt : null,
+    archivedAt: typeof o.archivedAt === "string" ? o.archivedAt : null,
     aiEnabled: o.aiEnabled === true,
     createdAt,
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : createdAt,
@@ -1591,16 +1597,35 @@ export function releasedHealItems(store: HealStoreV1): HealItem[] {
     .sort((a, b) => (b.restedAt ?? "").localeCompare(a.restedAt ?? ""));
 }
 
-/** Archived + let-it-rest — single Resolved overview bucket. */
-export function resolvedHealItems(store: HealStoreV1): HealItem[] {
+/** Resting overview: all done items that are not soft-archived. */
+export function restingOverviewHealItems(store: HealStoreV1): HealItem[] {
   return store.items
     .filter(
       (item) =>
-        item.status === "released" ||
-        item.status === "at_peace" ||
-        item.status === "lighter",
+        (item.status === "released" ||
+          item.status === "at_peace" ||
+          item.status === "lighter") &&
+        !item.archivedAt,
     )
     .sort((a, b) => (b.restedAt ?? "").localeCompare(a.restedAt ?? ""));
+}
+
+/** Soft-archived items (hidden from Resting UI). */
+export function archivedHealItems(store: HealStoreV1): HealItem[] {
+  return store.items
+    .filter(
+      (item) =>
+        Boolean(item.archivedAt) &&
+        (item.status === "released" ||
+          item.status === "at_peace" ||
+          item.status === "lighter"),
+    )
+    .sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? ""));
+}
+
+/** @deprecated Prefer restingOverviewHealItems — kept for Resolved route. */
+export function resolvedHealItems(store: HealStoreV1): HealItem[] {
+  return restingOverviewHealItems(store);
 }
 
 export function entriesForItem(store: HealStoreV1, itemId: string): HealEntry[] {
@@ -1676,6 +1701,7 @@ export function createHealItem(
     valuesAction: null,
     status: "active",
     restedAt: null,
+    archivedAt: null,
     aiEnabled: false,
     createdAt,
     updatedAt: createdAt,
@@ -2075,7 +2101,46 @@ export function setHealItemStatus(
   status: HealStatus,
 ): HealStoreV1 {
   const restedAt = status === "active" ? null : nowIso();
-  return patchHealItem(store, itemId, { status, restedAt });
+  return patchHealItem(store, itemId, {
+    status,
+    restedAt,
+    ...(status === "active" ? { archivedAt: null } : {}),
+  });
+}
+
+/** Hide a resting item from the Resting overview. */
+export function archiveHealItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealStoreV1 {
+  return patchHealItem(store, itemId, { archivedAt: nowIso() });
+}
+
+/** Bring an archived item back onto Resting. */
+export function unarchiveHealItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealStoreV1 {
+  const item = store.items.find((row) => row.id === itemId);
+  if (!item) return store;
+  const status =
+    item.status === "active"
+      ? "at_peace"
+      : item.status === "released"
+        ? "at_peace"
+        : item.status;
+  return patchHealItem(store, itemId, {
+    archivedAt: null,
+    status,
+    restedAt: item.restedAt || nowIso(),
+  });
+}
+
+/** Done statuses that belong on Resting when not archived. */
+export function isDoneHealStatus(status: HealStatus): boolean {
+  return (
+    status === "lighter" || status === "at_peace" || status === "released"
+  );
 }
 
 function emptyThoughtBehind(): HealThoughtBehind {

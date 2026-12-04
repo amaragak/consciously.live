@@ -5,7 +5,7 @@
 
 import { BookOpen, MessageSquare, Sparkles } from "lucide-react";
 // Was: Leaf, MoreHorizontal — Lay to rest menu (consciously-heal-let-it-rest).
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 // Was: useRef + AppTopBarTrailingPortal for Lay to rest menu.
 import {
@@ -68,8 +68,9 @@ import {
 import {
   HealHowFarYouveComeView,
   HealLetItRestFlow,
-  HealRestingItemView,
 } from "@/components/heal/heal-let-it-rest";
+/* Was: HealRestingItemView — resting/archived items are not openable;
+   they live on /heal/rested. */
 import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { HealNextStepsCard } from "@/components/heal/heal-next-steps-card";
 import {
@@ -96,7 +97,10 @@ import {
   shouldShowHardDayLetterOffer,
 } from "@/lib/heal-hard-day-letter";
 import { checkinMoodPoint } from "@/lib/heal-insights";
-import { isRestingHealItem } from "@/lib/heal-let-it-rest";
+import {
+  isArchivedHealItem,
+  isRestingHealItem,
+} from "@/lib/heal-let-it-rest";
 import { completeNextStepWithNote } from "@/lib/heal-next-steps";
 import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
 import { healItemHref } from "@/lib/entity-href";
@@ -134,6 +138,7 @@ import {
   saveJournalStore,
 } from "@/lib/journal-storage";
 import { newJournalLink } from "@/lib/journal-links";
+import { Navigate } from "react-router-dom";
 import { useRouter } from "@/lib/spa-nav";
 
 /* Was: thoughtIsEmptyLocal for What you said empty → update.
@@ -202,17 +207,18 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
 
   useEffect(() => {
     if (!item) return;
-    if (item.status === "released" && mode.kind === "item") {
-      setMode({ kind: "released" });
+    /* Was: status === "released" → mode released look-back.
+       Released / let-it-rest / archived all use Resting item chrome now. */
+    if (
+      (isRestingHealItem(item) || isArchivedHealItem(item)) &&
+      mode.kind === "item"
+    ) {
       return;
     }
-    if (isRestingHealItem(item) && mode.kind === "item") {
-      // Stay on resting item page (mode item renders resting view).
-      return;
-    }
-  }, [item?.id, item?.status, mode.kind]);
+  }, [item?.id, item?.status, item?.archivedAt, mode.kind]);
 
-  useEffect(() => {
+  // useLayoutEffect so sun/back + title swap in the same paint as the page.
+  useLayoutEffect(() => {
     if (!item) {
       setAppMobileSubpage(null);
       return;
@@ -485,20 +491,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
-  // Archived / resolved — not Resting (let-it-rest).
-  if (mode.kind === "released" || item.status === "released") {
-    return (
-      <HealReleasedLookBack
-        store={store}
-        item={item}
-        onReopen={() => {
-          commit(setHealItemStatus(loadHealStore(), item.id, "active"));
-          setMode({ kind: "item" });
-        }}
-        onBack={() => router.push("/heal")}
-      />
-    );
-  }
+  /* Was: mode.kind === "released" || status === "released" → HealReleasedLookBack.
+     Soft-archive uses Resting item view with Unarchive instead. */
 
   if (mode.kind === "let_it_rest") {
     return (
@@ -507,7 +501,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         item={item}
         onStore={commit}
         onCancel={() => setMode({ kind: "details" })}
-        onRested={() => setMode({ kind: "item" })}
+        onRested={() => router.push("/heal/rested")}
       />
     );
   }
@@ -540,7 +534,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           onStore={commit}
           onBack={() => setMode({ kind: "item" })}
           onLetItRest={
-            isRestingHealItem(item)
+            isRestingHealItem(item) || isArchivedHealItem(item)
               ? undefined
               : () => setMode({ kind: "let_it_rest" })
           }
@@ -549,20 +543,12 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
-  if (isRestingHealItem(item) && mode.kind === "item") {
-    return (
-      <div className={HEAL_PAGE}>
-        <HealRestingItemView
-          store={store}
-          item={item}
-          onReopen={() => {
-            commit(setHealItemStatus(loadHealStore(), item.id, "active"));
-            setMode({ kind: "item" });
-          }}
-          onOpenHowFar={() => setMode({ kind: "how_far" })}
-        />
-      </div>
-    );
+  /* Was: HealRestingItemView for resting/archived — not openable; redirect. */
+  if (
+    (isRestingHealItem(item) || isArchivedHealItem(item)) &&
+    mode.kind === "item"
+  ) {
+    return <Navigate to="/heal/rested" replace />;
   }
 
   /* Was: mode.kind === "said" → HealWhatYouSaidPage */

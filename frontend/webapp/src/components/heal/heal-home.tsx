@@ -1,4 +1,4 @@
-import { Mic } from "lucide-react";
+import { Heart, Mic } from "lucide-react";
 // Was: Leaf — Laid to rest rows (consciously-heal-let-it-rest → Resting card).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spa-nav";
@@ -15,26 +15,25 @@ import {
   loadHealStore,
   patchHealItem,
   qualityLabel,
-  resolvedHealItems,
-  restedHealItems,
+  archiveHealItem,
+  archivedHealItems,
+  restingOverviewHealItems,
   saveHealStore,
   setHealItemStatus,
+  unarchiveHealItem,
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
 import { itemEyebrow, listOpenHealJournalThemes } from "@/lib/heal-deeper";
-/* Was: isRestingHealItem + separate Resting card (let-it-rest pack).
-   Archived / let-it-rest / released all live under Resolved. */
 import {
   HEAL_OUTLINE,
   HEAL_PAGE,
   HEAL_PRIMARY,
-  HealAvatar,
   HealOverlay,
   HealTypeIcon,
   useHealStore,
 } from "@/components/heal/heal-bits";
-/* Was: HealRestingOverviewCard — Resting section superseded by Resolved. */
+import { HealRestingOverviewCard } from "@/components/heal/heal-let-it-rest";
 import { HealSupportFooter } from "@/components/heal/heal-support-footer";
 import { MeditateGuidesGrid } from "@/components/meditate-guide-cards";
 import { useGuides, type Guide } from "@/content/guides";
@@ -60,8 +59,10 @@ export function HealHome() {
   const params = useSearchParams();
   const router = useRouter();
   const active = activeHealItems(store);
-  const resolved = useMemo(() => resolvedHealItems(store), [store]);
-  const isEmpty = active.length === 0 && resolved.length === 0;
+  const resting = useMemo(() => restingOverviewHealItems(store), [store]);
+  const archived = useMemo(() => archivedHealItems(store), [store]);
+  const isEmpty =
+    active.length === 0 && resting.length === 0 && archived.length === 0;
   const [describe, setDescribe] = useState<{
     name: string;
     areaId: string | null;
@@ -243,9 +244,10 @@ export function HealHome() {
               </p>
               <button
                 type="button"
-                className={`${HEAL_PRIMARY} mt-1 h-11 w-full text-[15px] md:h-12 md:text-[15.5px]`}
+                className={`${HEAL_PRIMARY} mt-1 inline-flex h-11 w-full items-center justify-center gap-2 text-[15px] md:h-12 md:text-[15.5px]`}
                 onClick={() => startIntake()}
               >
+                <Heart className="size-4 shrink-0" strokeWidth={1.85} aria-hidden />
                 New Heal item
               </button>
               {/* Was: small "+ New" link (heal-overview-v5). */}
@@ -353,50 +355,24 @@ export function HealHome() {
               come up in {journalSuggest.entryCount} entries. Start with that?
             </span>
           </button>
-          {resolved.length > 0 ? (
-            <Link
-              href="/heal/resolved"
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
-            >
-              <span className="min-w-0">
-                <span className="block text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
-                  Resolved
-                </span>
-                <span className="mt-0.5 block text-[14px] text-foreground">
-                  {resolved.length}
-                  {resolved.length === 1 ? " item" : " items"}
-                </span>
-              </span>
-              <SelectChevron direction="right" />
-            </Link>
-          ) : null}
+          {/* Was: Resolved link beside journal suggest — Resting card below instead. */}
         </div>
       ) : null}
-      {/* Was: Resolved only inside the From your journal grid — show alone when no suggest. */}
+      {/* Was: Resolved overview link (collapsed row). Resting card is preferred.
       {!journalSuggest && resolved.length > 0 && !isEmpty ? (
-        <Link
-          href="/heal/resolved"
-          className="mt-[18px] flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:mt-8"
-        >
-          <span className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
-              Resolved
-            </span>
-            <span className="mt-0.5 block text-[14px] text-foreground">
-              {resolved.length}
-              {resolved.length === 1 ? " item" : " items"}
-            </span>
-          </span>
-          <SelectChevron direction="right" />
-        </Link>
-      ) : null}
-
-      {/* Was: Laid to rest list, then Resting card (consciously-heal-let-it-rest).
-          Let-it-rest + archived both under Resolved above.
-      {!isEmpty ? (
-        <HealRestingOverviewCard items={resting} onReopen={…} />
+        <Link href="/heal/resolved">…Resolved…</Link>
       ) : null}
       */}
+
+      {!isEmpty ? (
+        <HealRestingOverviewCard
+          items={resting}
+          archivedCount={archived.length}
+          onReopen={(itemId) =>
+            setStore(setHealItemStatus(loadHealStore(), itemId, "active"))
+          }
+        />
+      ) : null}
 
       {!isEmpty && showHealGuides ? (
         <HealGuidesBlock
@@ -648,55 +624,26 @@ function DescribeDialog({
   );
 }
 
+/** Full Resting + Archived lists. Items are not openable from here. */
 export function HealRested() {
   const [store, setStore] = useHealStore();
-  const rested = restedHealItems(store);
-  return (
-    <div className={HEAL_PAGE}>
-      {rested.length === 0 ? (
-        <p className="text-sm text-muted">Nothing laid to rest yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {rested.map((item) => (
-            <li key={item.id} className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
-              <HealAvatar item={item} store={store} size={36} />
-              <Link href={healItemHref(item)} className="min-w-0 flex-1">
-                <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
-                  {healTypeLabel(item.type)}
-                </span>
-                <span className="block font-display text-[18px] text-foreground">{item.title}</span>
-                <span className="text-[12px] text-muted">
-                  {item.status === "at_peace" ? "At peace" : "Lighter"} since {formatHealMonth(item.restedAt)}
-                </span>
-              </Link>
-              <button
-                type="button"
-                className="cursor-pointer text-[13px] font-semibold text-accent-link"
-                onClick={() => setStore(setHealItemStatus(loadHealStore(), item.id, "active"))}
-              >
-                Bring back
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+  const resting = restingOverviewHealItems(store);
+  const archived = archivedHealItems(store);
 
-export function HealResolved() {
-  const [store, setStore] = useHealStore();
-  const resolved = resolvedHealItems(store);
+  function reopen(itemId: string) {
+    setStore(setHealItemStatus(loadHealStore(), itemId, "active"));
+  }
+
   return (
     <div className={HEAL_PAGE}>
       <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
-        Resolved
+        Resting
       </p>
-      {resolved.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">Nothing resolved yet.</p>
+      {resting.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Nothing resting yet.</p>
       ) : (
         <ul className="mt-3 flex flex-col gap-2">
-          {resolved.map((item) => (
+          {resting.map((item) => (
             <li
               key={item.id}
               className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
@@ -710,7 +657,7 @@ export function HealResolved() {
               >
                 <HealTypeIcon type={item.type} size={15} />
               </span>
-              <Link href={healItemHref(item)} className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1">
                 <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                   {healTypeLabel(item.type)}
                 </span>
@@ -718,22 +665,91 @@ export function HealResolved() {
                   {item.title}
                 </span>
                 <span className="text-[12px] text-muted">
-                  Resolved {formatHealMonth(item.restedAt)}
+                  Resting since {formatHealMonth(item.restedAt)}
                 </span>
-              </Link>
-              <button
-                type="button"
-                className="cursor-pointer text-[13px] font-semibold text-accent-strong"
-                onClick={() =>
-                  setStore(setHealItemStatus(loadHealStore(), item.id, "active"))
-                }
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+                <button
+                  type="button"
+                  className="cursor-pointer text-[13px] font-semibold text-muted"
+                  onClick={() =>
+                    setStore(archiveHealItem(loadHealStore(), item.id))
+                  }
+                >
+                  Archive
+                </button>
+                <button
+                  type="button"
+                  className="cursor-pointer text-[13px] font-semibold text-accent-link"
+                  onClick={() => reopen(item.id)}
+                >
+                  Reopen
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p className="mt-8 text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
+        Archived
+      </p>
+      {archived.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">Nothing archived yet.</p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2">
+          {archived.map((item) => (
+            <li
+              key={item.id}
+              className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
+            >
+              <span
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
+                  color: HEAL_SETUP_GOLD,
+                }}
               >
-                Bring back
-              </button>
+                <HealTypeIcon type={item.type} size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
+                  {healTypeLabel(item.type)}
+                </span>
+                <span className="block font-display text-[18px] text-foreground">
+                  {item.title}
+                </span>
+                <span className="text-[12px] text-muted">
+                  Archived {formatHealMonth(item.archivedAt)}
+                </span>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center">
+                <button
+                  type="button"
+                  className="cursor-pointer text-[13px] font-semibold text-muted"
+                  onClick={() =>
+                    setStore(unarchiveHealItem(loadHealStore(), item.id))
+                  }
+                >
+                  Unarchive
+                </button>
+                <button
+                  type="button"
+                  className="cursor-pointer text-[13px] font-semibold text-accent-link"
+                  onClick={() => reopen(item.id)}
+                >
+                  Reopen
+                </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
     </div>
   );
+}
+
+/** @deprecated Archived lives under /heal/rested — keep route as alias. */
+export function HealResolved() {
+  return <HealRested />;
 }

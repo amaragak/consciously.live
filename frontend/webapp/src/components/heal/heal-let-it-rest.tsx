@@ -38,6 +38,7 @@ import {
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
+import { SelectChevron } from "@/components/select-chevron";
 import { Link, useRouter } from "@/lib/spa-nav";
 
 function BackNextControls({
@@ -247,7 +248,7 @@ export function HealLettingItRestView({
         Letting it rest
       </h1>
       <p className="mt-2 text-[15px] leading-snug text-muted">
-        It moves to Resolved. Your journal entries, letters and meditations stay,
+        It moves to Resting. Your journal entries, letters and meditations stay,
         and you can reopen it any time.
       </p>
 
@@ -427,54 +428,70 @@ export function HealRestingItemView({
 
 export function HealRestingOverviewCard({
   items,
+  archivedCount = 0,
   onReopen,
 }: {
   items: HealItem[];
+  /** Soft-archived count — card still opens when only archived remain. */
+  archivedCount?: number;
   onReopen: (itemId: string) => void;
 }) {
-  if (!items.length) return null;
+  if (!items.length && archivedCount === 0) return null;
   return (
     <section
       data-dash-reveal
       className="mt-[18px] rounded-2xl border border-border bg-card px-4 py-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:mt-8"
     >
-      <div className="flex items-baseline justify-between gap-2 px-1">
+      <Link
+        href="/heal/rested"
+        className="flex cursor-pointer items-baseline justify-between gap-2 px-1"
+      >
         <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-          Resolved
+          Resting
         </h2>
-        <span className="text-[13px] text-muted">{items.length}</span>
-      </div>
-      <ul className="mt-2">
-        {items.map((item) => (
-          <li key={item.id}>
-            <div className="flex items-center gap-3 border-b border-border py-3.5 last:border-b-0">
-              <Link
-                href={healItemHref(item)}
-                className="min-w-0 flex-1 cursor-pointer"
-              >
-                <span className="block text-[15px] font-semibold text-foreground">
-                  {item.title}
-                </span>
-                <span className="mt-0.5 block text-[13px] text-muted">
-                  Resolved since {formatHealDate(item.restedAt) || "—"}
-                </span>
-                {restingCameUpAgain(item) ? (
-                  <span className="mt-0.5 block text-[13px] font-medium text-accent-strong">
-                    Came up again lately
+        <span className="flex items-center gap-1.5 text-[13px] text-muted">
+          {items.length}
+          <SelectChevron direction="right" className="!h-2.5 !w-2.5" />
+        </span>
+      </Link>
+      {items.length > 0 ? (
+        <ul className="mt-2">
+          {items.map((item) => (
+            <li key={item.id}>
+              <div className="flex items-center gap-3 border-b border-border py-3.5 last:border-b-0">
+                {/* Not openable while resting — open the Resting list or Reopen. */}
+                <div className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-foreground">
+                    {item.title}
                   </span>
-                ) : null}
-              </Link>
-              <button
-                type="button"
-                className={`${HEAL_OUTLINE} !h-8 shrink-0 !px-3 !text-[13px]`}
-                onClick={() => onReopen(item.id)}
-              >
-                Reopen
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+                  <span className="mt-0.5 block text-[13px] text-muted">
+                    Resting since {formatHealDate(item.restedAt) || "—"}
+                  </span>
+                  {restingCameUpAgain(item) ? (
+                    <span className="mt-0.5 block text-[13px] font-medium text-accent-strong">
+                      Came up again lately
+                    </span>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className={`${HEAL_OUTLINE} !h-8 shrink-0 !px-3 !text-[13px]`}
+                  onClick={() => onReopen(item.id)}
+                >
+                  Reopen
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 px-1 text-[13px] text-muted">
+          {archivedCount === 1
+            ? "1 archived item"
+            : `${archivedCount} archived items`}
+          . Open Resting to manage them.
+        </p>
+      )}
     </section>
   );
 }

@@ -6,7 +6,14 @@ import { ChevronLeft, Settings, Shield } from "lucide-react";
 import { History } from "lucide-react";
 */
 import { Link, usePathname, useRouter } from "@/lib/spa-nav";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   getAppMobileSubpage,
@@ -429,11 +436,19 @@ function BrandPhrase({
   );
 }
 
-const EMPTY_LOCATION: AppHeaderLocation = {
-  verb: "",
-  href: "/",
-  trail: [],
-};
+function readAppHeaderLocation(pathname: string): AppHeaderLocation {
+  return resolveAppHeaderLocation(pathname, {
+    lifeAreaTitle: lifeAreaTitleFromPath(pathname),
+    createMeditationStyle: createMeditationStyleFromSession(pathname),
+    createProgramTitle: createProgramTitleFromSession(pathname),
+    createRandomScript: Boolean(readCreateSession()?.randomScript),
+    journalEntryTitle: journalEntryTitleFromPath(pathname),
+    meditationFromCrumb: peekLibraryDetailFromCrumb(),
+    gratitudeEntryLabel: gratitudeEntryLabelFromPath(pathname),
+    hash: typeof window !== "undefined" ? window.location.hash : "",
+    search: typeof window !== "undefined" ? window.location.search : "",
+  });
+}
 
 export function AppTopBar({
   mobileSidebarOpen = false,
@@ -453,7 +468,16 @@ export function AppTopBar({
     pathname === "/chat/" ||
     pathname.startsWith("/chat/");
   */
-  const [location, setLocation] = useState<AppHeaderLocation>(EMPTY_LOCATION);
+  /**
+   * Store-only rev bump (titles, create session). Pathname itself must drive
+   * location in the same render as the page — never after paint via microtask.
+   */
+  const [headerStoreRev, setHeaderStoreRev] = useState(0);
+  const location = useMemo(
+    () => readAppHeaderLocation(pathname),
+    // headerStoreRev forces re-read when journal / create / guides change.
+    [pathname, headerStoreRev],
+  );
   const [accountLabel, setAccountLabel] = useState(accountLabelFromSession);
   const [showAdmin, setShowAdmin] = useState(() =>
     isOwnerAdminAccount(getMedimadeSessionEmail()),
@@ -478,7 +502,7 @@ export function AppTopBar({
       ? mobileSubpageRaw
       : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isAppMobileSubpagePath(pathname) && getAppMobileSubpage()) {
       setAppMobileSubpage(null);
     }
@@ -524,25 +548,11 @@ export function AppTopBar({
   }, []);
 
   useLayoutEffect(() => {
+    // Defer store-driven bumps so journal/create writes never setState into
+    // TopBar mid-render. Pathname already updates location via useMemo above.
     const rebuild = () => {
-      // Defer so journal (or other) store writes never setState into TopBar mid-render.
-      queueMicrotask(() => {
-        setLocation(
-          resolveAppHeaderLocation(pathname, {
-            lifeAreaTitle: lifeAreaTitleFromPath(pathname),
-            createMeditationStyle: createMeditationStyleFromSession(pathname),
-            createProgramTitle: createProgramTitleFromSession(pathname),
-            createRandomScript: Boolean(readCreateSession()?.randomScript),
-            journalEntryTitle: journalEntryTitleFromPath(pathname),
-            meditationFromCrumb: peekLibraryDetailFromCrumb(),
-            gratitudeEntryLabel: gratitudeEntryLabelFromPath(pathname),
-            hash: typeof window !== "undefined" ? window.location.hash : "",
-            search: typeof window !== "undefined" ? window.location.search : "",
-          }),
-        );
-      });
+      queueMicrotask(() => setHeaderStoreRev((n) => n + 1));
     };
-    rebuild();
     const unsubIdeate = subscribeIdeateCloud(rebuild);
     const unsubJournal = subscribeJournalStore(rebuild);
     const unsubLiveTitle = subscribeJournalEntryLiveTitle(rebuild);
@@ -799,7 +809,14 @@ export function AppTopBar({
         }`}
         aria-hidden={mobileSearchOpen}
       >
-        <div className="flex min-w-0 max-w-full items-center">
+        {/*
+          Key the whole phone left chrome on route + nested identity so sun/back
+          and titles remount together — never leave a stale circle on a new page.
+        */}
+        <div
+          key={`${pathname}:${phoneNested ? "back" : "sun"}:${phoneTitleLabel}`}
+          className="flex min-w-0 max-w-full items-center"
+        >
           {/* Phone nested: round back + parent/title. Top-level keeps Home sun. */}
           {phoneNested ? (
             <button

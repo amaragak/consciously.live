@@ -10,6 +10,7 @@ import {
   findEntityByPathSlug,
   healItemHref,
 } from "@/lib/entity-href";
+import { isArchivedHealItem, isRestingHealItem } from "@/lib/heal-let-it-rest";
 import { loadHealStore, saveHealStore } from "@/lib/heal-store";
 import { looksLikeUuid } from "@/lib/readable-url";
 import { useRouter, useSearchParams } from "@/lib/spa-nav";
@@ -82,6 +83,11 @@ export function HealItemPage() {
   }, [decoded, itemId, navigate]);
 
   if (!itemId) return <Navigate to="/heal" replace />;
+  const item = loadHealStore().items.find((row) => row.id === itemId);
+  // Resting / archived items are not openable — manage them on /heal/rested.
+  if (item && (isRestingHealItem(item) || isArchivedHealItem(item))) {
+    return <Navigate to="/heal/rested" replace />;
+  }
   return <HealItemView itemId={itemId} />;
 }
 

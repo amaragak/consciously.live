@@ -38,6 +38,8 @@ import {
 import {
   activeHealItems,
   loadHealStore,
+  archivedHealItems,
+  restingOverviewHealItems,
   restedHealItems,
   subscribeHealStore,
 } from "@/lib/heal-store";
@@ -517,7 +519,11 @@ export function AppSidebar({
           title: item.title.trim() || "Untitled",
         })),
       );
-      setHealHasRested(restedHealItems(store).length > 0);
+      setHealHasRested(
+        restingOverviewHealItems(store).length > 0 ||
+          archivedHealItems(store).length > 0 ||
+          restedHealItems(store).length > 0,
+      );
     };
     syncHeal();
     const unsubHeal = subscribeHealStore(syncHeal);
@@ -603,7 +609,7 @@ export function AppSidebar({
         href: healItemHref(item),
       })),
       ...(healHasRested
-        ? [{ id: "heal-rested", label: "Laid to rest", href: "/heal/rested" }]
+        ? [{ id: "heal-rested", label: "Resting", href: "/heal/rested" }]
         : []),
     ];
   }, [healHasRested, healItems]);
