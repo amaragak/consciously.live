@@ -13,6 +13,7 @@ import {
 } from "@/components/library-audio-strip";
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import { SegmentedPillTabs } from "@/components/segmented-pill-tabs";
+import { LifeAreaChip } from "@/components/plan/life-area-chip";
 import { loadFocusMix, saveFocusMix } from "@/lib/focus-mix-storage";
 import { unlockHtmlMediaPlayback } from "@/lib/audio-lead-buffer";
 import {
@@ -1535,9 +1536,11 @@ export function FocusTimerView() {
                           className="text-[15px] font-semibold"
                         />
                         {leadTask.lifeAreaTitle ? (
-                          <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-[#F6EEDD] px-[7px] text-[10.5px] font-bold uppercase tracking-[0.8px] text-[#8A6424]">
-                            {leadTask.lifeAreaTitle}
-                          </span>
+                          <LifeAreaChip
+                            label={leadTask.lifeAreaTitle}
+                            dreamId={leadTask.lifeAreaId}
+                            className="!h-5 !px-[7px] !text-[10.5px] !font-bold !uppercase !tracking-[0.8px]"
+                          />
                         ) : null}
                       </span>
                       {sessionTasks.length > 1 ? (
@@ -1582,9 +1585,11 @@ export function FocusTimerView() {
                           className="flex-1 text-[14px]"
                         />
                         {task.lifeAreaTitle ? (
-                          <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-[#F6EEDD] px-[7px] text-[10.5px] font-bold uppercase tracking-[0.8px] text-[#8A6424]">
-                            {task.lifeAreaTitle}
-                          </span>
+                          <LifeAreaChip
+                            label={task.lifeAreaTitle}
+                            dreamId={task.lifeAreaId}
+                            className="!h-5 !px-[7px] !text-[10.5px] !font-bold !uppercase !tracking-[0.8px]"
+                          />
                         ) : null}
                       </div>
                     ))}

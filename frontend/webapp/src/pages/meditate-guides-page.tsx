@@ -587,3 +587,11 @@ export function ManifestGuidesIndexPage() {
 export function ManifestGuideArticlePage() {
   return <AreaGuideArticlePage area="manifest" />;
 }
+
+export function HealGuidesIndexPage() {
+  return <AreaGuidesIndexPage area="heal" />;
+}
+
+export function HealGuideArticlePage() {
+  return <AreaGuideArticlePage area="heal" />;
+}

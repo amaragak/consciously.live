@@ -173,7 +173,7 @@ export function VoiceCheckIn({
   const secs = seconds % 60;
 
   return (
-    <div className="fixed inset-0 z-[160] flex items-end justify-center bg-overlay/45 md:items-center">
+    <div className="fixed inset-0 z-[160] flex items-end justify-center bg-foreground/25 md:items-center">
       <div className="flex max-h-[100dvh] w-full flex-col rounded-t-[20px] bg-card p-5 md:max-h-[90vh] md:max-w-[560px] md:rounded-[20px]">
         {phase === "talk" ? (
           <>

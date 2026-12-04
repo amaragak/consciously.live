@@ -1,6 +1,13 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMvpFlags, mvpFlagsSnapshot } from "@/lib/mvp-flags";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { JournalInsightsView } from "@/components/journal-insights-view";
 import {
   DelayedPlaceholder,
@@ -144,7 +151,12 @@ import {
   journalMoodLabel,
   JOURNAL_MOOD_PILL,
 } from "@/lib/journal-moods";
-import { newJournalLink } from "@/lib/journal-links";
+import {
+  entryLinks,
+  journalRowsForHealItem,
+  newJournalLink,
+} from "@/lib/journal-links";
+import { entriesForHealTheme } from "@/lib/heal-deeper";
 import { journalEntriesLinkedToLifeArea } from "@/lib/plan-life-area-links";
 import { loadPlanDreamsStore, type PlanDream } from "@/lib/plan-dreams";
 import { lifeAreaHref } from "@/lib/entity-href";
@@ -820,9 +832,18 @@ export function JournalView() {
   const section = journalSectionFromPath(pathname);
   const routeEntryId = journalEntryIdFromPath(pathname);
   const routeGratitudeId = gratitudeEntryIdFromPath(pathname);
+  /** `?new=1` deep-link: skip the list and open compose immediately. */
+  const wantsNewEntryDeepLink = useMemo(() => {
+    try {
+      return new URLSearchParams(locationSearch).get("new") === "1";
+    } catch {
+      return false;
+    }
+  }, [locationSearch]);
   /** Mobile journal: editor is its own full-screen route (`/journal/:id`). */
   const mobileJournalEditor =
-    section === "journal" && Boolean(routeEntryId);
+    section === "journal" &&
+    (Boolean(routeEntryId) || wantsNewEntryDeepLink);
   /** Mobile gratitudes: day editor is `/journal/gratitudes/:slug`. */
   const mobileGratitudeCompose =
     section === "gratitude" && Boolean(routeGratitudeId);
@@ -1405,6 +1426,32 @@ export function JournalView() {
     }
   }, [locationSearch]);
 
+  const healFilterId = useMemo(() => {
+    try {
+      return (
+        new URLSearchParams(locationSearch).get("healFilter")?.trim() || null
+      );
+    } catch {
+      return null;
+    }
+  }, [locationSearch]);
+
+  const healFilterIdSet = useMemo(() => {
+    if (!healFilterId) return null;
+    const linked = new Set(
+      journalRowsForHealItem(healFilterId).map((r) => r.entry.id),
+    );
+    const item = loadHealStore().items.find((i) => i.id === healFilterId);
+    const related = item
+      ? entriesForHealTheme(item.journalThemeKey).map((e) => e.id)
+      : [];
+    const order: string[] = [...linked];
+    for (const id of related) {
+      if (!linked.has(id)) order.push(id);
+    }
+    return { linked, order };
+  }, [healFilterId, entries]);
+
   const [unlinkUndo, setUnlinkUndo] = useState<{
     meditationId: string;
     meditationSource?: JournalEntry["meditationSource"];
@@ -1447,6 +1494,14 @@ export function JournalView() {
       ) {
         return false;
       }
+      if (healFilterIdSet && !healFilterIdSet.order.includes(e.id)) {
+        // Also accept direct heal_item links if cache was cold.
+        const direct = entryLinks(e).some(
+          (l) =>
+            l.targetType === "heal_item" && l.targetId === healFilterId,
+        );
+        if (!direct) return false;
+      }
       if (!q) return true;
       if (algoliaIds) return algoliaIds.has(e.id);
       const hay = [
@@ -1460,6 +1515,15 @@ export function JournalView() {
         .toLowerCase();
       return hay.includes(q);
     });
+    if (healFilterIdSet) {
+      const rank = new Map(healFilterIdSet.order.map((id, i) => [id, i]));
+      return filtered
+        .slice()
+        .sort(
+          (a, b) =>
+            (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999),
+        );
+    }
     return sortByAlgoliaOrder(filtered, algoliaOrderedIds, (e) => e.id);
   }, [
     tabEntries,
@@ -1469,6 +1533,8 @@ export function JournalView() {
     journalTab,
     selectedFolderId,
     meditationFilterId,
+    healFilterId,
+    healFilterIdSet,
     algoliaIds,
     algoliaOrderedIds,
   ]);
@@ -2009,8 +2075,9 @@ export function JournalView() {
   }, [flushSaveSync, persist, navigateToEntry]);
 
   // Sidebar / overview deep-links: `?new=1`, optional `title=` + `voice=1`.
+  // Layout effect so Heal → Journal entry skips a painted list flash.
   const newEntryHandledRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("new") !== "1") {

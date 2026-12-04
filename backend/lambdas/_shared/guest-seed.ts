@@ -12,7 +12,9 @@ import {
   QueryCommand,
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { readFileSync } from "fs";
+import { join } from "path";
 import type { GuestUserRecord } from "./guest-account-types";
 import {
   ALWAYS_NEW_EMAIL,
@@ -229,6 +231,8 @@ export type DeviceSeedPayload = {
   focusSessions: Record<string, unknown>[];
   seededAt: string;
   fixtureVersion: number;
+  /** Hash of guest-data fixture files — changes when seed JSON changes. */
+  fixtureContentVersion: string;
   expectedThemes: Record<string, string[]>;
   testHooks: string[];
   /** Heal support country (ISO-2) from guest-heal-seed account. */
@@ -236,6 +240,44 @@ export type DeviceSeedPayload = {
   /** UK nation for region-filtered support services. */
   supportNation?: string | null;
 };
+
+function resolveGuestDataFile(name: string): string {
+  const candidates = [
+    join(__dirname, "guest-data", name),
+    join(__dirname, "../../guest-data", name),
+  ];
+  for (const p of candidates) {
+    try {
+      readFileSync(p);
+      return p;
+    } catch {
+      /* try next */
+    }
+  }
+  return candidates[0]!;
+}
+
+/** Content hash of seed JSON — bump happens automatically when files change. */
+export function guestFixtureContentVersion(): string {
+  const h = createHash("sha256");
+  for (const name of [
+    "sam-guest-fixture.json",
+    "guest-heal-seed.json",
+    "guest-heal-seed-additions.json",
+    "guest-heal-journal-links.json",
+  ]) {
+    try {
+      h.update(name);
+      h.update("\0");
+      h.update(readFileSync(resolveGuestDataFile(name)));
+      h.update("\0");
+    } catch {
+      h.update(name);
+      h.update(":missing\0");
+    }
+  }
+  return h.digest("hex").slice(0, 16);
+}
 
 export async function wipeGuestUserData(userId: string): Promise<void> {
   const t = tables();
@@ -476,6 +518,7 @@ export async function seedGuestUserFromFixture(params: {
     focusSessions: converted.focusSessions,
     seededAt: new Date().toISOString(),
     fixtureVersion: 1,
+    fixtureContentVersion: guestFixtureContentVersion(),
     expectedThemes: converted.expectedThemes,
     testHooks: converted.testHooks,
     supportCountry: converted.supportCountry ?? null,
@@ -522,6 +565,24 @@ export async function getGuestDeviceSeed(
   );
   const seed = got.Item?.guestDeviceSeed as DeviceSeedPayload | undefined;
   return seed && seed.heal ? seed : null;
+}
+
+/**
+ * Return device seed, reseeding from fixture JSON when content version changed.
+ * Demo guests pick up new seed packs on next app open — no admin Reset click.
+ */
+export async function ensureFreshGuestDeviceSeed(params: {
+  userId: string;
+  email: string;
+}): Promise<DeviceSeedPayload | null> {
+  const current = guestFixtureContentVersion();
+  const existing = await getGuestDeviceSeed(params.userId);
+  if (existing?.fixtureContentVersion === current) {
+    return existing;
+  }
+  const seeded = await seedGuestUserFromFixture(params);
+  await markGuestReset(params.email, { ...seeded.counts, auto: 1 });
+  return seeded.deviceSeed;
 }
 
 export async function upsertGuestUserRow(params: {

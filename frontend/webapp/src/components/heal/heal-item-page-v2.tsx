@@ -6,6 +6,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { HEAL_OUTLINE, HEAL_PRIMARY } from "@/components/heal/heal-bits";
+import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
 // Was: HealThoughtCard for HealWhatYouSaidPage.
 import { HealMoodHoldSlider } from "@/components/heal/heal-feel-slider";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
@@ -179,20 +180,15 @@ export function HealItemHeroCard({
     >
       <div className="navy-paisley-plate" aria-hidden />
       <div className="relative">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <p
-            className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+            className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
             style={{ color: HEAL_SETUP_GOLD }}
           >
             {itemEyebrow(item)}
           </p>
-          <button
-            type="button"
-            className="cursor-pointer text-[12px] font-semibold text-[rgb(243_237_226_/_0.7)]"
-            onClick={onOpenDetails}
-          >
-            Details
-          </button>
+          {/* Was: plain "Details" text link (consciously-heal-let-it-rest → pill). */}
+          <HealHeroDetailsPill onClick={onOpenDetails} />
         </div>
         <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
           {item.title}

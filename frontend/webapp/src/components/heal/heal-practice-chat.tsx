@@ -21,11 +21,7 @@ import {
 } from "@/lib/heal-deeper";
 import { setupKindFromHealType } from "@/lib/heal-setup-kinds";
 import { CreateOneFlowStepper } from "@/components/create-one-flow-stepper";
-import {
-  MobileHeaderSubPillPortal,
-  MobileHeaderSubPillShell,
-} from "@/components/mobile-header-sub-pill";
-// Was: HealExerciseStepStrip (consciously-heal-unsent-letter → Create stepper).
+// Was: MobileHeaderSubPillPortal stepper (moved in-page — under breadcrumb, above thread).
 import {
   addHealCheckin,
   addHealPracticeRun,
@@ -40,6 +36,7 @@ import {
   type HealStoreV1,
 } from "@/lib/heal-store";
 import { useAssistantTypewriter } from "@/hooks/use-assistant-typewriter";
+import { useComposerDockBottom } from "@/hooks/use-composer-dock-bottom";
 import { useRouter } from "@/lib/spa-nav";
 
 type Msg = { role: "user" | "assistant"; text: string };
@@ -106,6 +103,9 @@ export function HealPracticeChatView({
   } | null>(null);
   const opened = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement | null>(null);
+  const [composerH, setComposerH] = useState(56);
+  const dockBottom = useComposerDockBottom(true);
   const typewriter = useAssistantTypewriter();
 
   const title =
@@ -123,7 +123,17 @@ export function HealPracticeChatView({
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, busy]);
+  }, [messages, busy, composerH, dockBottom]);
+
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sync = () => setComposerH(el.getBoundingClientRect().height);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [end, stepIndex]);
 
   useEffect(() => {
     if (end || practiceId === "find_thought") return;
@@ -141,10 +151,16 @@ export function HealPracticeChatView({
   }, [stepIndex, messages, end]);
 
   async function typeAssistant(history: Msg[], text: string): Promise<Msg[]> {
-    setBusy(false);
+    // Keep typing dots until the first glyphs, then typewriter like Name-it / Story.
+    let started = false;
     await typewriter.reveal(text, (visible) => {
+      if (!started && visible) {
+        started = true;
+        setBusy(false);
+      }
       setMessages([...history, { role: "assistant", text: visible }]);
     });
+    setBusy(false);
     const next = [...history, { role: "assistant" as const, text }];
     setMessages(next);
     return next;
@@ -152,6 +168,7 @@ export function HealPracticeChatView({
 
   async function openStep(index: number, history: Msg[]) {
     setBusy(true);
+    setMessages(history);
     const result = await healPracticeChat({
       type: item.type,
       title: item.title,
@@ -166,8 +183,9 @@ export function HealPracticeChatView({
       opening: true,
       sensitive: item.sensitive === true,
     });
+    // Always typewriter — Haiku when available, contextual fallback otherwise.
     const reply =
-      result?.reply || fallbackOpening(practiceId, index, item);
+      result?.reply?.trim() || fallbackOpening(practiceId, index, item);
     await typeAssistant(history, reply);
   }
 
@@ -374,47 +392,45 @@ export function HealPracticeChatView({
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-7rem)] w-full max-w-6xl flex-col px-4 sm:px-6 lg:flex-row lg:gap-8">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div
+      className="mx-auto flex w-full max-w-6xl flex-col px-4 sm:px-6 lg:flex-row lg:gap-8"
+      style={{
+        minHeight: "calc(100dvh - var(--app-header-h, 3.5rem))",
+        /* Clear fixed composer + tab pill so messages never sit under them. */
+        paddingBottom: composerH + dockBottom + 12,
+      }}
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/*
+          Stepper in-page (under breadcrumb), not header sub-pill.
+          Back = breadcrumb only — Leave practice removed.
+        */}
+        <div className="shrink-0 pb-2 pt-1 md:pt-2">
+          <CreateOneFlowStepper
+            step={steps[stepIndex] ? `s${stepIndex}` : "s0"}
+            steps={steps.map((label, i) => ({
+              id: `s${i}`,
+              label,
+            }))}
+          />
+        </div>
         <ChatThread
           messages={messages}
           showTyping={busy}
           textSize="text-[15px]"
           scrollRef={scroller}
-          composerPlacement="flex"
+          composerContainerRef={composerRef}
+          composerPlacement="fixed"
           composerVariant="pill"
+          dockBottom={dockBottom}
+          fixedComposerPad={false}
           input={input}
           onInputChange={setInput}
           onSend={(text) => void send(text)}
           composerBusy={busy}
           composerPlaceholder="Type, or tap the mic and talk…"
-          scrollClassName="mt-4 pb-4"
-          composerClassName="sticky bottom-0 pb-[calc(12px+env(safe-area-inset-bottom,0px))] pt-2"
-          belowComposer={
-            <button
-              type="button"
-              className="mt-2 cursor-pointer text-[13px] font-semibold text-muted"
-              onClick={onClose}
-            >
-              Leave practice
-            </button>
-          }
-          header={
-            <MobileHeaderSubPillPortal>
-              <MobileHeaderSubPillShell
-                aria-label="Steps"
-                className="!px-2 !pt-1.5 !pb-1"
-              >
-                <CreateOneFlowStepper
-                  step={steps[stepIndex] ? `s${stepIndex}` : "s0"}
-                  steps={steps.map((label, i) => ({
-                    id: `s${i}`,
-                    label,
-                  }))}
-                />
-              </MobileHeaderSubPillShell>
-            </MobileHeaderSubPillPortal>
-          }
+          scrollClassName="min-h-0"
+          composerClassName="px-4 sm:px-6"
         />
       </div>
       <aside className="hidden w-72 shrink-0 border-l border-border py-6 pl-6 lg:block">
@@ -543,7 +559,23 @@ function fallbackOpening(
     return `You said it feels like “${thought}”. Does that feel true right now?`;
   }
   if (practiceId === "friend") {
-    return "If a friend were carrying this, what would you say to them?";
+    const label = (item.title || "this").trim();
+    const thoughtBit = thought?.trim();
+    const step = practiceSteps(practiceId, {
+      sensitive: item.sensitive === true,
+    })[stepIndex];
+    if (item.sensitive || step === "What you'd tell them") {
+      return thoughtBit
+        ? `If a close friend told you they were carrying “${label}”, and that it felt like “${thoughtBit}”, what would you want them to hear from you?`
+        : `If a close friend were carrying “${label}”, what would you want them to hear from you?`;
+    }
+    if (step === "Read it back") {
+      return "Here's what I'm hearing you'd tell them. Does that sound right, or would you change anything?";
+    }
+    // Their story
+    return thoughtBit
+      ? `Picture a close friend carrying something like “${label}”, that feeling of “${thoughtBit}”. How would you know they were struggling with it?`
+      : `Picture a close friend carrying “${label}”. How would you know they were struggling with it?`;
   }
   if (practiceId === "unsent_letter") {
     return "Who or what is this letter for?";

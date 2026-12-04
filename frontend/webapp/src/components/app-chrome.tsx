@@ -48,6 +48,11 @@ export function AppChrome({ children }: Props) {
 
   useEffect(() => {
     void hydrateGuestDeviceSeedIfNeeded();
+    const onSession = () => {
+      void hydrateGuestDeviceSeedIfNeeded();
+    };
+    window.addEventListener("medimade-session-changed", onSession);
+    return () => window.removeEventListener("medimade-session-changed", onSession);
   }, []);
 
   useEffect(() => {

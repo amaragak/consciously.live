@@ -91,6 +91,14 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     ],
   },
   {
+    id: "hard_day_letter",
+    name: "A letter for a hard day",
+    mode: "writing",
+    minutes: 10,
+    statusHint: "Kept for a day when this feels heavy",
+    kinds: "all",
+  },
+  {
     id: "let_it_go",
     name: "Let it go",
     mode: "release",
@@ -113,6 +121,7 @@ export const HEAL_WORK_ON_IT_IDS: HealGuidedPracticeId[] = [
   "then_and_now",
   "friend",
   "unsent_letter",
+  "hard_day_letter",
   "let_it_go",
 ];
 
@@ -584,6 +593,8 @@ export function practiceSteps(
     case "unsent_letter":
       // Was: ["Write it", "Read it back", "Keep or let go"]
       return ["Write it", "Keep or delete"];
+    case "hard_day_letter":
+      return ["How to make it", "Write it", "The letter"];
     case "let_it_go":
       return ["Notice it", "Allow it", "Let it go", "Now"];
     case "write15":
@@ -601,6 +612,8 @@ export function practiceResultLabel(practiceId: HealGuidedPracticeId): string {
       return "What I'd tell a friend";
     case "unsent_letter":
       return "Unsent letter";
+    case "hard_day_letter":
+      return "A letter for a hard day";
     case "let_it_go":
       return "Let it go";
     case "write15":

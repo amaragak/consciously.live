@@ -12,11 +12,12 @@ import {
   formatInsightDay,
   formatStateHistoryLine,
   HEAL_INSIGHTS_RANGE_LABEL,
-  insightRangePhrase,
   journalBarsForItem,
   MOOD_EMPTY_NOTE,
+  moodChartWindow,
   moodEventsForItem,
-  moodEventsInRange,
+  moodHasSingleValue,
+  moodSeriesForRange,
   netChangeLine,
   recentFeelingCheckinRows,
   recentMoodChangeRows,
@@ -40,24 +41,9 @@ const STATE_DOT: Record<QualityFeelingState, string> = {
   back: "bg-[var(--success,#3d8b6e)]",
 };
 
-function rangeWindow(
-  range: HealInsightsRangeId,
-  events: MoodEvent[],
-  now = Date.now(),
-): { min: number; max: number } {
-  const max = now;
-  if (range === "week") {
-    return { min: now - 7 * 86400000, max };
-  }
-  if (range === "month") return { min: now - 31 * 86400000, max };
-  if (range === "3months") return { min: now - 92 * 86400000, max };
-  if (range === "year") return { min: now - 366 * 86400000, max };
-  if (!events.length) return { min: now - 7 * 86400000, max };
-  const times = events.map((e) => Date.parse(e.at));
-  return { min: Math.min(...times), max: Math.max(max, ...times) };
-}
+/* Was: rangeWindow anchored to now (first value often sat at the right). */
 
-function MoodStepChart({
+export function MoodStepChart({
   events,
   range,
   height = 120,
@@ -79,14 +65,35 @@ function MoodStepChart({
   /* Was: carryingEnds rotated “Overwhelmed / Less hold” instead of Mood. */
   const tickValues = compact ? [5, 3, 1] : [5, 4, 3, 2, 1];
   const now = Date.now();
-  const inRange = moodEventsInRange(events, range, now);
-  const { min, max } = rangeWindow(range, inRange, now);
+  const single = moodHasSingleValue(events);
+  const series = moodSeriesForRange(events, range, now);
+  const { min, max } = moodChartWindow(range, events, now);
   const span = Math.max(1, max - min);
-  const { segments, markers } = buildMoodStepSegments(inRange, max);
+  // Line only with 2+ values total; held value still plots markers + hold.
+  const { segments, markers } = single
+    ? {
+        segments: [] as ReturnType<typeof buildMoodStepSegments>["segments"],
+        markers: series.map((e) => ({
+          at: Date.parse(e.at),
+          mood: e.mood,
+          kind: e.kind,
+        })),
+      }
+    : buildMoodStepSegments(series, Math.min(max, now));
 
   const xOf = (at: number) => padL + ((at - min) / span) * innerW;
   /* Mood 5 at top, 1 at bottom — higher is always better. */
   const yOf = (mood: number) => padT + ((5 - mood) / 4) * innerH;
+
+  const dayCount = Math.max(2, Math.round(span / 86400000));
+  const dayMarks = Array.from({ length: dayCount + 1 }, (_, i) => {
+    const at = min + i * (span / dayCount);
+    const afterToday = at > now + 12 * 3600000;
+    const hasData = markers.some(
+      (m) => Math.abs(m.at - at) < 12 * 3600000,
+    );
+    return { at, hasData, afterToday };
+  });
 
   const weekTicks =
     range === "week"
@@ -96,10 +103,8 @@ function MoodStepChart({
         })
       : null;
 
-  const startLabel = inRange[0] ? formatInsightDay(inRange[0].at) : "";
-  const endLabel = inRange.length
-    ? formatInsightDay(inRange[inRange.length - 1]!.at)
-    : "";
+  const startLabel = series[0] ? formatInsightDay(series[0].at) : "";
+  const endLabel = formatInsightDay(new Date(Math.min(max, now)).toISOString());
 
   return (
     <div className="relative">
@@ -143,6 +148,22 @@ function MoodStepChart({
         >
           Mood
         </text>
+        {/* Faint empty-day stubs (incl. days after today on new-user windows). */}
+        {dayMarks.map((d, i) =>
+          d.hasData ? null : (
+            <circle
+              key={`empty-${i}`}
+              cx={xOf(d.at)}
+              cy={padT + innerH + 4}
+              r={1.6}
+              fill={
+                d.afterToday
+                  ? "rgb(15 27 45 / 0.08)"
+                  : "rgb(15 27 45 / 0.14)"
+              }
+            />
+          ),
+        )}
         {segments.map((seg, si) => {
           const pts = seg.points
             .map((p) => `${xOf(p.at)},${yOf(p.mood)}`)
@@ -159,17 +180,20 @@ function MoodStepChart({
             />
           );
         })}
-        {markers.map((m) => (
-          <circle
-            key={`${m.kind}-${m.at}-${m.mood}`}
-            cx={xOf(m.at)}
-            cy={yOf(m.mood)}
-            r={3.5}
-            fill={m.kind === "change" ? CHART_GOLD : "#F7F4EE"}
-            stroke={CHART_GOLD}
-            strokeWidth={m.kind === "confirm" ? 1.5 : 0}
-          />
-        ))}
+        {markers
+          .filter((m) => m.kind === "change")
+          .map((m) => (
+            <circle
+              key={`${m.kind}-${m.at}-${m.mood}`}
+              cx={xOf(m.at)}
+              cy={yOf(m.mood)}
+              r={3.5}
+              fill={CHART_GOLD}
+              stroke={CHART_GOLD}
+              strokeWidth={0}
+            />
+          ))}
+        {/* Was: hollow Confirmed dots (kind === "confirm"). */}
       </svg>
       {weekTicks ? (
         <div className="mt-0.5 flex justify-between px-1 text-[10px] text-muted">
@@ -187,82 +211,101 @@ function MoodStepChart({
   );
 }
 
+/* Was: Changed / Confirmed legend (mood-slider). One dot kind only now
+   (consciously-heal-no-stale-journal-links-v2).
 function MoodLegend() {
   return (
     <div className="mt-2 flex items-center gap-4 text-[12px] text-muted">
       <span className="inline-flex items-center gap-1.5">
-        <span
-          className="size-2.5 rounded-full"
-          style={{ backgroundColor: CHART_GOLD }}
-          aria-hidden
-        />
+        <span className="size-2.5 rounded-full" style={{ backgroundColor: CHART_GOLD }} />
         Changed
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span
           className="size-2.5 rounded-full border-[1.5px] bg-transparent"
           style={{ borderColor: CHART_GOLD }}
-          aria-hidden
         />
         Confirmed
       </span>
     </div>
   );
 }
+*/
 
+/**
+ * Full mood chart on the item page (consciously-heal-chart-inline-lost-hero).
+ * Was: compact tap-through Insights mini card → HealInsightsPage.
+ */
 export function HealInsightsMiniCard({
   store,
   item,
-  onOpen,
+  onOpen: _onOpen,
   carrying = false,
 }: {
   store: HealStoreV1;
   item: HealItem;
-  onOpen: () => void;
+  /** @deprecated Insights page removed — kept for call-site compat. */
+  onOpen?: () => void;
   /** Carrying-it: no summary line (consciously-heal-carrying-it-v2). */
   carrying?: boolean;
 }) {
+  void _onOpen;
   const events = moodEventsForItem(store, item.id);
   const ranges = availableInsightRanges(events);
-  const range = defaultInsightRange(ranges);
-  const line = netChangeLine(events, range);
+  const [range, setRange] = useState<HealInsightsRangeId>(() =>
+    defaultInsightRange(ranges),
+  );
+  const activeRange = ranges.includes(range)
+    ? range
+    : defaultInsightRange(ranges);
+  const line = netChangeLine(events, activeRange);
   if (!events.length && !carrying) return null;
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="w-full cursor-pointer rounded-2xl border border-border bg-card p-5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
-    >
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-          {carrying ? "How you've been doing" : "Insights"}
-          {/* Was (carrying): "How heavy it's been" */}
-        </h2>
-        <span className="text-[12px] text-muted">
-          {insightRangePhrase(range)} ›
-        </span>
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
+        How you&apos;ve been doing
+        {/* Was: "Insights" / "Last 3 months ›" tap-through */}
+      </h2>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {ranges.map((id) => {
+          const on = id === activeRange;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setRange(id)}
+              className={`cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold ${
+                on
+                  ? "bg-[#1E232E] text-[#F3EDE2]"
+                  : "bg-[rgb(15_27_45_/_0.06)] text-foreground"
+              }`}
+            >
+              {HEAL_INSIGHTS_RANGE_LABEL[id]}
+            </button>
+          );
+        })}
       </div>
-      <div className="mt-3">
+      <div className="mt-4">
         {events.length ? (
-          <MoodStepChart
-            events={events}
-            range={range}
-            height={96}
-            compact
-          />
+          <>
+            <MoodStepChart
+              events={events}
+              range={activeRange}
+              height={160}
+            />
+            {/* Was: <MoodLegend /> */}
+            {!carrying ? (
+              <p className="mt-3 text-[14px] leading-snug text-foreground">
+                {line ?? MOOD_EMPTY_NOTE}
+              </p>
+            ) : null}
+          </>
         ) : (
           <p className="text-sm text-muted">{MOOD_EMPTY_NOTE}</p>
         )}
       </div>
-      {!carrying && line ? (
-        <p className="mt-3 text-[14px] leading-snug text-foreground">{line}</p>
-      ) : !carrying ? (
-        <p className="mt-3 text-[14px] leading-snug text-foreground">
-          {MOOD_EMPTY_NOTE}
-        </p>
-      ) : null}
-    </button>
+    </section>
   );
 }
 
@@ -344,7 +387,7 @@ export function HealInsightsPage({
                 range={activeRange}
                 height={160}
               />
-              <MoodLegend />
+              {/* Was: <MoodLegend /> */}
               {!carrying ? (
                 <p className="mt-3 text-[14px] leading-snug text-foreground">
                   {line ?? MOOD_EMPTY_NOTE}

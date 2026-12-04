@@ -3857,7 +3857,7 @@ export default function LibraryView({
 
     {mobileFilterOpen ? (
       <div
-        className="fixed inset-0 z-[60] flex items-end justify-center bg-overlay/45 p-4 backdrop-blur-[2px] sm:hidden"
+        className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/25 p-4 sm:hidden"
         role="presentation"
         onClick={() => setMobileFilterOpen(false)}
       >

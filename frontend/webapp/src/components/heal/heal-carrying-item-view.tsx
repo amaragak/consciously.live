@@ -1,8 +1,16 @@
 /**
  * Carrying-it (Sensitive) item page (consciously-heal-carrying-it-v2).
+ * Chart inline + lost chips in hero (consciously-heal-chart-inline-lost-hero).
  */
 
-import { ChevronRight, Mail, MessageCircle, MessageSquare, Sparkles } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  Mail,
+  MessageCircle,
+  MessageSquare,
+  Sparkles,
+} from "lucide-react";
 import { useState } from "react";
 import {
   HEAL_EYEBROW,
@@ -15,14 +23,22 @@ import {
   HealMoreSupportSheet,
   HealSupportCard,
 } from "@/components/heal/heal-support-card";
+import { HealInsightsMiniCard } from "@/components/heal/heal-insights";
+import { HealInYourJournalCard } from "@/components/heal/heal-in-your-journal-card";
 import {
-  HealInsightsMiniCard,
-  HealInsightsPage,
-} from "@/components/heal/heal-insights";
+  HealHardDayLetterIcon,
+  HealHardDayOfferCard,
+} from "@/components/heal/heal-hard-day-letter";
+import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
+import { HealSmallWinsCard } from "@/components/heal/heal-small-wins-card";
+// Was: HealInsightsPage (consciously-heal-chart-inline-lost-hero).
 // Was: HealWhatYouSaidPage (consciously-heal-details-slider → Details).
 import { itemEyebrow } from "@/lib/heal-deeper";
 import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import { unsentLetterStatusLine } from "@/components/heal/heal-exercise-views";
+import { hardDayLetterStatusLine } from "@/lib/heal-hard-day-letter";
+import { checkinMoodPoint } from "@/lib/heal-insights";
+import { journalNewEntryHref } from "@/lib/journal-links";
 import {
   addHealCheckin,
   addHealLostFeeling,
@@ -31,11 +47,13 @@ import {
   loadHealStore,
   moodNeedsStillRight,
   moodSetDateLabel,
+  patchHealItem,
   setHealItemSensitive,
+  type HealEntry,
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
-import { Link } from "@/lib/spa-nav";
+import { Link, useRouter } from "@/lib/spa-nav";
 
 const WHY_COPY =
   "Some things are too serious to ask you to look for something to replace what you lost. So this page tracks something simpler — how you're doing with it over time — and keeps support here when you want it. If you'd rather work through it with the full Heal page, including the feelings to find again, you can switch.";
@@ -49,47 +67,54 @@ export function HealCarryingItemView({
   onOpenTalk,
   onOpenPractice,
   onOpenLetters,
-  onOpenInsights,
   onOpenDetails,
   onSwitchToFull,
-  insightsOpen,
-  onBackFromSub,
+  hardDayOffer = null,
+  onOpenSmallWins,
 }: {
   store: HealStoreV1;
   item: HealItem;
   score: number | null;
   onStore: (next: HealStoreV1) => void;
   onOpenTalk: () => void;
-  onOpenPractice: (id: "friend" | "unsent_letter") => void;
+  onOpenPractice: (
+    id: "friend" | "unsent_letter" | "hard_day_letter",
+  ) => void;
   onOpenLetters?: () => void;
-  onOpenInsights: () => void;
   onOpenDetails: () => void;
   /** Switch to full Heal page and open the short feelings-to-find chat. */
   onSwitchToFull: () => void;
-  insightsOpen: boolean;
-  onBackFromSub: () => void;
+  hardDayOffer?: {
+    letter: HealEntry;
+    onListen: () => void;
+    onRead: () => void;
+    onNotNow: () => void;
+  } | null;
+  onOpenSmallWins?: () => void;
 }) {
+  const router = useRouter();
   const [moreSupport, setMoreSupport] = useState(false);
   const [addLostOpen, setAddLostOpen] = useState(false);
   const [lostDraft, setLostDraft] = useState("");
   const lastChangeAt = latestCheckin(store, item.id)?.createdAt ?? null;
   const setDate = moodSetDateLabel(lastChangeAt);
   const stillRight = moodNeedsStillRight(store, item.id);
+  const lost = item.lostFeelings ?? [];
 
-  if (insightsOpen) {
-    return (
-      <HealInsightsPage
-        store={store}
-        item={item}
-        onBack={onBackFromSub}
-        carrying
-      />
-    );
-  }
+  /* Was: insightsOpen → HealInsightsPage (chart is inline now). */
   /* Was: saidOpen → HealWhatYouSaidPage */
 
   function saveFeel(nextScore: number) {
-    onStore(addHealCheckin(loadHealStore(), item.id, nextScore, null));
+    let next = addHealCheckin(loadHealStore(), item.id, nextScore, null);
+    if (checkinMoodPoint(nextScore) > 2 && item.hardDayLetterNotNowAt) {
+      next = patchHealItem(next, item.id, { hardDayLetterNotNowAt: null });
+    }
+    onStore(next);
+  }
+
+  function openAddLost() {
+    setLostDraft("");
+    setAddLostOpen(true);
   }
 
   return (
@@ -100,25 +125,45 @@ export function HealCarryingItemView({
       >
         <div className="navy-paisley-plate" aria-hidden />
         <div className="relative">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <p
-              className="text-[11px] font-semibold uppercase tracking-[1.6px]"
+              className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
               style={{ color: HEAL_SETUP_GOLD }}
             >
               {itemEyebrow(item)}
             </p>
-            <button
-              type="button"
-              className="cursor-pointer text-[12px] font-semibold text-[rgb(243_237_226_/_0.7)]"
-              onClick={onOpenDetails}
-            >
-              Details
-            </button>
+            {/* Was: plain "Details" text link (consciously-heal-let-it-rest → pill). */}
+            <HealHeroDetailsPill onClick={onOpenDetails} />
             {/* Was: Settings → HealCarryingSettingsSheet */}
           </div>
           <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
             {item.title}
           </h1>
+
+          {/* What you've lost — in hero (consciously-heal-chart-inline-lost-hero). */}
+          <div className="mt-5">
+            <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
+              What you&apos;ve lost
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {lost.map((row) => (
+                <span
+                  key={row.id}
+                  className="rounded-full border border-[rgb(243_237_226_/_0.18)] bg-[rgb(243_237_226_/_0.12)] px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.92)]"
+                >
+                  {row.text}
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={openAddLost}
+                className="cursor-pointer rounded-full border border-dashed border-[rgb(243_237_226_/_0.35)] bg-transparent px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.75)]"
+              >
+                + Add
+              </button>
+            </div>
+          </div>
+
           <div className="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4">
             <HealMoodHoldSlider
               score={score}
@@ -135,9 +180,8 @@ export function HealCarryingItemView({
         </div>
       </section>
 
-      {/* Was: row cards for Create / Talk (heal-right-now-fix-v2).
-      Now: mist primary + outline secondary under the hero (heal-carrying-actions-v2).
-      */}
+      {/* Was: stacked Create + Talk full-width (heal-carrying-actions-v2).
+      Now: Create + Talk | Journal side-by-side (consciously-heal-journal-steps). */}
       <div className="flex flex-col gap-2.5">
         <Link
           href={`/meditate/create?step=shape&fromHeal=${encodeURIComponent(item.urlSlug || item.id)}`}
@@ -146,50 +190,56 @@ export function HealCarryingItemView({
           <Sparkles aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
           Create a meditation
         </Link>
-        <button
-          type="button"
-          onClick={onOpenTalk}
-          className={`${HEAL_OUTLINE} h-12 w-full text-[15px]`}
-        >
-          <MessageSquare
-            aria-hidden
-            className="size-4 shrink-0"
-            strokeWidth={1.75}
-          />
-          Talk it through
-        </button>
-      </div>
-
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className={HEAL_EYEBROW}>What you&apos;ve lost</h2>
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            className="cursor-pointer text-[13px] font-semibold text-accent-strong"
-            onClick={() => {
-              setLostDraft("");
-              setAddLostOpen(true);
-            }}
+            onClick={onOpenTalk}
+            className={`${HEAL_OUTLINE} h-12 w-full text-[14px]`}
           >
-            + Add
+            <MessageSquare
+              aria-hidden
+              className="size-4 shrink-0"
+              strokeWidth={1.75}
+            />
+            Talk it through
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              router.push(
+                journalNewEntryHref({
+                  targetType: "heal_item",
+                  targetId: item.id,
+                  label: item.title,
+                }),
+              )
+            }
+            className={`${HEAL_OUTLINE} h-12 w-full text-[14px]`}
+          >
+            <BookOpen
+              aria-hidden
+              className="size-4 shrink-0"
+              strokeWidth={1.75}
+            />
+            Journal entry
           </button>
         </div>
-        {(item.lostFeelings ?? []).length ? (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {(item.lostFeelings ?? []).map((row) => (
-              <span
-                key={row.id}
-                className="rounded-full border border-border bg-background px-2.5 py-1 text-[12px] font-medium text-foreground"
-              >
-                {row.text}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <p className="mt-3 text-[13px] text-muted">
-          In your own words. Named when you&apos;re ready, never asked for.
-        </p>
+      </div>
+
+      {hardDayOffer ? (
+        <HealHardDayOfferCard
+          letter={hardDayOffer.letter}
+          onListen={hardDayOffer.onListen}
+          onRead={hardDayOffer.onRead}
+          onNotNow={hardDayOffer.onNotNow}
+        />
+      ) : null}
+
+      {/* Was: separate "What you've lost" card (moved into hero).
+      <section className="rounded-2xl border border-border bg-card p-5 …">
+        … chips + + Add …
       </section>
+      */}
 
       <section className="rounded-2xl border border-border bg-card px-4 py-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
         <h2 className={`${HEAL_EYEBROW} px-1`}>Exercises</h2>
@@ -225,7 +275,7 @@ export function HealCarryingItemView({
           <li>
             <button
               type="button"
-              className="flex w-full cursor-pointer items-center gap-3 py-3.5 text-left"
+              className="flex w-full cursor-pointer items-center gap-3 border-b border-border py-3.5 text-left"
               onClick={() => {
                 const status = unsentLetterStatusLine(store, item.id);
                 if (status !== "Private, never sent" && onOpenLetters) {
@@ -256,19 +306,50 @@ export function HealCarryingItemView({
               />
             </button>
           </li>
+          <li>
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-center gap-3 py-3.5 text-left"
+              onClick={() => onOpenPractice("hard_day_letter")}
+            >
+              <span
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-foreground"
+                aria-hidden
+              >
+                <HealHardDayLetterIcon />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-foreground">
+                  A letter for a hard day
+                </span>
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  {hardDayLetterStatusLine(store, item.id)}
+                </span>
+              </span>
+              <ChevronRight
+                className="size-4 shrink-0 text-muted"
+                strokeWidth={1.85}
+                aria-hidden
+              />
+            </button>
+          </li>
         </ul>
       </section>
 
-      <HealInsightsMiniCard
+      <HealSmallWinsCard
         store={store}
         item={item}
-        onOpen={onOpenInsights}
-        carrying
+        onStore={onStore}
+        onOpenAll={() => onOpenSmallWins?.()}
       />
+
+      <HealInsightsMiniCard store={store} item={item} carrying />
+
+      <HealInYourJournalCard item={item} />
 
       {/* Was: What you said row (heal-details-slider → Details).
       Order was Insights → What you said → Support → Why (heal-support-bottom-v2).
-      Now: Insights → Support → Why. */}
+      Now: How you've been doing → In your journal → Support → Why. */}
 
       <HealSupportCard item={item} onMore={() => setMoreSupport(true)} />
 
@@ -320,6 +401,7 @@ export function HealCarryingItemView({
               onClick={() => {
                 onStore(addHealLostFeeling(loadHealStore(), item.id, lostDraft));
                 setAddLostOpen(false);
+                setLostDraft("");
               }}
             >
               Save

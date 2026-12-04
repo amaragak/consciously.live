@@ -173,4 +173,9 @@ print((stack or {}).get("VoiceAdminTableName") or "")
       npx tsx "$BACKEND_ROOT/scripts/import-harvester-bundle.ts" --file "$harvester_bundle" --stack ConsciouslyBackend
     fi
   fi
+
+  # Demo guests (guest@ / guest02@…): reseed when fixture JSON content changed.
+  # So new seed packs land without a manual Admin › Reset.
+  echo "Reseeding demo guests if fixture changed…"
+  npx tsx "$BACKEND_ROOT/scripts/reseed-demo-guests.ts" --stack ConsciouslyBackend
 fi

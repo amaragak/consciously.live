@@ -1,5 +1,6 @@
 /**
  * Authenticated guest: return Heal/Focus device seed after reset/create.
+ * Auto-reseeds when fixture JSON content version changed (no admin Reset).
  * GET /guest/device-seed
  */
 
@@ -13,7 +14,7 @@ import {
   requireUserJson,
 } from "./_shared/consciously-auth-http";
 import { isGuestEmail } from "./_shared/guest-account-types";
-import { getGuestDeviceSeed } from "./_shared/guest-seed";
+import { ensureFreshGuestDeviceSeed } from "./_shared/guest-seed";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 
@@ -46,7 +47,10 @@ export async function handler(
     }
   }
 
-  const seed = await getGuestDeviceSeed(auth.sub);
+  const seed = await ensureFreshGuestDeviceSeed({
+    userId: auth.sub,
+    email,
+  });
   if (!seed) {
     return jsonAuth(404, { error: "No device seed" }, event);
   }

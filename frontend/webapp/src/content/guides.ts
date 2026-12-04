@@ -77,6 +77,7 @@ export function bundledGuideCover(
 export function guidesBasePath(area: GuideArea): string {
   if (area === "journal") return "/journal/guides";
   if (area === "manifest") return "/manifest/guides";
+  if (area === "heal") return "/heal/guides";
   return "/meditate/guides";
 }
 

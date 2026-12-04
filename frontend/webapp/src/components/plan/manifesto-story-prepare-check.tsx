@@ -332,9 +332,9 @@ export function ManifestoStoryPrepareCheck({
 
   return createPortal(
     <div
-      className={`fixed inset-x-0 bottom-0 top-[var(--app-header-h)] z-[210] lg:left-[var(--app-sidebar-w,200px)] ${
-        entered ? "bg-overlay/45" : "bg-overlay/0"
-      } transition-colors duration-200`}
+      className={`fixed inset-x-0 bottom-0 top-[var(--app-header-h)] z-[210] bg-foreground/25 transition-opacity ease-out lg:left-[var(--app-sidebar-w,200px)] ${
+        entered ? "duration-[220ms] opacity-100" : "duration-150 opacity-0"
+      }`}
       onClick={onClose}
     >
       {wide ? (
@@ -344,8 +344,10 @@ export function ManifestoStoryPrepareCheck({
             aria-modal="true"
             aria-label="Before you narrate"
             onClick={(e) => e.stopPropagation()}
-            className={`flex w-full max-w-[660px] flex-col gap-[18px] rounded-[20px] border border-border bg-card px-[26px] pb-[22px] pt-[26px] shadow-[0_20px_60px_rgba(15,27,45,0.18)] transition-transform duration-200 ${
-              entered ? "scale-100 opacity-100" : "scale-[0.98] opacity-0"
+            className={`flex w-full max-w-[660px] flex-col gap-[18px] rounded-[20px] border border-border bg-card px-[26px] pb-[22px] pt-[26px] shadow-[0_20px_60px_rgba(15,27,45,0.18)] transition-[transform,opacity] ease-out ${
+              entered
+                ? "scale-100 opacity-100 duration-[220ms]"
+                : "scale-[0.98] opacity-0 duration-150"
             }`}
           >
             {body}
@@ -357,8 +359,10 @@ export function ManifestoStoryPrepareCheck({
           aria-modal="true"
           aria-label="Before you narrate"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute inset-x-0 bottom-0 top-[90px] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-border bg-card shadow-xl transition-transform duration-200 ${
-            entered ? "translate-y-0" : "translate-y-6"
+          className={`absolute inset-x-0 bottom-0 top-[90px] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-border bg-card shadow-xl transition-transform ease-out will-change-transform ${
+            entered
+              ? "translate-y-0 duration-[220ms]"
+              : "translate-y-full duration-150"
           }`}
         >
           <div className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-4 pt-5">

@@ -42,6 +42,9 @@ export type TrackerItem = {
   lastTouchedAt: string;
   /** Thought this item was added from, when it came from the Thoughts tab. */
   sourceThoughtId?: string | null;
+  /** Heal next step that owns this tracker row (consciously-heal-journal-steps). */
+  sourceHealItemId?: string | null;
+  sourceHealActionId?: string | null;
 };
 
 const KINDS: TrackerKind[] = ["goal", "project", "feature", "task"];
@@ -89,6 +92,10 @@ export function parseTrackerItems(raw: unknown): TrackerItem[] {
       updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : now,
       lastTouchedAt: typeof o.lastTouchedAt === "string" ? o.lastTouchedAt : now,
       sourceThoughtId: typeof o.sourceThoughtId === "string" ? o.sourceThoughtId : null,
+      sourceHealItemId:
+        typeof o.sourceHealItemId === "string" ? o.sourceHealItemId : null,
+      sourceHealActionId:
+        typeof o.sourceHealActionId === "string" ? o.sourceHealActionId : null,
     });
   }
   return out.slice(0, 4000);
@@ -424,6 +431,8 @@ export function addTrackerItem(
     kind?: TrackerKind | null;
     afterId?: string | null;
     sourceThoughtId?: string | null;
+    sourceHealItemId?: string | null;
+    sourceHealActionId?: string | null;
   },
 ): { store: IdeateStoreV2; id: string } {
   const items = store.trackerItems ?? [];
@@ -459,6 +468,8 @@ export function addTrackerItem(
     updatedAt: now,
     lastTouchedAt: now,
     sourceThoughtId: input.sourceThoughtId ?? null,
+    sourceHealItemId: input.sourceHealItemId ?? null,
+    sourceHealActionId: input.sourceHealActionId ?? null,
   };
   const item = assignTrackerUrlSlug(draft, items);
   return { store: writeItems(store, [...items, item]), id };

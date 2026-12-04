@@ -5851,6 +5851,12 @@ export async function adminGuestAccountsCreate(): Promise<void> {
 
 export async function adminGuestAccountsReset(email: string): Promise<void> {
   await adminGuestAccountsPost({ action: "reset", email });
+  // Heal/Focus are device-local — forget apply marker so Sign in as / next open
+  // hydrates the fresh guestDeviceSeed (Reset alone used to leave stale Heal).
+  const { clearGuestDeviceSeedApplied } = await import(
+    "@/lib/guest-device-seed-hydrate"
+  );
+  clearGuestDeviceSeedApplied(email);
 }
 
 export async function adminGuestAccountsDelete(email: string): Promise<void> {
@@ -5898,6 +5904,11 @@ export async function adminGuestAccountsSignInAs(email: string): Promise<void> {
   const sessionEmail =
     typeof data.email === "string" ? data.email : email;
   if (!token || !userId) throw new Error("Sign-in-as did not return a session");
+  // Always re-pull device seed after Sign in as (Reset / fixture updates).
+  const { clearGuestDeviceSeedApplied } = await import(
+    "@/lib/guest-device-seed-hydrate"
+  );
+  clearGuestDeviceSeedApplied(sessionEmail);
   setMedimadeSession(token, sessionEmail, displayName, refreshToken);
 }
 
@@ -5905,6 +5916,7 @@ export async function fetchGuestDeviceSeed(): Promise<{
   heal: unknown;
   focusSessions: unknown[];
   seededAt: string;
+  fixtureContentVersion?: string;
   expectedThemes?: Record<string, string[]>;
   testHooks?: string[];
   supportCountry?: string | null;
@@ -5921,6 +5933,7 @@ export async function fetchGuestDeviceSeed(): Promise<{
       heal?: unknown;
       focusSessions?: unknown[];
       seededAt?: string;
+      fixtureContentVersion?: string;
       expectedThemes?: Record<string, string[]>;
       testHooks?: string[];
       supportCountry?: string | null;
@@ -5939,6 +5952,10 @@ export async function fetchGuestDeviceSeed(): Promise<{
       typeof data.seed.seededAt === "string"
         ? data.seed.seededAt
         : new Date().toISOString(),
+    fixtureContentVersion:
+      typeof data.seed.fixtureContentVersion === "string"
+        ? data.seed.fixtureContentVersion
+        : undefined,
     expectedThemes: data.seed.expectedThemes,
     testHooks: data.seed.testHooks,
     supportCountry:
@@ -9483,7 +9500,7 @@ export async function deleteAdminBlogPost(id: string): Promise<void> {
 // Guides (database-backed Meditate / Journal / Manifest guides)
 // ---------------------------------------------------------------------------
 
-export type GuideArea = "meditate" | "journal" | "manifest";
+export type GuideArea = "meditate" | "journal" | "manifest" | "heal";
 /** Manifest guides only: what the practice card does. */
 export type GuidePracticeAction = "lifeArea" | "create";
 export type GuideStatus = "draft" | "published";
@@ -9572,7 +9589,12 @@ function normalizeGuideListItem(raw: unknown): PublicGuideListItem | null {
   const slug = guideStr(o.slug).trim();
   const title = guideStr(o.title).trim();
   if (!id || !slug || !title) return null;
-  if (o.area !== "meditate" && o.area !== "journal" && o.area !== "manifest") {
+  if (
+    o.area !== "meditate" &&
+    o.area !== "journal" &&
+    o.area !== "manifest" &&
+    o.area !== "heal"
+  ) {
     return null;
   }
   const cover = guideStr(o.coverImageUrl).trim();

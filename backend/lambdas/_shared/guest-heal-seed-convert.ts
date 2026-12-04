@@ -6,6 +6,10 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { isoFromDayOffset, shiftAnchorYesterday } from "./guest-fixture-shift";
+import {
+  applyGuestHealSeedAdditions,
+  loadGuestHealSeedAdditions,
+} from "./guest-heal-seed-merge";
 
 type MoodEvent = {
   days_ago: number;
@@ -56,6 +60,15 @@ export type GuestHealSeedFile = {
     created_days_ago: number;
     sensitive?: boolean;
     what_you_said?: string;
+    thought?: string;
+    status?: string;
+    rested_days_ago?: number;
+    line_to_keep?: string | null;
+    journal_theme_key?: string;
+    default_destination?: {
+      life_area?: string;
+      tracker_item?: string;
+    };
     mood?: {
       question?: string;
       ends?: string[];
@@ -63,9 +76,23 @@ export type GuestHealSeedFile = {
     };
     feelings_to_find_again?: FeelingSeed[];
     found_again_in?: FoundAgainSeed[];
-    next_steps?: { text: string; done_days_ago?: number | null }[];
+    next_steps?: Array<{
+      text: string;
+      done_days_ago?: number | null;
+      when?: string;
+      destination?: {
+        life_area?: string;
+        tracker_item?: string;
+      } | null;
+    }>;
     exercises_done?: ExerciseDoneSeed[];
     unsent_letter?: string | null;
+    hard_day_letter?: {
+      written_by: "user" | "ai";
+      written_days_ago: number;
+      text: string;
+    } | null;
+    small_wins?: Array<{ text: string; days_ago: number }>;
     what_youve_lost?: string[];
     talk_it_through?: { days_ago: number; messages: TalkTurn[] }[];
     support_situation?: string;
@@ -82,6 +109,8 @@ export type GuestHealSeedFile = {
     expected_themes?: string[];
   }>;
   test_hooks_add?: string[];
+  /** Theme patches for might-be-related (consciously-heal-small-wins-seed). */
+  _theme_patches?: Array<{ days_ago: number; title: string; theme: string }>;
 };
 
 /**
@@ -170,7 +199,10 @@ function resolveGuestDataFile(name: string): string {
 
 export function loadGuestHealSeedFile(): GuestHealSeedFile {
   const path = resolveGuestDataFile("guest-heal-seed.json");
-  return JSON.parse(readFileSync(path, "utf8")) as GuestHealSeedFile;
+  const base = JSON.parse(readFileSync(path, "utf8")) as GuestHealSeedFile;
+  const additions = loadGuestHealSeedAdditions();
+  if (!additions) return base;
+  return applyGuestHealSeedAdditions(base, additions);
 }
 
 export function convertGuestHealSeed(
@@ -189,6 +221,7 @@ export function convertGuestHealSeed(
   const actions: Record<string, unknown>[] = [];
   const qualityCheckins: Record<string, unknown>[] = [];
   const qualityStateHistory: Record<string, unknown>[] = [];
+  const smallWins: Record<string, unknown>[] = [];
   const healTitleToId = new Map<string, string>();
 
   for (const h of seed.heal_items ?? []) {
@@ -280,8 +313,10 @@ export function convertGuestHealSeed(
               anchor,
             )
           : null;
+      const actionId = `${h.id}-step-${ai}`;
+      const whenRaw = (step.when || "").toLowerCase();
       actions.push({
-        id: `${h.id}-step-${ai}`,
+        id: actionId,
         itemId: h.id,
         text: step.text,
         textOwn: null,
@@ -294,7 +329,33 @@ export function convertGuestHealSeed(
         checkinId: null,
         journalEntryId: null,
         trackerParentId: null,
+        when: whenRaw.includes("week") ? "this_week" : "this_month",
+        destination: step.destination
+          ? {
+              // Resolved to ids in guest-hand-fixture after life areas exist.
+              // Ignore tracker_item — life area only (steps-tracker-fix-v2).
+              // Was: kind tracker_item when step.destination.tracker_item set.
+              kind: step.destination.life_area ? "life_area" : "heal_only",
+              lifeAreaId: step.destination.life_area || null,
+              trackerItemId: null,
+              _seedLifeArea: step.destination.life_area || null,
+              // Was: _seedTrackerTitle from tracker_item.
+              // _seedTrackerTitle: step.destination.tracker_item || null,
+            }
+          : null,
+        _seedDestLifeArea: step.destination?.life_area || null,
+        // Was: _seedDestTracker: step.destination?.tracker_item || null,
       });
+      if (doneAt) {
+        smallWins.push({
+          id: `${actionId}-win`,
+          itemId: h.id,
+          text: step.text,
+          at: doneAt,
+          fromActionId: actionId,
+          createdAt: doneAt,
+        });
+      }
     }
 
     let thenAndNowText: string | null = null;
@@ -360,8 +421,53 @@ export function convertGuestHealSeed(
         exerciseId: null,
         text: h.unsent_letter.trim(),
         letterTo: null,
+        letterSource: null,
         perspectives: [],
         createdAt,
+      });
+    }
+
+    if (h.hard_day_letter?.text?.trim()) {
+      const writtenAt = isoFromDayOffset(
+        dayOffsetFromDaysAgo(h.hard_day_letter.written_days_ago),
+        21,
+        0,
+        anchor,
+      );
+      entries.push({
+        id: `${h.id}-hard-day-letter`,
+        itemId: h.id,
+        kind: "letter",
+        promptKey: "hard_day_letter",
+        exerciseId: null,
+        text: h.hard_day_letter.text.trim().includes("<")
+          ? h.hard_day_letter.text.trim()
+          : `<p>${h.hard_day_letter.text
+              .trim()
+              .split(/\n\n/)
+              .map((p) => p.replace(/\n/g, "<br/>"))
+              .join("</p><p>")}</p>`,
+        letterTo: "You, on a hard day",
+        letterSource: h.hard_day_letter.written_by === "ai" ? "ai" : "user",
+        perspectives: [],
+        createdAt: writtenAt,
+      });
+    }
+
+    for (const [wi, win] of (h.small_wins ?? []).entries()) {
+      const at = isoFromDayOffset(
+        dayOffsetFromDaysAgo(win.days_ago),
+        16,
+        0,
+        anchor,
+      );
+      smallWins.push({
+        id: `${h.id}-uwin-${wi}`,
+        itemId: h.id,
+        text: win.text,
+        at,
+        fromActionId: null,
+        createdAt: at,
       });
     }
 
@@ -409,6 +515,20 @@ export function convertGuestHealSeed(
     }));
 
     const whenLabel = (h.when_label || "").trim();
+    const resting =
+      (h.status || "").toLowerCase() === "resting" ||
+      (h.status || "").toLowerCase() === "at_peace";
+    const restedAt =
+      resting && typeof h.rested_days_ago === "number"
+        ? isoFromDayOffset(
+            dayOffsetFromDaysAgo(h.rested_days_ago),
+            12,
+            0,
+            anchor,
+          )
+        : null;
+    const thoughtText = (h.thought || "").trim();
+    const happenedText = (h.what_you_said || "").trim();
 
     healItems.push({
       id: h.id,
@@ -419,7 +539,7 @@ export function convertGuestHealSeed(
       since: createdAt,
       sinceApprox: whenLabel || null,
       photoId: null,
-      aboutText: (h.what_you_said || "").trim(),
+      aboutText: happenedText,
       seeingText: "",
       angleQuestions: [],
       canDo: null,
@@ -431,8 +551,9 @@ export function convertGuestHealSeed(
       linkedLifeAreaIds: [],
       linkedValueIds: [],
       valuesAction: null,
-      status: "active",
-      restedAt: null,
+      status: resting ? "at_peace" : "active",
+      restedAt,
+      restLine: h.line_to_keep?.trim() || null,
       aiEnabled: true,
       createdAt,
       updatedAt: createdAt,
@@ -441,25 +562,26 @@ export function convertGuestHealSeed(
       riskAt: null,
       heavyNudgeDismissedAt: null,
       write15Days: [],
-      journalThemeKey: null,
-      thoughtBehind: h.what_you_said?.trim()
-        ? {
-            thought: "",
-            whatHappened: h.what_you_said.trim(),
-            broughtUpBy: "",
-            whereYouFeelIt: "",
-            stopsYouFrom: "",
-            whoYouWereThen: "",
-            whatYouDidntKnow: "",
-            whatYouMiss: "",
-            whatYouDont: "",
-            whatYouWantToKeep: "",
-            whereBeliefFrom: "",
-            updatedAt: createdAt,
-            history: {},
-            wording: {},
-          }
-        : null,
+      journalThemeKey: h.journal_theme_key?.trim() || null,
+      thoughtBehind:
+        happenedText || thoughtText
+          ? {
+              thought: thoughtText,
+              whatHappened: happenedText,
+              broughtUpBy: "",
+              whereYouFeelIt: "",
+              stopsYouFrom: "",
+              whoYouWereThen: "",
+              whatYouDidntKnow: "",
+              whatYouMiss: "",
+              whatYouDont: "",
+              whatYouWantToKeep: "",
+              whereBeliefFrom: "",
+              updatedAt: createdAt,
+              history: {},
+              wording: {},
+            }
+          : null,
       setupMessages,
       setupAt: setupMessages.length ? createdAt : null,
       setupReopenedAt: null,
@@ -477,6 +599,18 @@ export function convertGuestHealSeed(
       switchedFromSensitive: false,
       lostFeelings: sensitive ? lostFeelings : [],
       supportSexual: false,
+      nextStepsGoTo: h.default_destination
+        ? {
+            // Ignore tracker_item — life area only (steps-tracker-fix-v2).
+            // Was: kind tracker_item when default_destination.tracker_item set.
+            kind: h.default_destination.life_area ? "life_area" : "heal_only",
+            lifeAreaId: h.default_destination.life_area || null,
+            trackerItemId: null,
+            _seedLifeArea: h.default_destination.life_area || null,
+            // Was: _seedTrackerTitle: h.default_destination.tracker_item || null,
+          }
+        : null,
+      hardDayLetterNotNowAt: null,
     });
   }
 
@@ -498,6 +632,7 @@ export function convertGuestHealSeed(
       views: [],
       exercises: [],
       actions,
+      smallWins,
       photos: {},
       shareWithChat: false,
       shareWithInsights: false,

@@ -1,13 +1,11 @@
 /**
- * Manifest overview Focus card — week totals + History / Start session.
+ * Manifest overview Focus card — compact week row + Start
+ * (consciously-manifest-order-focus-vb).
  */
 
 import { Timer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import {
-  FOCUS_HISTORY_HREF,
-  FOCUS_TIMER_HREF,
-} from "@/lib/focus-paths";
+import { FOCUS_TIMER_HREF } from "@/lib/focus-paths";
 import {
   FOCUS_SESSION_HISTORY_CHANGED,
   groupFocusSessionsByDay,
@@ -16,8 +14,9 @@ import {
   readFocusOutsideTicks,
   readFocusSessionHistory,
   type FocusDayGroup,
+  type FocusSessionRecord,
 } from "@/lib/focus-session-history";
-import { Link, useRouter } from "@/lib/spa-nav";
+import { useRouter } from "@/lib/spa-nav";
 
 function startOfLocalWeek(now = new Date()): Date {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -35,7 +34,7 @@ function dayKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function weekKeys(now = new Date()): Set<string> {
+export function focusWeekKeys(now = new Date()): Set<string> {
   const start = startOfLocalWeek(now);
   const keys = new Set<string>();
   for (let i = 0; i < 7; i++) {
@@ -46,7 +45,7 @@ function weekKeys(now = new Date()): Set<string> {
   return keys;
 }
 
-function formatDuration(totalSec: number): string {
+export function formatFocusDuration(totalSec: number): string {
   const sec = Math.max(0, Math.round(totalSec));
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -58,17 +57,47 @@ function formatDuration(totalSec: number): string {
 function weekTotals(groups: FocusDayGroup[], keys: Set<string>) {
   let sessions = 0;
   let totalSec = 0;
-  let steps = 0;
   for (const g of groups) {
     if (!keys.has(g.dayKey)) continue;
     sessions += g.sessionCount;
     totalSec += g.totalSec;
-    steps += g.goalsDone;
   }
-  return { sessions, totalSec, steps };
+  return { sessions, totalSec };
 }
 
-export function ManifestoFocusCard({ compact = false }: { compact?: boolean }) {
+function sessionTouchesLifeArea(
+  session: FocusSessionRecord,
+  lifeAreaId: string,
+): boolean {
+  return session.goalsDone.some((g) => g.lifeAreaId === lifeAreaId);
+}
+
+/** Week session/time for one life area (goalsDone.lifeAreaId). */
+export function focusWeekTotalsForLifeArea(lifeAreaId: string): {
+  sessions: number;
+  totalSec: number;
+} {
+  const keys = focusWeekKeys();
+  const sessions = readFocusSessionHistory();
+  let count = 0;
+  let totalSec = 0;
+  for (const s of sessions) {
+    if (!keys.has(localDayKeyFromIso(s.startedAt))) continue;
+    if (!sessionTouchesLifeArea(s, lifeAreaId)) continue;
+    count += 1;
+    totalSec +=
+      s.status === "ended" ? s.lengthSec : liveFocusLengthSec(s);
+  }
+  return { sessions: count, totalSec };
+}
+
+export function ManifestoFocusCard({
+  compact: _compact = false,
+}: {
+  /** @deprecated Always compact row (manifest-order-focus-vb). */
+  compact?: boolean;
+}) {
+  void _compact;
   const router = useRouter();
   const [tick, setTick] = useState(0);
 
@@ -89,12 +118,12 @@ export function ManifestoFocusCard({ compact = false }: { compact?: boolean }) {
     const sessions = readFocusSessionHistory();
     const outsideTicks = readFocusOutsideTicks();
     const groups = groupFocusSessionsByDay(sessions, outsideTicks);
-    return weekTotals(groups, weekKeys());
+    return weekTotals(groups, focusWeekKeys());
   }, [tick]);
 
   const liveExtra = useMemo(() => {
     void tick;
-    const keys = weekKeys();
+    const keys = focusWeekKeys();
     let extra = 0;
     for (const s of readFocusSessionHistory()) {
       if (s.status === "ended") continue;
@@ -104,47 +133,34 @@ export function ManifestoFocusCard({ compact = false }: { compact?: boolean }) {
     return extra;
   }, [tick]);
 
-  const timeLabel = formatDuration(totals.totalSec + liveExtra);
+  const timeLabel = formatFocusDuration(totals.totalSec + liveExtra);
   const weekLine = `This week: ${totals.sessions} session${
     totals.sessions === 1 ? "" : "s"
-  } · ${timeLabel} · ${totals.steps} step${totals.steps === 1 ? "" : "s"} ticked off`;
+  } · ${timeLabel}`;
+
+  /* Was: large "Work on what you're doing" + History + Start focus session
+     (full card). History remains inside Focus. */
 
   return (
-    <div
-      className={`flex flex-col gap-3 rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] ${
-        compact ? "px-4 py-3.5" : "px-[18px] py-4 sm:flex-row sm:items-center sm:gap-4"
-      }`}
-    >
+    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <span
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-link"
+        aria-hidden
+      >
+        <Timer className="size-4" strokeWidth={2} />
+      </span>
       <div className="min-w-0 flex-1">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
-          <Timer className="size-[13px]" strokeWidth={2} aria-hidden />
-          Focus
-        </span>
-        <p
-          className={`mt-1 font-display leading-tight text-foreground ${
-            compact ? "text-[17px]" : "text-[19px]"
-          }`}
-        >
-          Work on what you&apos;re doing
-        </p>
-        <p className="mt-1 text-[13px] text-muted">{weekLine}</p>
+        <p className="text-[15px] font-semibold text-foreground">Focus</p>
+        <p className="truncate text-[13px] text-muted">{weekLine}</p>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Link
-          href={FOCUS_HISTORY_HREF}
-          className="inline-flex h-9 cursor-pointer items-center rounded-full border border-border bg-card px-3.5 text-sm font-semibold text-foreground"
-        >
-          History
-        </Link>
-        <button
-          type="button"
-          onClick={() => router.push(FOCUS_TIMER_HREF)}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold accent-fill-gradient text-on-accent"
-        >
-          <Timer className="size-3.5" strokeWidth={2} aria-hidden />
-          Start focus session
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => router.push(FOCUS_TIMER_HREF)}
+        className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold accent-fill-gradient text-on-accent"
+      >
+        <Timer className="size-3.5" strokeWidth={2} aria-hidden />
+        Start
+      </button>
     </div>
   );
 }

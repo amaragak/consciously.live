@@ -17,6 +17,7 @@ import {
   LIGHT_ACCENT_TEXT,
   MANIFESTO_EYEBROW_CLASS,
 } from "@/components/plan/manifesto-section";
+import { VisionBoardEmptyPreview } from "@/components/plan/vision-board-empty-preview";
 import { SelectChevron } from "@/components/select-chevron";
 import {
   boardVisionItems,
@@ -231,16 +232,20 @@ export function ManifestMobileVisionBoard({
   items,
   urls,
   loading,
+  lifeAreas = [],
 }: {
   items: VisionBoardItem[];
   urls: Record<string, string>;
   loading?: boolean;
+  /** First three used for empty mosaic preview (manifest-order-focus-vb). */
+  lifeAreas?: Array<{ id: string; title: string }>;
 }) {
   const ordered = visionPickOrder(boardVisionItems(items));
   const show = ordered;
   const large = show[0];
   const rest = show.slice(1);
   const extra = Math.max(0, show.length - 5);
+  const empty = !loading && show.length === 0;
 
   function tileHref(id: string) {
     return `/manifest/vision-board?select=${encodeURIComponent(id)}#vision-tile-${id}`;
@@ -260,10 +265,13 @@ export function ManifestMobileVisionBoard({
         <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]">
           Your vision board
         </h2>
-        <SpaLink href="/manifest/vision-board" className={OUTLINE_PILL}>
-          Open
-          <SelectChevron direction="right" />
-        </SpaLink>
+        {/* Was: always show Open. Empty board hides it (manifest-order-focus-vb). */}
+        {!empty ? (
+          <SpaLink href="/manifest/vision-board" className={OUTLINE_PILL}>
+            Open
+            <SelectChevron direction="right" />
+          </SpaLink>
+        ) : null}
       </div>
 
       {loading ? (
@@ -275,13 +283,9 @@ export function ManifestMobileVisionBoard({
             ))}
           </div>
         </div>
-      ) : show.length === 0 ? (
-        <SpaLink
-          href="/manifest/vision-board"
-          className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-[14px] font-semibold text-accent-link"
-        >
-          Start your vision board
-        </SpaLink>
+      ) : empty ? (
+        /* Was: dashed "Start your vision board" placeholder. */
+        <VisionBoardEmptyPreview areas={lifeAreas} />
       ) : (
         <SwipeHintRow className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
           {large ? (
@@ -491,6 +495,7 @@ export function ManifestMobileLifeAreas({
                 onFocus={a.onFocus}
                 onMeditate={a.onMeditate}
                 creationIndex={a.creationIndex}
+                colorId={a.dream.colorId}
                 compact
               />
             </div>

@@ -541,6 +541,25 @@ export class ConsciouslyApiAuthNestedStack extends cdk.NestedStack {
     });
 
     props.database.ideate.grantReadData(role);
+
+    // Own role: may wipe+reseed when fixture JSON content version changes.
+    const guestDeviceSeedRole = new iam.Role(this, "GuestDeviceSeedRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      managedPolicies: [
+        iam.ManagedPolicy.fromAwsManagedPolicyName(
+          "service-role/AWSLambdaBasicExecutionRole",
+        ),
+      ],
+    });
+    authJwtSecret.grantRead(guestDeviceSeedRole);
+    usersTable.grantReadWriteData(guestDeviceSeedRole);
+    props.database.ideate.grantReadWriteData(guestDeviceSeedRole);
+    props.database.journal.grantReadWriteData(guestDeviceSeedRole);
+    props.database.journalInsights.grantReadWriteData(guestDeviceSeedRole);
+    props.database.assistantChat.grantReadWriteData(guestDeviceSeedRole);
+    props.database.meditationAnalytics.grantReadWriteData(guestDeviceSeedRole);
+    props.database.habits.grantReadWriteData(guestDeviceSeedRole);
+
     const guestDeviceSeed = new lambda_nodejs.NodejsFunction(
       this,
       "GuestDeviceSeedFunction",
@@ -548,14 +567,37 @@ export class ConsciouslyApiAuthNestedStack extends cdk.NestedStack {
         entry: path.join(__dirname, "../../lambdas/guest-device-seed.ts"),
         handler: "handler",
         runtime: lambda.Runtime.NODEJS_20_X,
-        timeout: cdk.Duration.seconds(15),
-        memorySize: 256,
-        role,
+        timeout: cdk.Duration.seconds(180),
+        memorySize: 1024,
+        role: guestDeviceSeedRole,
+        bundling: {
+          commandHooks: {
+            beforeBundling(): string[] {
+              return [];
+            },
+            beforeInstall(): string[] {
+              return [];
+            },
+            afterBundling(_inputDir: string, outputDir: string): string[] {
+              const guestData = path.join(__dirname, "../../guest-data");
+              return [
+                `mkdir -p "${outputDir}/guest-data"`,
+                `cp -R "${guestData}/." "${outputDir}/guest-data/"`,
+              ];
+            },
+          },
+        },
         environment: {
           AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
           AUTH_WEBAPP_ORIGIN: authWebappOrigin,
           USERS_TABLE_NAME: usersTable.tableName,
           IDEATE_TABLE_NAME: props.database.ideate.tableName,
+          JOURNAL_TABLE_NAME: props.database.journal.tableName,
+          JOURNAL_INSIGHTS_TABLE_NAME: props.database.journalInsights.tableName,
+          ASSISTANT_CHAT_TABLE_NAME: props.database.assistantChat.tableName,
+          MEDITATION_ANALYTICS_TABLE_NAME:
+            props.database.meditationAnalytics.tableName,
+          HABITS_TABLE_NAME: props.database.habits.tableName,
         },
       },
     );

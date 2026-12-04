@@ -60,6 +60,8 @@ import { ManifestWordsPage } from "./pages/manifest-words-page";
 import { JournalOverviewPage } from "./pages/journal-overview-page";
 import { JournalImportPage } from "./pages/journal-import-page";
 import {
+  HealGuideArticlePage,
+  HealGuidesIndexPage,
   JournalGuideArticlePage,
   JournalGuidesIndexPage,
   ManifestGuideArticlePage,
@@ -127,6 +129,8 @@ export function App() {
         <Route path="heal/rested" element={<HealRestedPage />} />
         <Route path="heal/resolved" element={<HealResolvedPage />} />
         <Route path="heal/support" element={<HealSupportPage />} />
+        <Route path="heal/guides" element={<HealGuidesIndexPage />} />
+        <Route path="heal/guides/:slug" element={<HealGuideArticlePage />} />
         <Route path="heal/:itemSlug/letter" element={<HealLetterPage />} />
         <Route path="heal/:itemSlug/letter/:entrySlug" element={<HealLetterPage />} />
         <Route path="heal/:itemSlug" element={<HealItemPage />} />

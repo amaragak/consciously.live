@@ -5,6 +5,11 @@ import { IconEye, IconSparkles, IconWind } from "@tabler/icons-react";
 import { ChevronRight, Plus } from "lucide-react";
 import { DailyAffirmationsCard } from "@/components/plan/daily-affirmations-card";
 import { LifeAreaCard } from "@/components/plan/life-area-card";
+import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
+import {
+  nextLifeAreaColorId,
+  type LifeAreaColorId,
+} from "@/lib/ideate-life-area-colors";
 import {
   ManifestMobileHero,
   ManifestMobileLifeAreas,
@@ -154,6 +159,7 @@ export function PlanHomeClient() {
   const [newDream, setNewDream] = useState("");
   const [newObstacle, setNewObstacle] = useState("");
   const [newVision, setNewVision] = useState("");
+  const [newColorId, setNewColorId] = useState<string | null>(null);
   const [hydrated] = useState(true);
   const [libraryItems, setLibraryItems] = useState<LibraryMeditationItem[]>(
     () => peekLibraryMeditationsCache() ?? [],
@@ -412,12 +418,14 @@ export function PlanHomeClient() {
       dreamText: opts?.skipReflections ? "" : newDream,
       obstacleText: opts?.skipReflections ? "" : newObstacle,
       visionText: opts?.skipReflections ? "" : newVision,
+      colorId: newColorId,
     });
     savePlanDreamsStore(upsertPlanDream(store, dream));
     setNewTitle("");
     setNewDream("");
     setNewObstacle("");
     setNewVision("");
+    setNewColorId(null);
     setModalOpen(false);
     refresh();
     const pendingGoal = pendingGoalDraftRef.current;
@@ -577,13 +585,21 @@ export function PlanHomeClient() {
         {!firstLoad ? storyOverviewCard : (
           <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
         )}
-        {!firstLoad ? <ManifestoFocusCard compact /> : (
-          <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
-        )}
+        {/* Was: Focus before vision board. Now: manifesto → story → VB → areas → Focus
+            (consciously-manifest-order-focus-vb). */}
         <ManifestMobileVisionBoard
           items={firstLoad ? [] : visionItems}
           urls={firstLoad ? {} : visionTileUrls}
           loading={firstLoad}
+          lifeAreas={
+            firstLoad
+              ? []
+              : orderedDreams.map((d) => ({
+                  id: d.id,
+                  title: d.title,
+                  colorId: d.colorId,
+                }))
+          }
         />
         {/* Next step lives on the life area page now.
         {!firstLoad ? <ManifestMobileNextStep /> : (
@@ -595,6 +611,9 @@ export function PlanHomeClient() {
           loading={firstLoad}
           onAdd={() => setModalOpen(true)}
         />
+        {!firstLoad ? <ManifestoFocusCard compact /> : (
+          <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
+        )}
       </div>
       ) : (
       <>
@@ -617,6 +636,15 @@ export function PlanHomeClient() {
         onAddImage={() => addImageInputRef.current?.click()}
         addBusy={addImageBusy}
         addError={addImageError}
+        lifeAreas={
+          firstLoad
+            ? []
+            : orderedDreams.map((d) => ({
+                id: d.id,
+                title: d.title,
+                colorId: d.colorId,
+              }))
+        }
         storySlot={
           !firstLoad ? (
             storyOverviewCard
@@ -638,14 +666,7 @@ export function PlanHomeClient() {
       />
       </div>
 
-      {!firstLoad ? (
-      <section
-        data-dash-reveal
-        className="mx-auto max-w-6xl px-4 pt-6 sm:px-6"
-      >
-        <ManifestoFocusCard />
-      </section>
-      ) : null}
+      {/* Was: Focus above life areas. Now after life areas (manifest-order-focus-vb). */}
 
       <section className="mx-auto max-w-6xl px-4 sm:px-6">
         {!firstLoad && resistanceThreads[0] ? (
@@ -737,6 +758,7 @@ export function PlanHomeClient() {
                     }
                     */
                     creationIndex={lifeAreaCreationIndex.get(d.id) ?? 0}
+                    colorId={d.colorId}
                   />
                 </li>
               );
@@ -759,6 +781,12 @@ export function PlanHomeClient() {
             ) : null}
           </ul>
         </section>
+
+        {!firstLoad ? (
+          <div data-dash-reveal className="pt-6 pb-1">
+            <ManifestoFocusCard />
+          </div>
+        ) : null}
       </section>
       </>
       )}
@@ -891,7 +919,7 @@ export function PlanHomeClient() {
 
       {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-overlay/45 p-4 backdrop-blur-[2px] sm:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/25 p-4 sm:items-center"
           role="presentation"
           onClick={() => {
             setModalOpen(false);
@@ -925,6 +953,19 @@ export function PlanHomeClient() {
                 className="mt-1.5 w-full rounded-xl border border-[#E5DFD0] bg-card px-3 py-2.5 text-base outline-none ring-accent/30 focus:ring-2 dark:border-border"
               />
             </label>
+
+            <div className="mt-5">
+              <p className="text-sm font-medium text-foreground">Colour</p>
+              <div className="mt-2">
+                <LifeAreaColorPicker
+                  value={
+                    newColorId ??
+                    nextLifeAreaColorId(dreams.map((d) => d.colorId))
+                  }
+                  onChange={(id: LifeAreaColorId) => setNewColorId(id)}
+                />
+              </div>
+            </div>
 
             <div className="mt-5 space-y-4">
               <label className="block">

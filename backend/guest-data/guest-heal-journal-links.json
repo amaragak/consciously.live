@@ -1,0 +1,194 @@
+{
+ "_about": "Explicit journal links for the guest Heal items (Sam). Existing entries are referenced by days_ago + title (title \"\" = untitled). Dates are days_ago relative to seeding time.",
+ "attach_existing": {
+  "heal-jamie": [
+   {
+    "days_ago": 12,
+    "title": "The jumper"
+   },
+   {
+    "days_ago": 11,
+    "title": "Day after"
+   },
+   {
+    "days_ago": 3,
+    "title": "Looking back"
+   },
+   {
+    "days_ago": 1,
+    "title": ""
+   }
+  ],
+  "heal-notgood": [
+   {
+    "days_ago": 45,
+    "title": "The Kiln Room replied"
+   },
+   {
+    "days_ago": 32,
+    "title": "Hearth & Co!!"
+   },
+   {
+    "days_ago": 15,
+    "title": "Delivered"
+   },
+   {
+    "days_ago": 3,
+    "title": "Looking back"
+   }
+  ],
+  "heal-dad": [
+   {
+    "days_ago": 150,
+    "title": "Dad’s birthday"
+   },
+   {
+    "days_ago": 92,
+    "title": "The empty chair"
+   },
+   {
+    "days_ago": 60,
+    "title": "Letter"
+   },
+   {
+    "days_ago": 18,
+    "title": "His toolbox"
+   }
+  ]
+ },
+ "new_entries_from_quick_action": [
+  {
+   "item": "heal-jamie",
+   "days_ago": 5,
+   "time": "21:40",
+   "mood": "Okay",
+   "title": "Market Street",
+   "body": "Walked past the café on Market Street on purpose. Didn’t go in, but I didn’t cross the road either. Next time I’ll get a coffee.",
+   "life_areas": [
+    "Relationships"
+   ]
+  },
+  {
+   "item": "heal-notgood",
+   "days_ago": 6,
+   "time": "20:15",
+   "mood": "Nervous",
+   "title": "Pricing, again",
+   "body": "Sat down to put prices on the website and wrote £18 for the mugs before I’d even thought about it. Changed it to £26. Left the tab open all evening. Still there.",
+   "life_areas": [
+    "Successful Business"
+   ]
+  },
+  {
+   "item": "heal-dad",
+   "days_ago": 4,
+   "time": "22:30",
+   "mood": "Low",
+   "title": "Anniversary coming",
+   "body": "Two years next week. I keep catching myself planning what to say to him about the Hearth & Co order. Rang Dan. We’re going to the coast on the day, like Dad used to.",
+   "life_areas": [
+    "Relationships"
+   ]
+  }
+ ],
+ "new_entries_should_match": {
+  "_about": "New journal entries that are NOT attached to any Heal item but should be matched by the existing theme tagging, so they appear under Might be related on the item named in expect_on. Don’t attach them or set heal tags; let the normal tagging run on them (or seed the themes the tagging would produce, if tagging doesn’t run on seeded entries).",
+  "entries": [
+   {
+    "expect_on": "heal-jamie",
+    "days_ago": 9,
+    "time": "23:10",
+    "mood": "Low",
+    "title": "That song",
+    "body": "Our song came on in the supermarket. Stood in the cereal aisle like an idiot. Three years and it still gets me in the stomach.",
+    "life_areas": [
+     "Relationships"
+    ],
+    "expected_themes": [
+     "break-up",
+     "evenings",
+     "memories"
+    ]
+   },
+   {
+    "expect_on": "heal-jamie",
+    "days_ago": 16,
+    "time": "22:45",
+    "mood": "Flat",
+    "title": "",
+    "body": "Friends posted photos from the lake weekend we used to do every summer. Muted the group for a bit. I don’t want to be the person who can’t go.",
+    "life_areas": [
+     "Relationships"
+    ],
+    "expected_themes": [
+     "break-up",
+     "friends’ posts",
+     "places we went"
+    ]
+   },
+   {
+    "expect_on": "heal-notgood",
+    "days_ago": 10,
+    "time": "19:50",
+    "mood": "Anxious",
+    "title": "Other makers",
+    "body": "Spent an hour looking at other potters’ shops online. Everyone’s glazes look better than mine. Closed the laptop and felt like I’m playing at this.",
+    "life_areas": [
+     "Successful Business"
+    ],
+    "expected_themes": [
+     "comparison",
+     "self-doubt",
+     "pricing"
+    ]
+   },
+   {
+    "expect_on": "heal-notgood",
+    "days_ago": 7,
+    "time": "21:05",
+    "mood": "Nervous",
+    "title": "The pitch email",
+    "body": "Drafted the email to the gallery in Bath. Rewrote the first line six times. My face went hot just reading it back. Sending it tomorrow.",
+    "life_areas": [
+     "Successful Business"
+    ],
+    "expected_themes": [
+     "pitching",
+     "self-doubt"
+    ]
+   },
+   {
+    "expect_on": "heal-dad",
+    "days_ago": 13,
+    "time": "20:30",
+    "mood": "Sad",
+    "title": "His jumper",
+    "body": "Found one of Dad’s old fleeces in the van. Wore it to the studio. Kept wanting to ring him to tell him about the big order.",
+    "life_areas": [
+     "Relationships"
+    ],
+    "expected_themes": [
+     "dad",
+     "grief",
+     "missing him"
+    ]
+   },
+   {
+    "expect_on": "heal-dad",
+    "days_ago": 24,
+    "time": "18:10",
+    "mood": "Quiet",
+    "title": "Sunday at Dan’s",
+    "body": "Lunch at Dan’s. We did Dad’s roast potatoes, the burnt ones he always swore were on purpose. Nobody said much, it was nice.",
+    "life_areas": [
+     "Relationships"
+    ],
+    "expected_themes": [
+     "dad",
+     "family",
+     "grief"
+    ]
+   }
+  ]
+ }
+}

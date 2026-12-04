@@ -19,8 +19,12 @@ import {
   threadPreview,
   type AssistantChatThread,
 } from "@/lib/assistant-chat-storage";
-
-const CLOSE_MS = 300;
+import {
+  APP_OVERLAY_PANEL_MOTION_CLASS,
+  APP_OVERLAY_SCRIM_CLASS,
+  overlayDurationClass,
+  useOverlayEnterExit,
+} from "@/hooks/use-overlay-enter-exit";
 
 type Props = {
   activeId: string | null;
@@ -43,8 +47,8 @@ export function AssistantChatHistorySheet({
     onOpenChange?.(next);
     if (controlledOpen === undefined) setUncontrolledOpen(next);
   };
-  const [mounted, setMounted] = useState(open);
-  const [entered, setEntered] = useState(false);
+  const { mounted, entered } = useOverlayEnterExit(open, "side");
+  const motionMs = overlayDurationClass(entered, "side");
   const [query, setQuery] = useState("");
   const [threads, setThreads] = useState<AssistantChatThread[]>(() =>
     loadAssistantChatStore().threads,
@@ -69,19 +73,6 @@ export function AssistantChatHistorySheet({
 
   useEffect(() => {
     dispatchAssistantChatHistoryOpenChanged(open);
-  }, [open]);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      const id = window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setEntered(true));
-      });
-      return () => window.cancelAnimationFrame(id);
-    }
-    setEntered(false);
-    const t = window.setTimeout(() => setMounted(false), CLOSE_MS);
-    return () => window.clearTimeout(t);
   }, [open]);
 
   useEffect(() => {
@@ -113,11 +104,10 @@ export function AssistantChatHistorySheet({
 
   return createPortal(
     <div className="fixed inset-0 z-[160] md:hidden">
-      {/* Same light scrim as CreateOneFlowPickerShell — not a heavy black dim. */}
       <button
         type="button"
         aria-label="Dismiss"
-        className={`absolute inset-0 cursor-pointer bg-foreground/25 transition-opacity duration-300 ease-out ${
+        className={`absolute inset-0 cursor-pointer ${APP_OVERLAY_SCRIM_CLASS} ${motionMs} ${
           entered ? "opacity-100" : "opacity-0"
         }`}
         onClick={() => setOpen(false)}
@@ -126,7 +116,7 @@ export function AssistantChatHistorySheet({
         role="dialog"
         aria-modal="true"
         aria-label="Your chats"
-        className={`absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-full flex-col bg-card pt-[env(safe-area-inset-top,0px)] shadow-[8px_0_32px_rgb(15_27_45_/_0.18)] transition-transform duration-300 ease-out will-change-transform ${
+        className={`absolute inset-y-0 left-0 flex w-[min(100vw-2.5rem,20rem)] max-w-full flex-col bg-card pt-[env(safe-area-inset-top,0px)] shadow-[8px_0_32px_rgb(15_27_45_/_0.18)] ${APP_OVERLAY_PANEL_MOTION_CLASS} ${motionMs} ${
           entered ? "translate-x-0" : "-translate-x-full"
         }`}
         onClick={(e) => e.stopPropagation()}

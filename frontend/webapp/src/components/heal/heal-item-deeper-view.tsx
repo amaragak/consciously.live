@@ -3,10 +3,11 @@
  * Mobile: stacked. Desktop: left = check-in + change; right = thought + practices.
  */
 
-import { Leaf, MoreHorizontal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { BookOpen, MessageSquare, Sparkles } from "lucide-react";
+// Was: Leaf, MoreHorizontal — Lay to rest menu (consciously-heal-let-it-rest).
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AppTopBarTrailingPortal } from "@/components/app-primary-tabs";
+// Was: useRef + AppTopBarTrailingPortal for Lay to rest menu.
 import {
   HEAL_OUTLINE,
   HEAL_PAGE,
@@ -14,13 +15,16 @@ import {
   HealRiskPill,
   useHealStore,
 } from "@/components/heal/heal-bits";
+import { HealInYourJournalCard } from "@/components/heal/heal-in-your-journal-card";
+import { journalNewEntryHref } from "@/lib/journal-links";
 import {
   // Was: main-page long sections (heal-item-page-v2 moves these behind rows).
   // HealBadDayResult,
   // HealChangeCard,
   // HealItemHeader,
   HealPracticesDone,
-  HealReleasedOffer,
+  // Was: HealReleasedOffer (consciously-heal-let-it-rest).
+  // HealReleasedOffer,
   // HealThenAndNowCard,
   HealThemeLink,
   // Was: HealThoughtCard (What you said page).
@@ -48,7 +52,8 @@ import { HealCarryingItemView } from "@/components/heal/heal-carrying-item-view"
 import { HealItemDetailsPage } from "@/components/heal/heal-item-details";
 import {
   HealInsightsMiniCard,
-  HealInsightsPage,
+  // Was: HealInsightsPage (consciously-heal-chart-inline-lost-hero).
+  // HealInsightsPage,
 } from "@/components/heal/heal-insights";
 import {
   HealLetterReadPage,
@@ -56,8 +61,21 @@ import {
   HealLetItGoView,
   HealUnsentLetterView,
 } from "@/components/heal/heal-exercise-views";
+import {
+  HealHardDayLetterView,
+  HealHardDayOfferCard,
+} from "@/components/heal/heal-hard-day-letter";
+import {
+  HealHowFarYouveComeView,
+  HealLetItRestFlow,
+  HealRestingItemView,
+} from "@/components/heal/heal-let-it-rest";
 import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { HealNextStepsCard } from "@/components/heal/heal-next-steps-card";
+import {
+  HealSmallWinsAllPage,
+  HealSmallWinsCard,
+} from "@/components/heal/heal-small-wins-card";
 import { HealPracticeChatView } from "@/components/heal/heal-practice-chat";
 import { HealPracticeDialog } from "@/components/heal/heal-practices";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
@@ -67,11 +85,18 @@ import {
   HEAL_GUIDED_PRACTICES,
   journalLinesForReleased,
   latestCheckinScore,
-  shouldOfferReleased,
+  // Was: shouldOfferReleased (consciously-heal-let-it-rest — never suggest rest).
+  // shouldOfferReleased,
   // Was: thoughtIsEmpty (What you said empty gate).
   type HealGuidedPracticeId,
   type HealPracticeRun,
 } from "@/lib/heal-deeper";
+import {
+  hardDayLetterForItem,
+  shouldShowHardDayLetterOffer,
+} from "@/lib/heal-hard-day-letter";
+import { checkinMoodPoint } from "@/lib/heal-insights";
+import { isRestingHealItem } from "@/lib/heal-let-it-rest";
 import { completeNextStepWithNote } from "@/lib/heal-next-steps";
 import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
 import { healItemHref } from "@/lib/entity-href";
@@ -119,7 +144,11 @@ function thoughtIsEmptyLocal(item: HealItem): boolean {
 
 type Mode =
   | { kind: "item" }
-  | { kind: "practice"; id: HealGuidedPracticeId | "find_thought" }
+  | {
+      kind: "practice";
+      id: HealGuidedPracticeId | "find_thought";
+      autoListen?: boolean;
+    }
   | { kind: "write15" }
   | { kind: "update" }
   | { kind: "practice_read"; run: HealPracticeRun }
@@ -132,17 +161,21 @@ type Mode =
   | { kind: "practices" }
   | { kind: "letters" }
   | { kind: "letter_read"; entryId: string }
-  | { kind: "letter_write"; entryId?: string };
+  | { kind: "letter_write"; entryId?: string }
+  | { kind: "let_it_rest" }
+  | { kind: "how_far" }
+  | { kind: "small_wins" };
 
 export function HealItemDeeperView({ itemId }: { itemId: string }) {
   const [store, setStore] = useHealStore();
   const item = healItemById(store, itemId);
   const [mode, setMode] = useState<Mode>({ kind: "item" });
   const [feel, setFeel] = useState<number | null>(null);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const mobileMenuBtn = useRef<HTMLButtonElement>(null);
-  const [mobileMenuPos, setMobileMenuPos] = useState({ top: 0, right: 0 });
-  const [restOpen, setRestOpen] = useState(false);
+  // Was: mobileMenu + Lay to rest (consciously-heal-let-it-rest → Details only).
+  // const [mobileMenu, setMobileMenu] = useState(false);
+  // const mobileMenuBtn = useRef<HTMLButtonElement>(null);
+  // const [mobileMenuPos, setMobileMenuPos] = useState({ top: 0, right: 0 });
+  // const [restOpen, setRestOpen] = useState(false);
   const [triedIdea, setTriedIdea] = useState<HealFillItIdea | null>(null);
   const [checkInMode, setCheckInMode] =
     useState<HealFindingsCheckInMode>("check_in");
@@ -168,15 +201,23 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
   }, [item?.id, store]);
 
   useEffect(() => {
+    /* Was: released → HealReleasedLookBack only.
     if (!item || item.status !== "released") return;
     setMode({ kind: "released" });
-  }, [item?.id, item?.status]);
+    */
+    if (!item) return;
+    if (isRestingHealItem(item) && mode.kind === "item") {
+      // Stay on resting item page (mode item renders resting view).
+      return;
+    }
+  }, [item?.id, item?.status, mode.kind]);
 
   useEffect(() => {
     if (!item) {
       setAppMobileSubpage(null);
       return;
     }
+    /* Was: Insights subpage (consciously-heal-chart-inline-lost-hero → inline chart).
     if (mode.kind === "insights") {
       setAppMobileSubpage({
         parent: item.title,
@@ -185,11 +226,42 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       });
       return () => setAppMobileSubpage(null);
     }
-    if (mode.kind === "practice" && mode.id !== "find_thought") {
-      const def = HEAL_GUIDED_PRACTICES.find((p) => p.id === mode.id);
+    */
+    if (mode.kind === "let_it_rest") {
       setAppMobileSubpage({
         parent: item.title,
-        title: def?.name ?? "Exercise",
+        title: "Let it rest",
+        onBack: () => setMode({ kind: "details" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (mode.kind === "how_far") {
+      setAppMobileSubpage({
+        parent: item.title,
+        title: "Let it rest",
+        onBack: () => setMode({ kind: "item" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (mode.kind === "small_wins") {
+      setAppMobileSubpage({
+        parent: item.title,
+        title: "Small wins",
+        onBack: () => setMode({ kind: "item" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (mode.kind === "practice") {
+      const def =
+        mode.id === "find_thought"
+          ? null
+          : HEAL_GUIDED_PRACTICES.find((p) => p.id === mode.id);
+      setAppMobileSubpage({
+        parent: item.title,
+        title:
+          mode.id === "find_thought"
+            ? "Find the thought"
+            : (def?.name ?? "Exercise"),
         onBack: () => setMode({ kind: "item" }),
       });
       return () => setAppMobileSubpage(null);
@@ -258,7 +330,13 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
 
   function saveFeel(score: number) {
     setFeel(score);
-    const next = addHealCheckin(loadHealStore(), item!.id, score, null);
+    let next = addHealCheckin(loadHealStore(), item!.id, score, null);
+    if (
+      checkinMoodPoint(score) > 2 &&
+      item!.hardDayLetterNotNowAt
+    ) {
+      next = patchHealItem(next, item!.id, { hardDayLetterNotNowAt: null });
+    }
     commit(next);
   }
 
@@ -338,6 +416,17 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         />
       );
     }
+    if (mode.id === "hard_day_letter") {
+      return (
+        <HealHardDayLetterView
+          item={item}
+          store={store}
+          onStore={commit}
+          onClose={() => setMode({ kind: "item" })}
+          autoListen={mode.autoListen === true}
+        />
+      );
+    }
     if (mode.id === "let_it_go") {
       return (
         <HealLetItGoView
@@ -359,6 +448,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
+  /* Was: HealInsightsPage tap-through (consciously-heal-chart-inline-lost-hero).
   if (mode.kind === "insights" && !item.sensitive) {
     return (
       <div className={HEAL_PAGE}>
@@ -370,6 +460,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       </div>
     );
   }
+  */
 
   if (mode.kind === "update") {
     return (
@@ -394,6 +485,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
+  /* Was: released → HealReleasedLookBack (consciously-heal-let-it-rest → Resting page).
   if (mode.kind === "released" || item.status === "released") {
     return (
       <HealReleasedLookBack
@@ -407,6 +499,38 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       />
     );
   }
+  */
+
+  if (mode.kind === "let_it_rest") {
+    return (
+      <HealLetItRestFlow
+        store={store}
+        item={item}
+        onStore={commit}
+        onCancel={() => setMode({ kind: "details" })}
+        onRested={() => setMode({ kind: "item" })}
+      />
+    );
+  }
+
+  if (mode.kind === "how_far") {
+    return (
+      <HealHowFarYouveComeView
+        store={store}
+        item={item}
+        readOnly
+        onBack={() => setMode({ kind: "item" })}
+      />
+    );
+  }
+
+  if (mode.kind === "small_wins") {
+    return (
+      <div className={HEAL_PAGE}>
+        <HealSmallWinsAllPage store={store} item={item} onStore={commit} />
+      </div>
+    );
+  }
 
   if (mode.kind === "details") {
     return (
@@ -416,6 +540,27 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           store={store}
           onStore={commit}
           onBack={() => setMode({ kind: "item" })}
+          onLetItRest={
+            isRestingHealItem(item)
+              ? undefined
+              : () => setMode({ kind: "let_it_rest" })
+          }
+        />
+      </div>
+    );
+  }
+
+  if (isRestingHealItem(item) && mode.kind === "item") {
+    return (
+      <div className={HEAL_PAGE}>
+        <HealRestingItemView
+          store={store}
+          item={item}
+          onReopen={() => {
+            commit(setHealItemStatus(loadHealStore(), item.id, "active"));
+            setMode({ kind: "item" });
+          }}
+          onOpenHowFar={() => setMode({ kind: "how_far" })}
         />
       </div>
     );
@@ -535,20 +680,26 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
-  const offerReleased = shouldOfferReleased(store, item);
+  // Was: offerReleased = shouldOfferReleased (consciously-heal-let-it-rest — never suggest).
+  // const offerReleased = shouldOfferReleased(store, item);
   const heavy = staysHeavy(store, item.id);
+  const hardDayLetter = hardDayLetterForItem(store, item.id);
+  const showHardDayOffer =
+    hardDayLetter != null &&
+    shouldShowHardDayLetterOffer(store, item, feel);
 
-  if (
-    item.sensitive &&
-    (mode.kind === "item" || mode.kind === "insights")
-  ) {
+  if (item.sensitive && mode.kind === "item") {
     return (
       <div className={HEAL_PAGE}>
         <HealCarryingItemView
           store={store}
           item={item}
           score={feel}
-          onStore={commit}
+          onStore={(next) => {
+            commit(next);
+            const latest = latestCheckinScore(next, item.id);
+            setFeel(latest?.score ?? null);
+          }}
           onOpenTalk={() => setMode({ kind: "update" })}
           onOpenPractice={(id) => {
             if (!item.aiEnabled) {
@@ -559,12 +710,33 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
             setMode({ kind: "practice", id });
           }}
           onOpenLetters={() => setMode({ kind: "letters" })}
-          onOpenInsights={() => setMode({ kind: "insights" })}
           onOpenDetails={() => setMode({ kind: "details" })}
           onSwitchToFull={() => setMode({ kind: "update" })}
-          insightsOpen={mode.kind === "insights"}
-          onBackFromSub={() => setMode({ kind: "item" })}
+          onOpenSmallWins={() => setMode({ kind: "small_wins" })}
+          hardDayOffer={
+            showHardDayOffer && hardDayLetter
+              ? {
+                  letter: hardDayLetter,
+                  onListen: () =>
+                    setMode({
+                      kind: "practice",
+                      id: "hard_day_letter",
+                      autoListen: true,
+                    }),
+                  onRead: () =>
+                    setMode({ kind: "practice", id: "hard_day_letter" }),
+                  onNotNow: () =>
+                    commit(
+                      patchHealItem(loadHealStore(), item.id, {
+                        hardDayLetterNotNowAt: new Date().toISOString(),
+                      }),
+                    ),
+                }
+              : null
+          }
         />
+        {/* Was: onOpenInsights / insightsOpen → HealInsightsPage
+            (consciously-heal-chart-inline-lost-hero). */}
         {/* Was: HealCarryingSettingsSheet */}
       </div>
     );
@@ -572,56 +744,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
 
   return (
     <div className={HEAL_PAGE}>
-      <AppTopBarTrailingPortal>
-        <button
-          ref={mobileMenuBtn}
-          type="button"
-          aria-label="More"
-          aria-expanded={mobileMenu}
-          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-nav-foreground lg:hidden"
-          onClick={() => {
-            const rect = mobileMenuBtn.current?.getBoundingClientRect();
-            if (rect) {
-              setMobileMenuPos({
-                top: rect.bottom + 6,
-                right: Math.max(8, window.innerWidth - rect.right),
-              });
-            }
-            setMobileMenu((open) => !open);
-          }}
-        >
-          <MoreHorizontal className="size-5" aria-hidden />
-        </button>
-      </AppTopBarTrailingPortal>
-      {mobileMenu
-        ? createPortal(
-            <>
-              <button
-                type="button"
-                aria-label="Close menu"
-                className="fixed inset-0 z-[140] cursor-default"
-                onClick={() => setMobileMenu(false)}
-              />
-              <div
-                className="fixed z-[141] w-52 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg"
-                style={{ top: mobileMenuPos.top, right: mobileMenuPos.right }}
-              >
-                <button
-                  type="button"
-                  className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm font-semibold"
-                  onClick={() => {
-                    setMobileMenu(false);
-                    setRestOpen(true);
-                  }}
-                >
-                  <Leaf className="size-3.5" aria-hidden />
-                  Lay to rest
-                </button>
-              </div>
-            </>,
-            document.body,
-          )
-        : null}
+      {/* Was: AppTopBarTrailingPortal More → Lay to rest
+          (consciously-heal-let-it-rest → Details only). */}
 
       {item.riskAt ? (
         <div className="mb-3 flex justify-end">
@@ -629,23 +753,13 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         </div>
       ) : null}
 
+      {/* Was: HealReleasedOffer (consciously-heal-let-it-rest — never suggest rest).
       {offerReleased ? (
         <div className="mb-4">
-          <HealReleasedOffer
-            onMark={() => {
-              commit(setHealItemStatus(loadHealStore(), item.id, "released"));
-              setMode({ kind: "released" });
-            }}
-            onDismiss={() =>
-              commit(
-                patchHealItem(loadHealStore(), item.id, {
-                  releasedOfferDismissedAt: new Date().toISOString(),
-                }),
-              )
-            }
-          />
+          <HealReleasedOffer … />
         </div>
       ) : null}
+      */}
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
@@ -663,6 +777,81 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
             }}
             onOpenDetails={() => setMode({ kind: "details" })}
           />
+          {/* Quick actions under hero (consciously-heal-journal-steps). */}
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              className={`${HEAL_PRIMARY} h-12 w-full text-[15px]`}
+              onClick={() => {
+                rememberCreateOpenOrigin({
+                  label: item.title.trim() || "Heal",
+                  href: healItemHref(item),
+                });
+                router.push(
+                  `/meditate/create?step=shape&fromHeal=${encodeURIComponent(item.urlSlug || item.id)}`,
+                );
+              }}
+            >
+              <Sparkles aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+              Create a meditation
+            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                className={`${HEAL_OUTLINE} h-12 w-full text-[14px]`}
+                onClick={() => setMode({ kind: "update" })}
+              >
+                <MessageSquare
+                  aria-hidden
+                  className="size-4 shrink-0"
+                  strokeWidth={1.75}
+                />
+                Talk it through
+              </button>
+              <button
+                type="button"
+                className={`${HEAL_OUTLINE} h-12 w-full text-[14px]`}
+                onClick={() =>
+                  router.push(
+                    journalNewEntryHref({
+                      targetType: "heal_item",
+                      targetId: item.id,
+                      label: item.title,
+                    }),
+                  )
+                }
+              >
+                <BookOpen
+                  aria-hidden
+                  className="size-4 shrink-0"
+                  strokeWidth={1.75}
+                />
+                Journal entry
+              </button>
+            </div>
+          </div>
+          {showHardDayOffer && hardDayLetter ? (
+            <HealHardDayOfferCard
+              letter={hardDayLetter}
+              onListen={() =>
+                setMode({
+                  kind: "practice",
+                  id: "hard_day_letter",
+                  autoListen: true,
+                })
+              }
+              onRead={() =>
+                setMode({ kind: "practice", id: "hard_day_letter" })
+              }
+              onNotNow={() =>
+                commit(
+                  patchHealItem(loadHealStore(), item.id, {
+                    hardDayLetterNotNowAt: new Date().toISOString(),
+                  }),
+                )
+              }
+            />
+          ) : null}
           <HealFindingsCard
             item={item}
             onAdd={() => {
@@ -679,11 +868,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
               setTriedIdea(idea);
             }}
           />
-          <HealInsightsMiniCard
-            store={store}
-            item={item}
-            onOpen={() => setMode({ kind: "insights" })}
-          />
+          <HealInsightsMiniCard store={store} item={item} />
           {item.switchedFromSensitive ? (
             <button
               type="button"
@@ -721,6 +906,14 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
             }}
           />
           <HealNextStepsCard store={store} item={item} onStore={commit} />
+          <HealSmallWinsCard
+            store={store}
+            item={item}
+            onStore={commit}
+            onOpenAll={() => setMode({ kind: "small_wins" })}
+          />
+          <HealInYourJournalCard item={item} />
+          {/* Was: HealMeditationLite under Next steps (consciously-heal-journal-steps → hero CTAs).
           <HealMeditationLite
             onCreate={() => {
               rememberCreateOpenOrigin({
@@ -732,6 +925,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
               );
             }}
           />
+          */}
           {/* Was: What you said card → Details in hero (consciously-heal-details-slider).
           <button … setMode(said|update) … What you said … />
           */}
@@ -747,6 +941,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
               </a>
             </section>
           ) : null}
+          {/* Was: Lay to rest desktop button (consciously-heal-let-it-rest → Details).
           <div className="hidden lg:block">
             <button
               type="button"
@@ -757,6 +952,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
               Lay to rest
             </button>
           </div>
+          */}
         </div>
       </div>
 
@@ -770,6 +966,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         />
       ) : null}
 
+      {/* Was: RestDialog (consciously-heal-let-it-rest → Let it rest flow).
       {restOpen ? (
         <RestDialog
           item={item}
@@ -781,6 +978,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           }}
         />
       ) : null}
+      */}
 
       <HealSomethingElseSheet
         open={somethingElse}

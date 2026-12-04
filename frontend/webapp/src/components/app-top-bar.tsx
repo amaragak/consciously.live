@@ -808,10 +808,10 @@ export function AppTopBar({
                 phoneParentLabel ? `Back to ${phoneParentLabel}` : "Back"
               }
               onClick={goPhoneNestedBack}
-              className="app-header-home-btn md:hidden"
+              className="app-header-home-btn app-header-back-btn header-gold-sunlit-fill md:hidden"
             >
               <ChevronLeft
-                className="size-5 text-foreground"
+                className="size-5 text-on-selected"
                 strokeWidth={1.85}
                 aria-hidden
               />

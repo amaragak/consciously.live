@@ -1,22 +1,34 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Plus, Timer } from "lucide-react";
+import {
+  lifeAreaCardGradient,
+  lifeAreaColorCssVars,
+  lifeAreaColorToken,
+  type LifeAreaColorId,
+} from "@/lib/ideate-life-area-colors";
 /* Create meditation removed from overview life-area cards — MeditateIcon unused while commented.
 import { MeditateIcon } from "@/components/meditate-icon";
 */
+
+/* Was: dark navy card chrome (consciously-lifearea-colours-heal-guides-v2).
 const CARD_CLASS =
-  "life-area-card group/card relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-[#1a1820] shadow-[0_2px_12px_rgb(15_27_45_/_0.06)] transition-[transform,box-shadow] duration-150 dark:shadow-[0_4px_14px_rgba(0,0,0,0.35)]";
+  "life-area-card group/card relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-[#1a1820] shadow-[0_2px_12px_rgb(15_27_45_/_0.06)] …";
+*/
+
+const CARD_CLASS =
+  "life-area-card group/card relative flex min-w-0 flex-col overflow-hidden rounded-2xl text-foreground shadow-[0_2px_12px_rgb(15_27_45_/_0.06)] transition-[transform,box-shadow] duration-150";
 
 const CARD_BODY_CLASS =
   "relative z-[1] flex min-w-0 flex-1 flex-col gap-3.5 p-5";
 
 const CARD_INTERACTIVE_CLASS =
-  "hover:-translate-y-px hover:shadow-[0_8px_20px_rgb(15_27_45_/_0.12)] dark:hover:shadow-[0_8px_20px_rgba(0,0,0,0.45)]";
+  "hover:-translate-y-px hover:shadow-[0_8px_20px_rgb(15_27_45_/_0.12)]";
 
 const PANEL_LABEL_CLASS =
-  "text-[10px] font-semibold uppercase tracking-[1.4px] text-accent-link";
+  "text-[10px] font-semibold uppercase tracking-[1.4px]";
 
 const PILL_CLASS =
-  "relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-full font-semibold text-current transition-colors hover:bg-white/20";
+  "relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[rgb(15_27_45_/_0.12)] bg-white/70 font-semibold text-foreground transition-colors hover:bg-white/90";
 
 export type LifeAreaCardGoal = {
   title: string;
@@ -35,6 +47,7 @@ type LifeAreaCardProps =
   | {
       loading: true;
       creationIndex?: number;
+      colorId?: LifeAreaColorId | string | null;
     }
   | {
       loading?: false;
@@ -51,6 +64,7 @@ type LifeAreaCardProps =
       onFocus?: () => void;
       onMeditate?: () => void;
       creationIndex: number;
+      colorId?: LifeAreaColorId | string | null;
       /**
        * Mobile overview swipe cards: tighter copy, no date / Doing line,
        * plain empty goal (no dashed box).
@@ -64,15 +78,31 @@ type LifeAreaCardProps =
  * The whole card opens the life area (stretched link); inner controls sit above it.
  */
 export function LifeAreaCard(props: LifeAreaCardProps) {
+  const colorId =
+    props.colorId ??
+    (typeof props.creationIndex === "number"
+      ? (["mist", "sage", "blush", "lavender", "clay", "teal", "butter", "stone"][
+          ((props.creationIndex % 8) + 8) % 8
+        ] as LifeAreaColorId)
+      : "mist");
+  const token = lifeAreaColorToken(colorId);
+  const style = {
+    ...lifeAreaColorCssVars(colorId),
+    background: lifeAreaCardGradient(colorId),
+  };
+
   if (props.loading) {
     return (
-      <div className={`${CARD_CLASS} min-h-[220px]`} aria-hidden>
-        <div className="navy-paisley-plate" />
+      <div className={`${CARD_CLASS} min-h-[220px]`} style={style} aria-hidden>
+        <div
+          className="navy-paisley-plate"
+          style={{ opacity: 0.22, mixBlendMode: "multiply" }}
+        />
         <div className={CARD_BODY_CLASS}>
-          <div className="h-7 w-[60%] animate-pulse rounded-sm bg-white/15" />
-          <div className="h-3.5 w-full animate-pulse rounded-sm bg-white/10" />
-          <div className="h-3.5 w-[85%] animate-pulse rounded-sm bg-white/10" />
-          <div className="mt-auto h-16 w-full animate-pulse rounded-xl bg-white/10" />
+          <div className="h-7 w-[60%] animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.08)]" />
+          <div className="h-3.5 w-full animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.06)]" />
+          <div className="h-3.5 w-[85%] animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.06)]" />
+          <div className="mt-auto h-16 w-full animate-pulse rounded-xl bg-[rgb(15_27_45_/_0.06)]" />
         </div>
       </div>
     );
@@ -96,8 +126,12 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
       : 0;
 
   return (
-    <div className={`${CARD_CLASS} ${CARD_INTERACTIVE_CLASS}`}>
-      <div className="navy-paisley-plate" aria-hidden />
+    <div className={`${CARD_CLASS} ${CARD_INTERACTIVE_CLASS}`} style={style}>
+      <div
+        className="navy-paisley-plate"
+        style={{ opacity: 0.22, mixBlendMode: "multiply" }}
+        aria-hidden
+      />
       <div
         className={
           compact
@@ -108,7 +142,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2.5">
           <h3
-            className={`min-w-0 font-display font-normal leading-[1.15] ${
+            className={`min-w-0 font-display font-normal leading-[1.15] text-foreground ${
               compact ? "text-[22px]" : "text-[26px]"
             }`}
           >
@@ -122,17 +156,16 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
           {!compact && activity ? (
             <span
               className={`shrink-0 whitespace-nowrap text-xs ${
-                activity.quiet
-                  ? "font-semibold text-accent-link"
-                  : "text-white/60"
+                activity.quiet ? "font-semibold" : ""
               }`}
+              style={{ color: token.deep }}
             >
               {activity.text}
             </span>
           ) : null}
         </div>
         <p
-          className={`text-sm leading-[1.5] text-white/75 ${
+          className={`text-sm leading-[1.5] text-[rgb(28_25_23_/_0.72)] ${
             compact ? "line-clamp-2" : "line-clamp-3"
           } ${snippet ? "" : "italic"}`}
         >
@@ -144,17 +177,21 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
         <>
           <div
             className={`flex flex-col gap-[7px] ${
-              compact ? "gap-1.5" : "rounded-xl bg-white/10 px-3.5 py-3"
+              compact
+                ? "gap-1.5"
+                : "rounded-xl bg-white/45 px-3.5 py-3"
             }`}
           >
-            <span className={PANEL_LABEL_CLASS}>Current goal</span>
-            <span className="text-sm font-semibold leading-[1.35]">
+            <span className={PANEL_LABEL_CLASS} style={{ color: token.deep }}>
+              Current goal
+            </span>
+            <span className="text-sm font-semibold leading-[1.35] text-foreground">
               {goal.title.trim() || "Untitled goal"}
             </span>
             {goal.total > 0 ? (
               <span className="flex items-center gap-2">
                 <span
-                  className="h-[5px] flex-1 overflow-hidden rounded-[3px] bg-white/15"
+                  className="h-[5px] flex-1 overflow-hidden rounded-[3px] bg-[rgb(15_27_45_/_0.12)]"
                   role="progressbar"
                   aria-label="Steps done"
                   aria-valuemin={0}
@@ -162,11 +199,17 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
                   aria-valuenow={goal.done}
                 >
                   <span
-                    className="block h-full rounded-[3px] bg-accent"
-                    style={{ width: `${pct}%` }}
+                    className="block h-full rounded-[3px]"
+                    style={{
+                      width: `${pct}%`,
+                      background: token.deep,
+                    }}
                   />
                 </span>
-                <span className="shrink-0 text-xs text-white/70">
+                <span
+                  className="shrink-0 text-xs"
+                  style={{ color: token.deep }}
+                >
                   {goal.done} of {goal.total}
                 </span>
               </span>
@@ -175,7 +218,8 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
               goal.doing ? (
                 <Link
                   to={goal.doing.href}
-                  className="relative z-10 flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-[13px] font-semibold text-accent-link hover:underline"
+                  className="relative z-10 flex min-w-0 items-center gap-0.5 overflow-hidden whitespace-nowrap text-[13px] font-semibold hover:underline"
+                  style={{ color: token.deep }}
                 >
                   <span className="min-w-0 truncate">
                     Doing: {goal.doing.title.trim() || "Untitled"}
@@ -187,7 +231,10 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
                   />
                 </Link>
               ) : (
-                <p className="relative z-10 text-[13px] text-white/55">
+                <p
+                  className="relative z-10 text-[13px]"
+                  style={{ color: token.deep }}
+                >
                   Nothing in Doing. Pick something from the Tracker.
                 </p>
               )
@@ -199,7 +246,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
               <button
                 type="button"
                 onClick={onFocus}
-                className={`${PILL_CLASS} h-[30px] bg-white/14 px-[11px] text-xs`}
+                className={`${PILL_CLASS} h-[30px] px-[11px] text-xs`}
               >
                 <Timer aria-hidden className="size-[13px]" strokeWidth={1.75} />
                 Focus
@@ -210,7 +257,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
             <button
               type="button"
               onClick={onMeditate}
-              className={`${PILL_CLASS} h-[30px] bg-white/14 px-[11px] text-xs`}
+              className={`${PILL_CLASS} h-[30px] px-[11px] text-xs`}
             >
               <MeditateIcon size={13} />
               Meditate
@@ -220,24 +267,31 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
         </>
       ) : compact ? (
         <div className="mt-auto flex flex-col items-start gap-2">
-          <span className="text-[14px] text-white/70">No goal yet</span>
+          <span className="text-[14px]" style={{ color: token.deep }}>
+            No goal yet
+          </span>
           <Link
             to={setGoalHref}
-            className={`${PILL_CLASS} h-8 bg-white/14 px-[13px] text-[13px]`}
+            className={`${PILL_CLASS} h-8 px-[13px] text-[13px]`}
           >
             <Plus aria-hidden className="size-[13px]" strokeWidth={2} />
             Set one
           </Link>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-start gap-2 rounded-xl border-[1.5px] border-dashed border-white/25 bg-white/[0.08] px-3.5 py-3">
-          <span className={PANEL_LABEL_CLASS}>Current goal</span>
-          <span className="text-[13px] leading-[1.45] text-white/70">
+        <div className="flex flex-1 flex-col items-start gap-2 rounded-xl border-[1.5px] border-dashed border-[rgb(15_27_45_/_0.18)] bg-white/35 px-3.5 py-3">
+          <span className={PANEL_LABEL_CLASS} style={{ color: token.deep }}>
+            Current goal
+          </span>
+          <span
+            className="text-[13px] leading-[1.45]"
+            style={{ color: token.deep }}
+          >
             Nothing set yet. What would move {name} forward?
           </span>
           <Link
             to={setGoalHref}
-            className={`${PILL_CLASS} mt-auto h-8 bg-white/14 px-[13px] text-[13px]`}
+            className={`${PILL_CLASS} mt-auto h-8 px-[13px] text-[13px]`}
           >
             <Plus aria-hidden className="size-[13px]" strokeWidth={2} />
             Set a goal

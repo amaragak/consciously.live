@@ -134,7 +134,7 @@ export function AnchoredPopover({
   if (!wide) {
     return createPortal(
       <div
-        className="fixed inset-0 z-[210] flex items-end bg-overlay/45 backdrop-blur-[2px]"
+        className="fixed inset-0 z-[210] flex items-end bg-foreground/25"
         role="presentation"
         onClick={onClose}
       >
@@ -646,7 +646,7 @@ export function AddImageSheet({
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[210] flex items-end justify-center bg-overlay/45 p-4 backdrop-blur-[2px] sm:items-center"
+      className="fixed inset-0 z-[210] flex items-end justify-center bg-foreground/25 p-4 sm:items-center"
       role="presentation"
       onClick={onClose}
     >

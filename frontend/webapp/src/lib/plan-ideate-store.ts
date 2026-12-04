@@ -149,6 +149,12 @@ function normalizeDream(d: PlanDream): PlanDream {
     looseNotes: typeof d.looseNotes === "string" ? d.looseNotes : "",
     checkIns: Array.isArray(d.checkIns) ? d.checkIns.slice(0, 40) : [],
     insights: normalizeLifeAreaInsights(d.insights),
+    colorId:
+      typeof d.colorId === "string" && d.colorId.trim()
+        ? d.colorId.trim()
+        : typeof d.cardColor === "string" && d.cardColor.trim()
+          ? d.cardColor.trim()
+          : null,
     cardColor:
       typeof d.cardColor === "string" && d.cardColor.trim()
         ? d.cardColor.trim()

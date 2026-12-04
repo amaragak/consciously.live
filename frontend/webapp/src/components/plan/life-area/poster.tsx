@@ -33,11 +33,16 @@ import {
   type VisionBoardItem,
 } from "@/lib/ideate-vision-board";
 import { suggestObstacleLabels } from "@/lib/obstacle-labels";
+import {
+  lifeAreaCardGradient,
+  lifeAreaColorToken,
+} from "@/lib/ideate-life-area-colors";
 import type { PlanDream } from "@/lib/plan-dreams";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 
+/* Was: on-dark glass pills (navy header). Now translucent white on coloured header. */
 const GLASS =
-  "inline-flex items-center justify-center rounded-full border border-white/30 bg-[color-mix(in_srgb,var(--deep)_40%,transparent)] text-xs font-semibold text-white";
+  "inline-flex items-center justify-center rounded-full border border-[rgb(15_27_45_/_0.14)] bg-white/70 text-xs font-semibold text-foreground";
 /** Photo fades out so the paisley panel shows through, same weights as the old navy wash. */
 const WIDE_PHOTO_MASK =
   "linear-gradient(to top, rgb(0 0 0 / 0.06) 0%, rgb(0 0 0 / 0.3) 50%, rgb(0 0 0 / 0.95) 100%)";
@@ -259,7 +264,7 @@ export function DreamPoster({ dream, onPatch, onCheckIn }: Props) {
     <>
       <section
         data-life-hero
-        className={`relative overflow-hidden rounded-[20px] bg-[#1a1820] text-white shadow-[0_18px_40px_-20px_color-mix(in_srgb,var(--deep)_50%,transparent)] ${
+        className={`relative overflow-hidden rounded-[20px] text-foreground shadow-[0_18px_40px_-20px_color-mix(in_srgb,var(--deep)_50%,transparent)] ${
           empty
             ? "md:h-[350px]"
             : !showPhoto
@@ -270,10 +275,16 @@ export function DreamPoster({ dream, onPatch, onCheckIn }: Props) {
                   ? "h-[428px]"
                   : ""
         }`}
+        style={{
+          background: lifeAreaCardGradient(dream.colorId),
+          // Was: bg-[#1a1820] text-white (dark navy header).
+          color: lifeAreaColorToken(dream.colorId).deep,
+        }}
       >
         <div
           aria-hidden
           className="navy-paisley-plate"
+          style={{ opacity: 0.22, mixBlendMode: "multiply" }}
         />
         {!showPhoto ? (
           <div
@@ -568,7 +579,7 @@ function PosterActions({
 function EmptyDream({ onWrite }: { onWrite: () => void }) {
   return (
     <div className="flex flex-1 flex-col justify-end gap-4">
-      <p className="font-display text-[22px] leading-[1.22] text-white/70 md:text-[26px]">
+      <p className="font-display text-[22px] leading-[1.22] text-foreground/70 md:text-[26px]">
         What do you want here?
       </p>
       <button
@@ -649,14 +660,14 @@ function PosterCopy({
   return (
     <div className="flex flex-col gap-3 md:gap-3.5">
       <p
-        className={`font-display leading-[1.22] text-white ${dreamSize} ${
+        className={`font-display leading-[1.22] text-foreground ${dreamSize} ${
           wide ? "md:max-w-[820px]" : ""
         }`}
       >
         {dream.dreamText.trim()}
       </p>
       <RaiseControl
-        tone="onDark"
+        tone="default"
         text={dream.dreamText}
         original={dream.dreamOriginal}
         raisedFrom={dream.dreamRaisedFrom}
@@ -683,16 +694,16 @@ function PosterCopy({
           <button
             type="button"
             onClick={onToggleMoment}
-            className={`text-left text-[13px] leading-[1.45] text-white/80 md:text-sm ${
+            className={`text-left text-[13px] leading-[1.45] text-foreground/75 md:text-sm ${
               momentOpen ? "" : "line-clamp-2"
             }`}
           >
-            <span className="font-semibold text-white">The moment: </span>
+            <span className="font-semibold text-foreground">The moment: </span>
             {moment}
           </button>
           {momentOpen ? (
             <RaiseControl
-              tone="onDark"
+              tone="default"
               hideTrigger={!dreamRaised}
               text={dream.visionText}
               original={dream.outcomeOriginal}
@@ -707,13 +718,13 @@ function PosterCopy({
       ) : null}
       {labels.length ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 text-[11px] font-semibold uppercase tracking-[1.2px] text-white/70">
+          <span className="mr-0.5 text-[11px] font-semibold uppercase tracking-[1.2px] text-muted">
             In the way
           </span>
           {labels.map((label) => (
             <span
               key={label}
-              className="inline-flex items-center rounded-full border border-white/[0.22] bg-[color-mix(in_srgb,var(--deep)_45%,transparent)] text-xs text-white"
+              className="inline-flex items-center rounded-full border border-[rgb(15_27_45_/_0.14)] bg-white/65 text-xs text-foreground"
             >
               <button
                 type="button"
@@ -731,21 +742,25 @@ function PosterCopy({
         <button
           type="button"
           onClick={onOpenGoal}
-          className="flex items-center gap-3 border-t border-white/[0.18] pt-3 text-left"
+          className="flex items-center gap-3 border-t border-[rgb(15_27_45_/_0.12)] pt-3 text-left"
         >
-          <span className="shrink-0 text-xs text-white/85">
+          <span className="shrink-0 text-xs text-muted">
             <span className="md:hidden">Active goal</span>
             <span className="hidden md:inline">{progress.goal.title}</span>
           </span>
-          <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.22]">
+          <span className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgb(15_27_45_/_0.12)]">
             <span
-              className="block h-full bg-accent"
+              className="block h-full"
               style={{
                 width: `${Math.round((progress.done / progress.total) * 100)}%`,
+                background: lifeAreaColorToken(dream.colorId).deep,
               }}
             />
           </span>
-          <span className="shrink-0 text-xs font-semibold text-white">
+          <span
+            className="shrink-0 text-xs font-semibold"
+            style={{ color: lifeAreaColorToken(dream.colorId).deep }}
+          >
             {progress.done} of {progress.total}
           </span>
         </button>

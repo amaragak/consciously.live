@@ -128,19 +128,33 @@ export function HealOverlay({
   wide?: boolean;
 }) {
   const wideClass = wide ? "sm:max-w-[560px]" : "sm:max-w-[440px]";
+  // Enter-only (parent unmounts on close) — same 300ms / light scrim as Create.
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => setEntered(true));
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, []);
   return createPortal(
     <div className="fixed inset-0 z-[150] flex items-end justify-center sm:items-center sm:p-6">
       <button
         type="button"
         aria-label="Close"
-        className="absolute inset-0 bg-[color-mix(in_srgb,var(--foreground)_55%,transparent)]"
+        className={`absolute inset-0 cursor-pointer bg-foreground/25 transition-opacity ease-out ${
+          entered ? "duration-[220ms] opacity-100" : "duration-150 opacity-0"
+        }`}
         onClick={onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative flex max-h-[min(92dvh,760px)] w-full flex-col overflow-hidden rounded-t-[22px] border border-border bg-card shadow-xl sm:rounded-2xl ${wideClass}`}
+        className={`relative flex max-h-[min(92dvh,760px)] w-full flex-col overflow-hidden rounded-t-[22px] border border-border bg-card shadow-xl transition-transform ease-out will-change-transform sm:rounded-2xl sm:transition-opacity ${wideClass} ${
+          entered
+            ? "translate-y-0 opacity-100 duration-[220ms]"
+            : "translate-y-full opacity-0 duration-150 sm:translate-y-0"
+        }`}
       >
         {children}
       </div>

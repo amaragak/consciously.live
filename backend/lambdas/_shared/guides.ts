@@ -15,7 +15,7 @@ const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
 
 export const GUIDE_PK = "GUIDE";
 
-export const GUIDE_AREAS = ["meditate", "journal", "manifest"] as const;
+export const GUIDE_AREAS = ["meditate", "journal", "manifest", "heal"] as const;
 export type GuideArea = (typeof GUIDE_AREAS)[number];
 
 /** Practice-card action for `manifest` guides (ignored for other areas). */
@@ -91,7 +91,12 @@ function skForId(id: string): string {
 }
 
 export function isGuideArea(raw: unknown): raw is GuideArea {
-  return raw === "meditate" || raw === "journal" || raw === "manifest";
+  return (
+    raw === "meditate" ||
+    raw === "journal" ||
+    raw === "manifest" ||
+    raw === "heal"
+  );
 }
 
 export function slugifyGuideTitle(title: string): string {

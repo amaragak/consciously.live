@@ -38,12 +38,14 @@ const FILTERS: { id: AreaFilter; label: string }[] = [
   { id: "meditate", label: "Meditate" },
   { id: "journal", label: "Journal" },
   { id: "manifest", label: "Manifest" },
+  { id: "heal", label: "Heal" },
 ];
 
 const AREA_LABEL: Record<GuideArea, string> = {
   meditate: "Meditate",
   journal: "Journal",
   manifest: "Manifest",
+  heal: "Heal",
 };
 
 const PRACTICE_ACTION_LABEL: Record<GuidePracticeAction, string> = {
@@ -52,7 +54,7 @@ const PRACTICE_ACTION_LABEL: Record<GuidePracticeAction, string> = {
 };
 
 function guideAreaFromValue(v: string): GuideArea {
-  return v === "journal" || v === "manifest" ? v : "meditate";
+  return v === "journal" || v === "manifest" || v === "heal" ? v : "meditate";
 }
 
 const INPUT_CLASS =

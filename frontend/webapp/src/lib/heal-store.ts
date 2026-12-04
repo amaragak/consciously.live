@@ -115,6 +115,16 @@ export type HealExercise = {
   createdAt: string;
 };
 
+/** When chip on a next step (consciously-heal-journal-steps). */
+export type HealNextStepWhen = "this_week" | "this_month";
+
+/** Where a next step (or the item default) lands. */
+export type HealNextStepDestination = {
+  kind: "heal_only" | "life_area" | "tracker_item";
+  lifeAreaId: string | null;
+  trackerItemId: string | null;
+};
+
 export type HealAction = {
   id: string;
   itemId: string;
@@ -134,6 +144,25 @@ export type HealAction = {
   journalEntryId: string | null;
   /** Parent tracker goal for this item's next-steps group. */
   trackerParentId: string | null;
+  /** This week / This month. */
+  when: HealNextStepWhen;
+  /**
+   * Per-step destination. Null means use the item's nextStepsGoTo default
+   * (consciously-heal-journal-steps).
+   */
+  destination: HealNextStepDestination | null;
+};
+
+/** Things managed on an item (consciously-heal-small-wins-seed). */
+export type HealSmallWin = {
+  id: string;
+  itemId: string;
+  text: string;
+  /** When the win happened (ISO). */
+  at: string;
+  /** Set when the win came from ticking a next step. */
+  fromActionId: string | null;
+  createdAt: string;
 };
 
 export type HealLens = "kind" | "forgive" | "accept" | "gave";
@@ -204,6 +233,7 @@ export type HealGuidedPracticeId =
   | "question_thought"
   | "friend"
   | "unsent_letter"
+  | "hard_day_letter"
   | "let_it_go"
   | "write15"
   | "then_and_now";
@@ -361,6 +391,20 @@ export type HealItem = {
   lostFeelings: HealLostFeeling[];
   /** Prefer sexual_violence vs general victim support mapping. */
   supportSexual?: boolean;
+  /**
+   * Default destination for new next steps
+   * (consciously-heal-journal-steps). Null = Only in Heal until set.
+   */
+  nextStepsGoTo: HealNextStepDestination | null;
+  /**
+   * "Not now" on the hard-day letter offer
+   * (consciously-heal-hard-day-letter). Cleared when mood rises above 2.
+   */
+  hardDayLetterNotNowAt: string | null;
+  /**
+   * Optional line kept while resting (consciously-heal-let-it-rest).
+   */
+  restLine: string | null;
 };
 
 export type HealEntry = {
@@ -372,6 +416,10 @@ export type HealEntry = {
   text: string;
   /** Unsent letter recipient label (consciously-heal-unsent-letter). */
   letterTo: string | null;
+  /**
+   * Who wrote a hard-day letter (consciously-heal-hard-day-letter).
+   */
+  letterSource: "user" | "ai" | null;
   perspectives: HealPerspective[];
   createdAt: string;
 };
@@ -421,6 +469,8 @@ export type HealStoreV1 = {
   /** Mid-exercise progress so Leave resumes (heal-item-page-v5). */
   practiceDrafts: HealPracticeDraft[];
   practiceRuns: HealPracticeRun[];
+  /** Small wins (consciously-heal-small-wins-seed). */
+  smallWins: HealSmallWin[];
   photos: Record<string, string>;
   shareWithChat: boolean;
   shareWithInsights: boolean;
@@ -446,6 +496,7 @@ function emptyStore(): HealStoreV1 {
     qualityStateHistory: [],
     practiceDrafts: [],
     practiceRuns: [],
+    smallWins: [],
     photos: {},
     shareWithChat: false,
     shareWithInsights: false,
@@ -606,6 +657,7 @@ function asGuidedPracticeId(v: unknown): HealGuidedPracticeId | null {
     v === "question_thought" ||
     v === "friend" ||
     v === "unsent_letter" ||
+    v === "hard_day_letter" ||
     v === "let_it_go" ||
     v === "write15" ||
     v === "then_and_now"
@@ -763,7 +815,7 @@ function normalizeItem(x: unknown): HealItem | null {
     fillItIdeas: Array.isArray(o.fillItIdeas)
       ? o.fillItIdeas
           .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
-          .map((row) => {
+          .map((row): HealFillItIdea => {
             const text = typeof row.text === "string" ? row.text : "";
             const summaryRaw =
               typeof row.summary === "string" ? row.summary.trim() : "";
@@ -772,10 +824,7 @@ function normalizeItem(x: unknown): HealItem | null {
               text,
               textOwn: typeof row.textOwn === "string" ? row.textOwn : null,
               summary: summaryRaw || summarizeFillItText(text) || null,
-              kind:
-                row.kind === "to_try" || row.kind === "already"
-                  ? row.kind
-                  : ("already" as const),
+              kind: row.kind === "to_try" ? "to_try" : "already",
               qualityIds: Array.isArray(row.qualityIds)
                 ? row.qualityIds.filter(
                     (id): id is string => typeof id === "string",
@@ -790,6 +839,12 @@ function normalizeItem(x: unknown): HealItem | null {
     sensitive: o.sensitive === true,
     switchedFromSensitive: o.switchedFromSensitive === true,
     lostFeelings: normalizeLostFeelings(o.lostFeelings),
+    nextStepsGoTo: normalizeDestination(o.nextStepsGoTo),
+    hardDayLetterNotNowAt:
+      typeof o.hardDayLetterNotNowAt === "string"
+        ? o.hardDayLetterNotNowAt
+        : null,
+    restLine: typeof o.restLine === "string" ? o.restLine : null,
     supportSexual: o.supportSexual === true ? true : undefined,
   };
 }
@@ -921,6 +976,10 @@ function normalizeEntry(x: unknown): HealEntry | null {
     exerciseId: typeof o.exerciseId === "string" ? o.exerciseId : null,
     text: o.text,
     letterTo: typeof o.letterTo === "string" ? o.letterTo : null,
+    letterSource:
+      o.letterSource === "user" || o.letterSource === "ai"
+        ? o.letterSource
+        : null,
     perspectives: Array.isArray(o.perspectives)
       ? o.perspectives
           .map(normalizePerspective)
@@ -1046,6 +1105,55 @@ function normalizeExercise(x: unknown): HealExercise | null {
   };
 }
 
+function normalizeDestination(raw: unknown): HealNextStepDestination | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const kind =
+    o.kind === "life_area" || o.kind === "tracker_item" || o.kind === "heal_only"
+      ? o.kind
+      : null;
+  if (!kind) return null;
+  // Collapse tracker_item → life_area (consciously-heal-steps-tracker-fix-v2).
+  if (kind === "tracker_item") {
+    const lifeAreaId = typeof o.lifeAreaId === "string" ? o.lifeAreaId : null;
+    if (!lifeAreaId) {
+      return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+    }
+    return { kind: "life_area", lifeAreaId, trackerItemId: null };
+  }
+  return {
+    kind,
+    lifeAreaId: typeof o.lifeAreaId === "string" ? o.lifeAreaId : null,
+    trackerItemId: null,
+  };
+}
+
+function normalizeSmallWin(x: unknown): HealSmallWin | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (
+    typeof o.id !== "string" ||
+    typeof o.itemId !== "string" ||
+    typeof o.text !== "string"
+  ) {
+    return null;
+  }
+  const at =
+    typeof o.at === "string"
+      ? o.at
+      : typeof o.createdAt === "string"
+        ? o.createdAt
+        : nowIso();
+  return {
+    id: o.id,
+    itemId: o.itemId,
+    text: o.text.trim(),
+    at,
+    fromActionId: typeof o.fromActionId === "string" ? o.fromActionId : null,
+    createdAt: typeof o.createdAt === "string" ? o.createdAt : at,
+  };
+}
+
 function normalizeAction(x: unknown): HealAction | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
@@ -1071,6 +1179,8 @@ function normalizeAction(x: unknown): HealAction | null {
     journalEntryId: typeof o.journalEntryId === "string" ? o.journalEntryId : null,
     trackerParentId:
       typeof o.trackerParentId === "string" ? o.trackerParentId : null,
+    when: o.when === "this_month" ? "this_month" : "this_week",
+    destination: normalizeDestination(o.destination),
   };
 }
 
@@ -1177,6 +1287,31 @@ export function parseRoughlyWhenToIso(raw: string): string | null {
   return null;
 }
 
+function flattenDestToLifeArea(
+  dest: HealNextStepDestination | null,
+): HealNextStepDestination | null {
+  if (!dest) return null;
+  if (dest.kind === "heal_only") {
+    return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+  }
+  if (dest.kind === "life_area") {
+    return {
+      kind: "life_area",
+      lifeAreaId: dest.lifeAreaId,
+      trackerItemId: null,
+    };
+  }
+  // Was: tracker_item (consciously-heal-steps-tracker-fix-v2 → life area).
+  if (dest.lifeAreaId) {
+    return {
+      kind: "life_area",
+      lifeAreaId: dest.lifeAreaId,
+      trackerItemId: null,
+    };
+  }
+  return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+}
+
 function migrateHealStore(store: HealStoreV1): HealStoreV1 {
   let updates = [...store.updates];
   let views = [...store.views];
@@ -1185,6 +1320,15 @@ function migrateHealStore(store: HealStoreV1): HealStoreV1 {
     if (next.thoughtBehind) {
       const tb = backfillThoughtWording(next.thoughtBehind);
       if (tb !== next.thoughtBehind) next = { ...next, thoughtBehind: tb };
+    }
+    const flatDefault = flattenDestToLifeArea(next.nextStepsGoTo);
+    if (
+      flatDefault &&
+      (next.nextStepsGoTo?.kind !== flatDefault.kind ||
+        next.nextStepsGoTo?.lifeAreaId !== flatDefault.lifeAreaId ||
+        next.nextStepsGoTo?.trackerItemId != null)
+    ) {
+      next = { ...next, nextStepsGoTo: flatDefault };
     }
     if (item.aboutText.trim() && !updates.some((row) => row.itemId === item.id)) {
       updates.push({
@@ -1258,9 +1402,47 @@ function migrateHealStore(store: HealStoreV1): HealStoreV1 {
       });
     }
   }
+  const itemById = new Map(items.map((i) => [i.id, i] as const));
+  const actions = store.actions.map((action) => {
+    const flat = flattenDestToLifeArea(action.destination);
+    if (!flat) {
+      return action.destination == null
+        ? action
+        : { ...action, destination: null, trackerParentId: null };
+    }
+    const item = itemById.get(action.itemId);
+    const itemDefault = flattenDestToLifeArea(
+      item?.nextStepsGoTo ?? null,
+    ) ?? { kind: "heal_only" as const, lifeAreaId: null, trackerItemId: null };
+    // Drop override when it matches the item default (no → tag).
+    if (
+      flat.kind === itemDefault.kind &&
+      flat.lifeAreaId === itemDefault.lifeAreaId
+    ) {
+      return {
+        ...action,
+        destination: null,
+        trackerParentId: null,
+      };
+    }
+    if (
+      action.destination?.kind === flat.kind &&
+      action.destination?.lifeAreaId === flat.lifeAreaId &&
+      action.destination?.trackerItemId == null &&
+      action.trackerParentId == null
+    ) {
+      return action;
+    }
+    return {
+      ...action,
+      destination: flat,
+      trackerParentId: null,
+    };
+  });
   return {
     ...store,
     items,
+    actions,
     updates,
     views,
     manifestLinks: [],
@@ -1344,6 +1526,11 @@ export function loadHealStore(): HealStoreV1 {
         ? parsed.practiceRuns
             .map(normalizePracticeRun)
             .filter((row): row is HealPracticeRun => row != null)
+        : [],
+      smallWins: Array.isArray(parsed.smallWins)
+        ? parsed.smallWins
+            .map(normalizeSmallWin)
+            .filter((row): row is HealSmallWin => row != null && !!row.text)
         : [],
       photos,
       shareWithChat: parsed.shareWithChat === true,
@@ -1503,6 +1690,11 @@ export function createHealItem(
     sensitive: input.sensitive === true,
     switchedFromSensitive: false,
     lostFeelings: [],
+    nextStepsGoTo: input.lifeAreaId
+      ? { kind: "life_area", lifeAreaId: input.lifeAreaId, trackerItemId: null }
+      : null,
+    hardDayLetterNotNowAt: null,
+    restLine: null,
   };
   return { ...store, photos, items: [item, ...store.items] };
 }
@@ -2037,11 +2229,12 @@ export function addHealEntry(
   store: HealStoreV1,
   entry: Omit<
     HealEntry,
-    "id" | "createdAt" | "perspectives" | "exerciseId" | "letterTo"
+    "id" | "createdAt" | "perspectives" | "exerciseId" | "letterTo" | "letterSource"
   > & {
     perspectives?: HealPerspective[];
     exerciseId?: string | null;
     letterTo?: string | null;
+    letterSource?: "user" | "ai" | null;
   },
 ): { store: HealStoreV1; entry: HealEntry } {
   const row: HealEntry = {
@@ -2052,6 +2245,7 @@ export function addHealEntry(
     exerciseId: entry.exerciseId ?? null,
     text: entry.text,
     letterTo: entry.letterTo?.trim() || null,
+    letterSource: entry.letterSource ?? null,
     perspectives: entry.perspectives ?? [],
     createdAt: nowIso(),
   };
@@ -2155,11 +2349,19 @@ export function moodNeedsStillRight(
   itemId: string,
   now = Date.now(),
 ): boolean {
+  // No stale prompt — held value stands until the user moves the slider
+  // (consciously-heal-no-stale-journal-links-v2).
+  void store;
+  void itemId;
+  void now;
+  return false;
+  /* Was: show "Still right?" after 14 days without a change/confirm.
   if (!latestCheckin(store, itemId)) return false;
   const at = lastMoodTouchAt(store, itemId);
   if (!at) return false;
   const days = (now - Date.parse(at)) / 86400000;
   return days > 14;
+  */
 }
 
 export function confirmHealMood(
@@ -2539,8 +2741,68 @@ export function addHealAction(
     checkinId: null,
     journalEntryId: null,
     trackerParentId: siblings[0]?.trackerParentId ?? null,
+    when: "this_week",
+    destination: null,
   };
   return { ...store, actions: [...store.actions, row] };
+}
+
+/** Tick / untick a next step (consciously-heal-journal-steps). */
+export function toggleHealActionDone(
+  store: HealStoreV1,
+  actionId: string,
+): HealStoreV1 {
+  const action = store.actions.find((a) => a.id === actionId);
+  if (!action) return store;
+  if (action.done) {
+    let next = patchHealAction(store, actionId, {
+      done: false,
+      doneAt: null,
+      feelAfter: null,
+      checkinId: null,
+    });
+    next = removeSmallWinForAction(next, actionId);
+    return next;
+  }
+  const doneAt = nowIso();
+  let next = patchHealAction(store, actionId, {
+    done: true,
+    doneAt,
+  });
+  next = upsertSmallWinFromAction(next, actionId, doneAt);
+  return next;
+}
+
+/** Remove all ticked next steps for an item. */
+export function clearDoneHealActions(
+  store: HealStoreV1,
+  itemId: string,
+): HealStoreV1 {
+  const doneIds = new Set(
+    store.actions
+      .filter((row) => row.itemId === itemId && row.done)
+      .map((row) => row.id),
+  );
+  return {
+    ...store,
+    actions: store.actions.filter(
+      (row) => !(row.itemId === itemId && row.done),
+    ),
+    smallWins: (store.smallWins ?? []).filter(
+      (w) => !(w.fromActionId && doneIds.has(w.fromActionId)),
+    ),
+  };
+}
+
+/** Tracker item ids that belonged to done steps about to be cleared. */
+export function doneHealActionTrackerIds(
+  store: HealStoreV1,
+  itemId: string,
+): string[] {
+  return store.actions
+    .filter((row) => row.itemId === itemId && row.done && row.trackerItemId)
+    .map((row) => row.trackerItemId!)
+    .filter(Boolean);
 }
 
 export function addHealActions(
@@ -2563,6 +2825,7 @@ export function deleteHealAction(store: HealStoreV1, actionId: string): HealStor
   return {
     ...store,
     actions: store.actions.filter((row) => row.id !== actionId),
+    smallWins: (store.smallWins ?? []).filter((w) => w.fromActionId !== actionId),
   };
 }
 
@@ -2587,10 +2850,21 @@ export function patchHealAction(
   actionId: string,
   patch: Partial<HealAction>,
 ): HealStoreV1 {
-  return {
+  let next: HealStoreV1 = {
     ...store,
-    actions: store.actions.map((row) => (row.id === actionId ? { ...row, ...patch, id: row.id } : row)),
+    actions: store.actions.map((row) =>
+      row.id === actionId ? { ...row, ...patch, id: row.id } : row,
+    ),
   };
+  if (typeof patch.text === "string") {
+    next = {
+      ...next,
+      smallWins: (next.smallWins ?? []).map((w) =>
+        w.fromActionId === actionId ? { ...w, text: patch.text!.trim() } : w,
+      ),
+    };
+  }
+  return next;
 }
 
 /** Mark a next step done and attach check-in metadata. */
@@ -2607,13 +2881,118 @@ export function completeHealNextStep(
     .reverse()
     .find((c) => c.itemId === action.itemId);
   const checkinId = checkin?.id ?? null;
+  const doneAt = nowIso();
   next = patchHealAction(next, actionId, {
     done: true,
-    doneAt: nowIso(),
+    doneAt,
     feelAfter: score,
     checkinId,
   });
+  next = upsertSmallWinFromAction(next, actionId, doneAt);
   return { store: next, checkinId };
+}
+
+export function smallWinsForItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealSmallWin[] {
+  return (store.smallWins ?? [])
+    .filter((w) => w.itemId === itemId)
+    .slice()
+    .sort((a, b) => b.at.localeCompare(a.at) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export function addHealSmallWin(
+  store: HealStoreV1,
+  itemId: string,
+  text: string,
+  at: string,
+): { store: HealStoreV1; win: HealSmallWin } {
+  const win: HealSmallWin = {
+    id: newHealId("win"),
+    itemId,
+    text: text.trim(),
+    at,
+    fromActionId: null,
+    createdAt: nowIso(),
+  };
+  return {
+    store: { ...store, smallWins: [...(store.smallWins ?? []), win] },
+    win,
+  };
+}
+
+export function patchHealSmallWin(
+  store: HealStoreV1,
+  winId: string,
+  patch: Partial<Pick<HealSmallWin, "text" | "at">>,
+): HealStoreV1 {
+  return {
+    ...store,
+    smallWins: (store.smallWins ?? []).map((w) =>
+      w.id === winId
+        ? {
+            ...w,
+            ...patch,
+            text: patch.text != null ? patch.text.trim() : w.text,
+            id: w.id,
+          }
+        : w,
+    ),
+  };
+}
+
+export function deleteHealSmallWin(
+  store: HealStoreV1,
+  winId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    smallWins: (store.smallWins ?? []).filter((w) => w.id !== winId),
+  };
+}
+
+function removeSmallWinForAction(
+  store: HealStoreV1,
+  actionId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    smallWins: (store.smallWins ?? []).filter(
+      (w) => w.fromActionId !== actionId,
+    ),
+  };
+}
+
+function upsertSmallWinFromAction(
+  store: HealStoreV1,
+  actionId: string,
+  at: string,
+): HealStoreV1 {
+  const action = store.actions.find((a) => a.id === actionId);
+  if (!action) return store;
+  const text = (action.textOwn?.trim() || action.text).trim();
+  if (!text) return store;
+  const existing = (store.smallWins ?? []).find(
+    (w) => w.fromActionId === actionId,
+  );
+  if (existing) {
+    return {
+      ...store,
+      smallWins: (store.smallWins ?? []).map((w) =>
+        w.id === existing.id ? { ...w, text, at } : w,
+      ),
+    };
+  }
+  const win: HealSmallWin = {
+    id: newHealId("win"),
+    itemId: action.itemId,
+    text,
+    at,
+    fromActionId: actionId,
+    createdAt: nowIso(),
+  };
+  return { ...store, smallWins: [...(store.smallWins ?? []), win] };
 }
 
 export function healItemForObstacle(

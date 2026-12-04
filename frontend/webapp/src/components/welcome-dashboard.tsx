@@ -97,10 +97,14 @@ import {
 } from "@/lib/heal-store";
 import { healTypeLabel } from "@/lib/heal-copy";
 import { healItemHref, lifeAreaHref } from "@/lib/entity-href";
+import {
+  lifeAreaCardGradient,
+  lifeAreaColorToken,
+} from "@/lib/ideate-life-area-colors";
 
 const JOURNAL_PREVIEW_LS = "mm_home_journal_show_previews_v1";
 
-const LIFE_AREA_DASH_TINTS = ["#E7D3AE", "#EBDFC8", "#DCC39A", "#E3CFAA"] as const;
+/* Was: shared sand tints LIFE_AREA_DASH_TINTS — now per-area colour tokens. */
 
 function greetingName(): string {
   const raw = getMedimadeSessionDisplayName()?.trim();
@@ -445,16 +449,9 @@ export function WelcomeDashboard() {
     .filter((m) => !isLibraryStoryItem(m) && m.s3Key !== ready?.s3Key)
     .slice(0, 2);
   const recentJournal = journalEntries.filter((entry) => !isGratitudeEntry(entry)).slice(0, 3);
-  const lifeAreaTint = useMemo(() => {
-    const ordered = [...dreams].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    const map = new Map<string, string>();
-    ordered.forEach((dream, index) => {
-      map.set(dream.id, LIFE_AREA_DASH_TINTS[index % LIFE_AREA_DASH_TINTS.length] ?? LIFE_AREA_DASH_TINTS[0]);
-    });
-    return map;
-  }, [dreams]);
+  /* Was: sand tint map by creation order — cards now use dream.colorId.
+  const lifeAreaTint = useMemo(() => { … }, [dreams]);
+  */
   const showManifestStoryRow =
     Boolean(storyPlacement) && topSlotKind !== "story";
 
@@ -719,29 +716,66 @@ export function WelcomeDashboard() {
           className="md:col-span-2"
           action={<OutlineGo href="/manifest" label="Open Manifest" short="Open" />}
         >
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-            <div className="flex min-w-0 flex-col gap-2">
-              <span className="text-[13px] text-muted">Your vision board</span>
-              {visionItems.length === 0 ? (
-                <Link href="/manifest/vision-board" className="text-[14px] font-medium text-accent-link">Start your vision board →</Link>
-              ) : (
-                <SwipeRow className="-mr-5 flex gap-2.5 overflow-x-auto pr-5 md:mr-0 md:grid md:grid-cols-4 md:overflow-visible md:pr-0">
-                  {visionItems.map((item) => (
-                    <Link key={item.id} href="/manifest/vision-board" className="h-[90px] w-[120px] shrink-0 overflow-hidden rounded-xl md:h-[86px] md:w-auto" style={{ background: item.color || "var(--accent-soft)" }}>
-                      {item.imageUrl ? <img src={item.imageUrl} alt={item.label || ""} className="h-full w-full object-cover" /> : null}
-                    </Link>
-                  ))}
-                </SwipeRow>
-              )}
-            </div>
-            <div className="flex min-w-0 flex-col gap-2">
-              <span className="text-[13px] text-muted">Your story</span>
-              {storyPlacement ? (
-                <DashboardStoryManifestRow placement={storyPlacement} firstName={storyFirstName} onPlay={playStory} compact />
-              ) : (
-                <Link href="/manifest/story" className="text-[14px] font-medium text-accent-link">Write your story →</Link>
-              )}
-            </div>
+          {/* Order: story → VB → life areas → values → actions
+              (consciously-lifearea-colours-heal-guides-v2). Statement stays in Today hero. */}
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="text-[13px] text-muted">Your story</span>
+            {storyPlacement ? (
+              <DashboardStoryManifestRow placement={storyPlacement} firstName={storyFirstName} onPlay={playStory} compact />
+            ) : (
+              <Link href="/manifest/story" className="text-[14px] font-medium text-accent-link">Write your story →</Link>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="text-[13px] text-muted">Your vision board</span>
+            {visionItems.length === 0 ? (
+              <Link href="/manifest/vision-board" className="text-[14px] font-medium text-accent-link">Start your vision board →</Link>
+            ) : (
+              <SwipeRow className="-mr-5 flex gap-2.5 overflow-x-auto pr-5 md:mr-0 md:grid md:grid-cols-4 md:overflow-visible md:pr-0">
+                {visionItems.map((item) => (
+                  <Link key={item.id} href="/manifest/vision-board" className="h-[90px] w-[120px] shrink-0 overflow-hidden rounded-xl md:h-[86px] md:w-auto" style={{ background: item.color || "var(--accent-soft)" }}>
+                    {item.imageUrl ? <img src={item.imageUrl} alt={item.label || ""} className="h-full w-full object-cover" /> : null}
+                  </Link>
+                ))}
+              </SwipeRow>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] text-muted">Your life areas</span>
+            {lifeAreas.length === 0 ? (
+              <Link href="/manifest?new=1" className="text-[14px] font-medium text-accent-link">Map your life areas →</Link>
+            ) : (
+              <SwipeRow className={`-mr-5 flex gap-3 overflow-x-auto pb-1 pr-5 md:mr-0 md:pr-0 ${lifeAreas.length <= 4 ? "md:overflow-visible" : ""}`}>
+                  {lifeAreas.map((row) => {
+                    const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
+                    const token = lifeAreaColorToken(row.dream.colorId);
+                    return (
+                      <Link
+                        key={row.dream.id}
+                        href={lifeAreaHref(row.dream)}
+                        className={`relative flex w-[170px] shrink-0 flex-col gap-1.5 overflow-hidden rounded-[14px] px-3.5 py-3 ${lifeAreas.length <= 4 ? "md:w-auto md:min-w-0 md:flex-1" : "md:w-[220px]"}`}
+                        style={{ background: lifeAreaCardGradient(row.dream.colorId) }}
+                      >
+                        <span className="relative z-[1] font-display text-[17px] text-foreground md:text-[18px]">{row.dream.title.trim() || "Untitled"}</span>
+                        {row.doingTitle ? (
+                          <span className="relative z-[1] line-clamp-2 text-[12.5px] text-foreground">
+                            <span style={{ color: token.deep }}>Doing:</span>{" "}
+                            <span className="font-semibold">{row.doingTitle}</span>
+                          </span>
+                        ) : (
+                          <span className="relative z-[1] text-[12.5px]" style={{ color: token.deep }}>
+                            Choose what you&apos;re on
+                          </span>
+                        )}
+                        <span className="relative z-[1] mt-auto h-1 overflow-hidden rounded-full bg-[rgba(15,27,45,0.12)]">
+                          <span className="block h-1 rounded-full" style={{ width: `${pct}%`, background: token.deep }} />
+                        </span>
+                        <span className="relative z-[1] text-[11.5px]" style={{ color: token.deep }}>{row.done} of {row.total}</span>
+                      </Link>
+                    );
+                  })}
+              </SwipeRow>
+            )}
           </div>
           {values.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -753,42 +787,6 @@ export function WelcomeDashboard() {
               </div>
             </div>
           ) : null}
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] text-muted">Your life areas</span>
-            {lifeAreas.length === 0 ? (
-              <Link href="/manifest?new=1" className="text-[14px] font-medium text-accent-link">Map your life areas →</Link>
-            ) : (
-              <SwipeRow className={`-mr-5 flex gap-3 overflow-x-auto pb-1 pr-5 md:mr-0 md:pr-0 ${lifeAreas.length <= 4 ? "md:overflow-visible" : ""}`}>
-                  {lifeAreas.map((row) => {
-                    const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
-                    return (
-                      <Link
-                        key={row.dream.id}
-                        href={lifeAreaHref(row.dream)}
-                        className={`flex w-[170px] shrink-0 flex-col gap-1.5 rounded-[14px] px-3.5 py-3 ${lifeAreas.length <= 4 ? "md:w-auto md:min-w-0 md:flex-1" : "md:w-[220px]"}`}
-                        style={{ background: lifeAreaTint.get(row.dream.id) ?? LIFE_AREA_DASH_TINTS[0] }}
-                      >
-                        <span className="font-display text-[17px] text-foreground md:text-[18px]">{row.dream.title.trim() || "Untitled"}</span>
-                        {row.doingTitle ? (
-                          <span className="line-clamp-2 text-[12.5px] text-foreground">
-                            <span className="text-[#4A4652]">Doing:</span>{" "}
-                            <span className="font-semibold">{row.doingTitle}</span>
-                          </span>
-                        ) : (
-                          <span className="text-[12.5px] text-[#4A4652]">
-                            Choose what you're on
-                          </span>
-                        )}
-                        <span className="mt-auto h-1 overflow-hidden rounded-full bg-[rgba(15,27,45,0.1)]">
-                          <span className="block h-1 rounded-full bg-[#8A6424]" style={{ width: `${pct}%` }} />
-                        </span>
-                        <span className="text-[11.5px] text-[#4A4652]">{row.done} of {row.total}</span>
-                      </Link>
-                    );
-                  })}
-              </SwipeRow>
-            )}
-          </div>
           <div className="mt-auto flex flex-wrap gap-2 pt-1">
             <MistLink href="/manifest/tracker?add=1">Add a goal</MistLink>
             <OutlineGo href="/manifest/vision-board?add=1" label="Add to vision board" plain />

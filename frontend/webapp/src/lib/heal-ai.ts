@@ -117,6 +117,52 @@ export async function healFriendSwap(input: {
   return text || null;
 }
 
+/** Write a hard-day letter from the item context (consciously-heal-hard-day-letter). */
+export async function healHardDayLetterWrite(input: {
+  type: HealType;
+  title: string;
+  sensitive?: boolean;
+  context: string;
+}): Promise<string | null> {
+  const data = await postHeal("/heal/ai", {
+    action: "hard-day-letter-write",
+    ...input,
+  });
+  const text = data && typeof data.text === "string" ? data.text.trim() : "";
+  return text || null;
+}
+
+export type HealGentlerLine = { original: string; kinder: string };
+
+/** Flag self-harsh lines and kinder rewrites (user-written hard-day letters only). */
+export async function healHardDayGentler(input: {
+  type: HealType;
+  title: string;
+  text: string;
+}): Promise<HealGentlerLine[]> {
+  const data = await postHeal("/heal/ai", {
+    action: "hard-day-letter-gentler",
+    ...input,
+  });
+  if (!data || !Array.isArray(data.lines)) return [];
+  const out: HealGentlerLine[] = [];
+  for (const row of data.lines) {
+    if (!row || typeof row !== "object") continue;
+    const original =
+      typeof (row as { original?: unknown }).original === "string"
+        ? (row as { original: string }).original.trim()
+        : "";
+    const kinder =
+      typeof (row as { kinder?: unknown }).kinder === "string"
+        ? (row as { kinder: string }).kinder.trim()
+        : "";
+    if (original && kinder && kinder !== original) {
+      out.push({ original, kinder });
+    }
+  }
+  return out;
+}
+
 export type HealFindThoughtCard = {
   name: string;
   thought: string;
@@ -172,6 +218,11 @@ export type HealFindThoughtCoverageDetail = Partial<
   Record<HealFindThoughtCoverageKey, { covered: boolean; extract: string }>
 >;
 
+export type HealPageSensitivity =
+  | "sensitive"
+  | "not_sensitive"
+  | "unsure";
+
 export type HealPracticeChatResult = {
   reply: string;
   done: boolean;
@@ -185,6 +236,8 @@ export type HealPracticeChatResult = {
   inferredKind: string | null;
   /** Carrying-it page decision (may be true before the confirm card). */
   sensitive?: boolean;
+  /** Three-way page decision (consciously-heal-your-page). */
+  pageSensitivity?: HealPageSensitivity | null;
   carryingKind?: string | null;
 };
 
@@ -317,10 +370,22 @@ export async function healPracticeChat(input: {
   const card = parseFindThoughtCard(data.card);
   const carryingKind =
     typeof data.carryingKind === "string" ? data.carryingKind.trim() : "";
+  const pageRaw =
+    typeof data.pageSensitivity === "string"
+      ? data.pageSensitivity.trim().toLowerCase()
+      : "";
+  const pageSensitivity: HealPageSensitivity | null =
+    pageRaw === "sensitive" ||
+    pageRaw === "not_sensitive" ||
+    pageRaw === "unsure"
+      ? pageRaw
+      : null;
   const sensitive =
-    data.sensitive === true ||
-    card?.sensitive === true ||
-    Boolean(carryingKind);
+    pageSensitivity === "sensitive" ||
+    (pageSensitivity == null &&
+      (data.sensitive === true ||
+        card?.sensitive === true ||
+        Boolean(carryingKind)));
   return {
     reply,
     done: data.done === true,
@@ -333,6 +398,9 @@ export async function healPracticeChat(input: {
     coverageDetail: parseCoverageDetail(data.coverageDetail),
     inferredKind: inferred || null,
     sensitive,
+    pageSensitivity:
+      pageSensitivity ??
+      (sensitive ? "sensitive" : "not_sensitive"),
     carryingKind: carryingKind || card?.carryingKind || null,
   };
 }

@@ -7,18 +7,17 @@ import { entriesForHealTheme, scoreToContinuumIndex } from "@/lib/heal-deeper";
 import {
   checkinsForItem,
   formatHealDate,
-  moodConfirmsForItem,
   qualityCheckinsForItem,
   qualityLabel,
   qualityStateHistoryFor,
   type HealCheckin,
   type HealItem,
-  type HealMoodConfirm,
   type HealQualityAnswer,
   type HealQualityStateChange,
   type HealStoreV1,
   type QualityFeelingState,
 } from "@/lib/heal-store";
+// Was: moodConfirmsForItem / HealMoodConfirm for chart confirms.
 import { journalEntryDateIso } from "@/lib/journal-storage";
 
 export type HealInsightsRangeId =
@@ -76,6 +75,9 @@ export function moodEventsForItem(
     score: c.score,
     note: c.note,
   }));
+  // Confirmed events stay in store but are ignored for chart/line
+  // (consciously-heal-no-stale-journal-links-v2).
+  /* Was: include moodConfirms as hollow "confirm" dots.
   const confirms = moodConfirmsForItem(store, itemId).map((c) => ({
     at: c.createdAt,
     mood: checkinMoodPoint(c.score),
@@ -86,6 +88,8 @@ export function moodEventsForItem(
   return [...changes, ...confirms].sort(
     (a, b) => Date.parse(a.at) - Date.parse(b.at),
   );
+  */
+  return changes.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 export function moodEventsInRange(
@@ -116,13 +120,25 @@ export function availableInsightRanges(
   return out;
 }
 
-/** Shortest shown range that covers the data (not All). */
+/**
+ * Default chart range from data span (consciously-heal-steps-tracker-fix-v2).
+ * More than a month of data → Month; a month or less → Week.
+ * Was: largest shown range other than All (chart-inline-lost-hero).
+ * Was before that: shortest (Week).
+ */
 export function defaultInsightRange(
   ranges: HealInsightsRangeId[],
 ): HealInsightsRangeId {
-  const withoutAll = ranges.filter((r) => r !== "all");
-  if (!withoutAll.length) return "all";
-  return withoutAll[0]!;
+  // availableInsightRanges adds "3months" only when span > one month.
+  if (
+    (ranges.includes("3months") || ranges.includes("year")) &&
+    ranges.includes("month")
+  ) {
+    return "month";
+  }
+  if (ranges.includes("week")) return "week";
+  if (ranges.includes("all")) return "all";
+  return ranges[0] ?? "week";
 }
 
 export function insightRangePhrase(range: HealInsightsRangeId): string {
@@ -138,6 +154,98 @@ export function insightRangePhrase(range: HealInsightsRangeId): string {
     case "all":
       return "All time";
   }
+}
+
+/** Phrase inside net-change copy, e.g. "the last 3 months". */
+export function insightRangeNetPhrase(range: HealInsightsRangeId): string {
+  switch (range) {
+    case "week":
+      return "the last week";
+    case "month":
+      return "the last month";
+    case "3months":
+      return "the last 3 months";
+    case "year":
+      return "the last year";
+    case "all":
+      return "all time";
+  }
+}
+
+/** True when we have a single value — show note, no connecting line. */
+export function moodHasSingleValue(events: MoodEvent[]): boolean {
+  return events.filter((e) => e.kind === "change").length === 1;
+}
+
+/**
+ * Chart x-window.
+ * - Single value total (new user): first at left, selected range ahead with
+ *   faint empty days (consciously-heal-journal-steps).
+ * - With history: trailing window ending now; held value carries into the
+ *   range (consciously-heal-chart-inline-lost-hero).
+ */
+export function moodChartWindow(
+  range: HealInsightsRangeId,
+  events: MoodEvent[],
+  now = Date.now(),
+): { min: number; max: number } {
+  if (!events.length) {
+    if (range === "all") return { min: now - RANGE_MS.week, max: now };
+    return { min: now - RANGE_MS[range], max: now };
+  }
+  // New-user / single value: pin first to the left, empty days ahead.
+  if (moodHasSingleValue(events)) {
+    const firstAt = Math.min(...events.map((e) => Date.parse(e.at)));
+    if (range === "all") {
+      return { min: firstAt, max: Math.max(now, firstAt + RANGE_MS.week) };
+    }
+    return { min: firstAt, max: firstAt + RANGE_MS[range] };
+  }
+  // History: last N days (or all) ending today.
+  if (range === "all") {
+    const firstAt = Math.min(...events.map((e) => Date.parse(e.at)));
+    return { min: firstAt, max: now };
+  }
+  return { min: now - RANGE_MS[range], max: now };
+}
+
+/**
+ * Events to plot for a range, with hold carried into the window start.
+ */
+export function moodSeriesForRange(
+  events: MoodEvent[],
+  range: HealInsightsRangeId,
+  now = Date.now(),
+): MoodEvent[] {
+  if (!events.length) return [];
+  if (moodHasSingleValue(events)) return events;
+
+  const { min, max } = moodChartWindow(range, events, now);
+  const inWindow = events.filter((e) => {
+    const t = Date.parse(e.at);
+    return t >= min && t <= max;
+  });
+  const before = events.filter((e) => Date.parse(e.at) < min);
+  const prior = before.length ? before[before.length - 1]! : null;
+  const series: MoodEvent[] = [];
+  if (prior) {
+    series.push({
+      ...prior,
+      at: new Date(min).toISOString(),
+    });
+  }
+  for (const e of inWindow) {
+    // Avoid duplicating a point already placed at min via carry.
+    if (
+      prior &&
+      Math.abs(Date.parse(e.at) - min) < 1000 &&
+      e.mood === prior.mood
+    ) {
+      continue;
+    }
+    series.push(e);
+  }
+  return series;
 }
 
 export function formatInsightDay(iso: string): string {
@@ -167,39 +275,30 @@ export function buildMoodStepSegments(
     mood: e.mood,
     kind: e.kind,
   }));
-  const segments: MoodStepSegment[] = [];
-  let current: Array<{ at: number; mood: number }> = [];
+  // Held values carry forward flat to rangeEnd — no gap breaks
+  // (consciously-heal-chart-inline-lost-hero).
+  /* Was: break the polyline after >14 days without a touch. */
+  const points: Array<{ at: number; mood: number }> = [];
   let lastAt = markers[0]!.at;
   let lastMood = markers[0]!.mood;
-  current.push({ at: lastAt, mood: lastMood });
+  points.push({ at: lastAt, mood: lastMood });
 
   for (let i = 1; i < markers.length; i++) {
     const m = markers[i]!;
-    const gapDays = (m.at - lastAt) / 86400000;
-    if (gapDays > 14) {
-      // Hold flat until 14 days after last touch, then break.
-      const holdEnd = lastAt + 14 * 86400000;
-      current.push({ at: holdEnd, mood: lastMood });
-      segments.push({ points: current });
-      current = [{ at: m.at, mood: m.mood }];
-    } else if (m.mood !== lastMood) {
-      current.push({ at: m.at, mood: lastMood });
-      current.push({ at: m.at, mood: m.mood });
+    if (m.mood !== lastMood) {
+      points.push({ at: m.at, mood: lastMood });
+      points.push({ at: m.at, mood: m.mood });
     } else {
-      current.push({ at: m.at, mood: lastMood });
+      points.push({ at: m.at, mood: lastMood });
     }
     lastAt = m.at;
     lastMood = m.mood;
   }
 
-  const sinceLast = (rangeEnd - lastAt) / 86400000;
-  if (sinceLast > 14) {
-    current.push({ at: lastAt + 14 * 86400000, mood: lastMood });
-  } else if (rangeEnd > lastAt) {
-    current.push({ at: rangeEnd, mood: lastMood });
+  if (rangeEnd > lastAt) {
+    points.push({ at: rangeEnd, mood: lastMood });
   }
-  if (current.length) segments.push({ points: current });
-  return { segments, markers };
+  return { segments: [{ points }], markers };
 }
 
 export function netChangeLine(
@@ -208,14 +307,15 @@ export function netChangeLine(
   now = Date.now(),
 ): string | null {
   const allChanges = events.filter((e) => e.kind === "change");
+  // Need two or more values before a line / net change (heal-journal-steps).
   if (allChanges.length < 2) return null;
-  const inRange = moodEventsInRange(events, range, now);
-  if (!inRange.length) return null;
-  const a = inRange[0]!.mood;
-  const b = inRange[inRange.length - 1]!.mood;
+  const series = moodSeriesForRange(events, range, now);
+  if (series.length < 1) return null;
+  const a = series[0]!.mood;
+  const b = series[series.length - 1]!.mood;
   const delta = b - a;
   const signed = delta > 0 ? `+${delta}` : `${delta}`;
-  return `Net change ${a} to ${b} (${signed})`;
+  return `Net change over ${insightRangeNetPhrase(range)}: ${a} to ${b} (${signed})`;
 }
 
 export const MOOD_EMPTY_NOTE =

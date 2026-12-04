@@ -11,6 +11,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  APP_OVERLAY_PANEL_MOTION_CLASS,
+  APP_OVERLAY_SCRIM_CLASS,
+  overlayDurationClass,
+  useOverlayEnterExit,
+} from "@/hooks/use-overlay-enter-exit";
+import {
   AmbitionAimBar,
   RaiseLevelDial,
   RaiseLineDial,
@@ -695,6 +701,18 @@ export function BottomSheet({
   top,
   footer,
   children,
+  /**
+   * `eyebrow` — gold uppercase + sparkle + × (Raise / legacy Heal sheets).
+   * `plain` — semibold title only; dismiss via backdrop / Escape / swipe
+   * (consciously-heal-check-in-sheet-fix).
+   */
+  titleStyle = "eyebrow",
+  /**
+   * `stretch` — fills from `top` to the bottom (legacy).
+   * `fit` — height follows content, capped at ~90dvh; middle scrolls
+   * (consciously-heal-check-in-sheet-fix-2).
+   */
+  heightMode = "stretch",
 }: {
   open: boolean;
   onClose: () => void;
@@ -703,49 +721,91 @@ export function BottomSheet({
   top: number;
   footer?: ReactNode;
   children: ReactNode;
+  titleStyle?: "eyebrow" | "plain";
+  heightMode?: "stretch" | "fit";
 }) {
-  if (!open) return null;
-  return (
-    <div
-      className="fixed inset-0 z-[210] bg-overlay/45 backdrop-blur-[2px]"
-      onClick={onClose}
-    >
+  const { mounted, entered } = useOverlayEnterExit(open, "bottom");
+  const motionMs = overlayDurationClass(entered, "bottom");
+
+  useEffect(() => {
+    if (!mounted) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mounted, onClose]);
+
+  if (!mounted || typeof document === "undefined") return null;
+
+  const fit = heightMode === "fit";
+  const sheet = (
+    <div className="fixed inset-0 z-[210]">
+      {/* Light scrim; bottom sheets enter ~220ms, exit ~150ms. */}
+      <button
+        type="button"
+        aria-label="Close"
+        className={`absolute inset-0 cursor-pointer ${APP_OVERLAY_SCRIM_CLASS} ${motionMs} ${
+          entered ? "opacity-100" : "opacity-0"
+        }`}
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-border bg-card"
-        style={{ top: `min(${top}px, ${Math.round(top / 8)}dvh)` }}
+        className={`absolute inset-x-0 bottom-0 flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-border bg-card shadow-[0_-12px_40px_rgb(15_27_45_/_0.18)] ${APP_OVERLAY_PANEL_MOTION_CLASS} ${motionMs} ${
+          fit ? "max-h-[90dvh]" : ""
+        } ${entered ? "translate-y-0" : "translate-y-full"}`}
+        style={
+          fit
+            ? undefined
+            : { top: `min(${top}px, ${Math.round(top / 8)}dvh)` }
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-center pt-2.5" aria-hidden>
+        <div className="flex shrink-0 justify-center pt-2.5" aria-hidden>
           <span className="h-1 w-10 rounded-full bg-border" />
         </div>
-        <div className="flex items-center gap-2 px-[18px] pb-3 pt-3">
-          <Sparkles className="h-4 w-4 text-accent-link" aria-hidden />
-          <span className="font-ui text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
-            {title}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="ml-auto inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:text-foreground"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {titleStyle === "plain" ? (
+          <div className="shrink-0 px-[18px] pb-2 pt-3">
+            <h2 className="text-[17px] font-semibold text-foreground">{title}</h2>
+          </div>
+        ) : (
+          <div className="flex shrink-0 items-center gap-2 px-[18px] pb-3 pt-3">
+            <Sparkles className="h-4 w-4 text-accent-link" aria-hidden />
+            <span className="font-ui text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-link">
+              {title}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="ml-auto inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
+        <div
+          className={`min-h-0 overflow-y-auto overscroll-contain ${
+            fit ? "" : "flex-1"
+          }`}
+        >
           {children}
         </div>
         {footer ? (
-          <div className="flex gap-2 border-t border-border px-[18px] pb-4 pt-3">
+          <div className="flex shrink-0 gap-2 border-t border-border px-[18px] pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
             {footer}
           </div>
         ) : null}
       </div>
     </div>
   );
+
+  // Portal to body so the dim + sheet sit above header / tab bar stacking
+  // contexts (consciously-heal-check-in-sheet-fix-2).
+  return createPortal(sheet, document.body);
 }
 
 export function RaiseCeilingPlacement({

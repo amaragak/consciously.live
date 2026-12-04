@@ -632,7 +632,9 @@ export function HealLettersListPage({
 }) {
   void onStore;
   const letters = entriesForItem(store, item.id)
-    .filter((e) => e.kind === "letter")
+    .filter(
+      (e) => e.kind === "letter" && e.promptKey !== "hard_day_letter",
+    )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return (
@@ -719,7 +721,9 @@ export function unsentLetterStatusLine(
   store: HealStoreV1,
   itemId: string,
 ): string {
-  const letters = entriesForItem(store, itemId).filter((e) => e.kind === "letter");
+  const letters = entriesForItem(store, itemId).filter(
+    (e) => e.kind === "letter" && e.promptKey !== "hard_day_letter",
+  );
   if (!letters.length) return "Private, never sent";
   const latest = [...letters].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),

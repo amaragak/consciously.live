@@ -18,11 +18,15 @@ import {
   ZoomIn,
   ArrowUpRight,
 } from "lucide-react";
-import { lifeAreaHref, lifeAreaTrackerItemHref } from "@/lib/entity-href";
+import { healItemHrefById, lifeAreaHref, lifeAreaTrackerItemHref } from "@/lib/entity-href";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { MIST, OUTLINE, ProgressBar } from "@/components/plan/life-area/kit";
+import {
+  formatFocusDuration,
+  focusWeekTotalsForLifeArea,
+} from "@/components/plan/manifesto-focus-card";
 import { queueTrackerFocus } from "@/lib/focus-ideate-link";
 import { openAssistantChatFab } from "@/lib/assistant-chat-launch";
 import { useMvpFlags } from "@/lib/mvp-flags";
@@ -30,10 +34,19 @@ import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import {
+  FOCUS_SESSION_HISTORY_CHANGED,
+} from "@/lib/focus-session-history";
 import { loadIdeateStore, saveIdeateStore } from "@/lib/plan-ideate-store";
 import type { PlanDream } from "@/lib/plan-dreams";
 import { streamPlanCoachReply } from "@/lib/plan-claude";
 import { startLifeAreaMeditation } from "@/lib/life-area-card-actions";
+import {
+  mirrorTrackerDeleteToHeal,
+  mirrorTrackerDoneToHeal,
+  mirrorTrackerTitleToHeal,
+} from "@/lib/heal-next-steps";
+import { loadHealStore, saveHealStore } from "@/lib/heal-store";
 import {
   addTrackerItem,
   childrenOf,
@@ -368,6 +381,7 @@ export function LifeAreaTracker({
   const [suggesting, setSuggesting] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [focusTick, setFocusTick] = useState(0);
 
   useEffect(() => {
     const store = loadIdeateStore();
@@ -376,6 +390,18 @@ export function LifeAreaTracker({
       onRefresh();
     }
   }, [dream.id, onRefresh]);
+
+  useEffect(() => {
+    const sync = () => setFocusTick((n) => n + 1);
+    window.addEventListener("focus", sync);
+    window.addEventListener("storage", sync);
+    window.addEventListener(FOCUS_SESSION_HISTORY_CHANGED, sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(FOCUS_SESSION_HISTORY_CHANGED, sync);
+    };
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -530,12 +556,18 @@ export function LifeAreaTracker({
     const title = value.trim();
     if (!title) {
       mutate((current) => deleteTrackerItem(current, item.id));
+      if (item.sourceHealActionId) {
+        saveHealStore(mirrorTrackerDeleteToHeal(loadHealStore(), item.id));
+      }
       setEditing(null);
       setEditingMode(null);
       setGrabId(null);
       return false;
     }
     mutate((current) => patchTrackerItem(current, item.id, { title }));
+    if (item.sourceHealActionId) {
+      saveHealStore(mirrorTrackerTitleToHeal(loadHealStore(), item.id, title));
+    }
     if (next === "sibling") addItem(item.parentId, item.id);
     else if (next === "close") {
       setEditing(null);
@@ -685,8 +717,52 @@ export function LifeAreaTracker({
   const indent = narrow ? 16 : 24;
   const indentCap = narrow ? 3 : 4;
 
+  const focusWeek = useMemo(() => {
+    void focusTick;
+    return focusWeekTotalsForLifeArea(dream.id);
+  }, [dream.id, focusTick]);
+  const focusWeekLine = `This week in ${dream.title}: ${focusWeek.sessions} session${
+    focusWeek.sessions === 1 ? "" : "s"
+  } · ${formatFocusDuration(focusWeek.totalSec)}`;
+
+  function startAreaFocusSession() {
+    const open = areaItems.filter((item) => item.status !== "done");
+    const rows = (open.length ? open : areaItems).map((item) => ({
+      id: item.id,
+      title: item.title,
+      lifeAreaId: item.lifeAreaId,
+      done: item.status === "done",
+    }));
+    if (!rows.length) {
+      navigate(
+        queueTrackerFocus([
+          {
+            id: `area-focus-${dream.id}`,
+            title: dream.title,
+            lifeAreaId: dream.id,
+          },
+        ]),
+      );
+      return;
+    }
+    navigate(queueTrackerFocus(rows));
+  }
+
   return (
     <div className="flex flex-col gap-3" onKeyDown={(event) => { if (event.key === "Escape") setSelected([]); }}>
+      {/* Focus start — above tracker card (consciously-manifest-order-focus-vb). */}
+      <div className="flex flex-col gap-1.5">
+        <button
+          type="button"
+          onClick={startAreaFocusSession}
+          className="accent-fill-gradient inline-flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent"
+        >
+          <Timer className="size-3.5" strokeWidth={2} aria-hidden />
+          Start focus session
+        </button>
+        <p className="text-[13px] text-muted">{focusWeekLine}</p>
+      </div>
+
       {zoomNode ? (
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -827,7 +903,13 @@ export function LifeAreaTracker({
               const ok = window.confirm(`Mark ${plural(kids.length + 1, "item", "items")} done?`);
               if (!ok) return;
             }
+            const willDone = item.status !== "done";
             mutate((current) => toggleTrackerDone(current, item.id));
+            if (item.sourceHealActionId) {
+              saveHealStore(
+                mirrorTrackerDoneToHeal(loadHealStore(), item.id, willDone),
+              );
+            }
           }}
           onSelect={selectDot}
           onMenu={openMenu}
@@ -852,7 +934,13 @@ export function LifeAreaTracker({
             )
           }
           onPatch={(id, patch) => mutate((current) => patchTrackerItem(current, id, patch))}
-          onDelete={(id) => mutate((current) => deleteTrackerItem(current, id))}
+          onDelete={(id) => {
+            const row = areaItems.find((item) => item.id === id);
+            mutate((current) => deleteTrackerItem(current, id));
+            if (row?.sourceHealActionId) {
+              saveHealStore(mirrorTrackerDeleteToHeal(loadHealStore(), id));
+            }
+          }}
           onDuplicate={(id) => mutate((current) => duplicateTrackerItem(current, id))}
           onMoveArea={(id, lifeAreaId) => mutate((current) => moveTrackerToArea(current, id, lifeAreaId))}
           onMoveUnder={(id, parentId) => mutate((current) => moveTrackerItem(current, id, parentId, null))}
@@ -909,13 +997,27 @@ export function LifeAreaTracker({
           onEdit={startEdit}
           onTitle={(id, title) => mutate((current) => patchTrackerItem(current, id, { title }))}
           onTitleKey={onTitleKey}
-          onDone={(item) => mutate((current) => toggleTrackerDone(current, item.id))}
+          onDone={(item) => {
+            const willDone = item.status !== "done";
+            mutate((current) => toggleTrackerDone(current, item.id));
+            if (item.sourceHealActionId) {
+              saveHealStore(
+                mirrorTrackerDoneToHeal(loadHealStore(), item.id, willDone),
+              );
+            }
+          }}
           onMenu={openMenu}
           onPick={openPicker}
           onFinish={finishEdit}
           onAddChild={(id) => addItem(id)}
           onPatch={(id, patch) => mutate((current) => patchTrackerItem(current, id, patch))}
-          onDelete={(id) => mutate((current) => deleteTrackerItem(current, id))}
+          onDelete={(id) => {
+            const row = areaItems.find((item) => item.id === id);
+            mutate((current) => deleteTrackerItem(current, id));
+            if (row?.sourceHealActionId) {
+              saveHealStore(mirrorTrackerDeleteToHeal(loadHealStore(), id));
+            }
+          }}
           onDuplicate={(id) => mutate((current) => duplicateTrackerItem(current, id))}
           onMoveArea={(id, lifeAreaId) => mutate((current) => moveTrackerToArea(current, id, lifeAreaId))}
           onToggleExpand={(id) => {
@@ -1150,6 +1252,7 @@ function Outline({
   onMoveUnder: (id: string, parentId: string | null) => void;
   onDragEnd: (id: string, parentId: string | null, beforeId: string | null) => void;
 }) {
+  const navigate = useNavigate();
   const [hover, setHover] = useState<string | null>(null);
   const ghosts = ghostAfter(rows, expanded);
   return (
@@ -1237,6 +1340,20 @@ function Outline({
                 onFinish={(value) => onFinish(item, value)}
                 onKeyDown={(event) => onTitleKey(event, item)}
               />
+              {item.sourceHealItemId ? (
+                <button
+                  type="button"
+                  title="Open Heal item"
+                  aria-label="Open Heal item"
+                  className="shrink-0 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.6px] text-muted"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    navigate(healItemHrefById(item.sourceHealItemId!));
+                  }}
+                >
+                  Heal
+                </button>
+              ) : null}
               {item.kind ? (
                 <button type="button" onClick={(event) => onPick(item.id, "kind", event.currentTarget)}><KindTag kind={item.kind} /></button>
               ) : (

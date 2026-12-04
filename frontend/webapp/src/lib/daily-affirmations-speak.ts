@@ -8,10 +8,14 @@ import {
 import { readMeditateDefaults } from "@/lib/settings-local-defaults";
 
 /** Read the lines in the user's chosen voice. Returns a blob the library player can play. */
-export async function affirmationSpeechBlob(text: string): Promise<Blob> {
+export async function affirmationSpeechBlob(
+  text: string,
+  opts?: { voiceId?: string | null },
+): Promise<Blob> {
   const spoken = text.replace(/\s+/g, " ").trim();
   if (!spoken) throw new Error("Nothing to read");
-  const voiceId = readMeditateDefaults().defaultVoiceId;
+  const voiceId =
+    opts?.voiceId?.trim() || readMeditateDefaults().defaultVoiceId;
   const speakers = await listFishSpeakers().catch(() => []);
   const speaker =
     speakers.find((row) => row.modelId === voiceId) ??

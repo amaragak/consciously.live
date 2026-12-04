@@ -11,16 +11,46 @@ import {
   type FocusSessionRecord,
 } from "@/lib/focus-session-history";
 import {
+  accountScopedKey,
   readAccountLocalStorage,
+  removeAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import {
+  contentHashForEntry,
+  upsertEntryAnalysis,
+} from "@/lib/journal-history-insights";
+import { loadJournalStore } from "@/lib/journal-storage";
 import {
   writeStoredSupportCountry,
   writeStoredSupportNation,
 } from "@/lib/support-country";
 
+/** Per-account — store last applied seed.seededAt (unique on every Reset). */
 const APPLIED_KEY = "mm_guest_device_seed_applied_v1";
 export const GUEST_EXPECTED_THEMES_KEY = "mm_guest_expected_themes_v1";
+
+/**
+ * Forget the last applied seed so the next hydrate pulls Heal/Focus again.
+ * Call after Admin › Reset and before Sign in as.
+ */
+export function clearGuestDeviceSeedApplied(email?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (email?.trim()) {
+      window.localStorage.removeItem(
+        accountScopedKey(APPLIED_KEY, email.trim().toLowerCase()),
+      );
+      // Legacy unscoped key from before account-scoping.
+      window.localStorage.removeItem(APPLIED_KEY);
+      return;
+    }
+    removeAccountLocalStorage(APPLIED_KEY);
+    window.localStorage.removeItem(APPLIED_KEY);
+  } catch {
+    /* */
+  }
+}
 
 export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
   if (typeof window === "undefined") return;
@@ -28,8 +58,11 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
   try {
     const seed = await fetchGuestDeviceSeed();
     if (!seed) return;
-    const last = window.localStorage.getItem(APPLIED_KEY);
-    if (last && last === seed.seededAt) return;
+    // seededAt changes on every Reset / auto-reseed — never key off fixture
+    // content hash alone (same hash after Reset skipped apply and left stale Heal).
+    const token = seed.seededAt;
+    const last = readAccountLocalStorage(APPLIED_KEY);
+    if (last && last === token) return;
 
     const heal = seed.heal as HealStoreV1;
     if (heal && heal.v === 1 && Array.isArray(heal.items)) {
@@ -49,6 +82,26 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
         GUEST_EXPECTED_THEMES_KEY,
         JSON.stringify(expected),
       );
+      // Seed analyses so theme-matched journal rows appear under Might be related
+      // / Came up again (consciously-heal-small-wins-seed).
+      const journal = loadJournalStore();
+      for (const [entryId, themes] of Object.entries(expected)) {
+        if (!Array.isArray(themes) || !themes.length) continue;
+        const entry = journal.entries.find((e) => e.id === entryId);
+        if (!entry) continue;
+        upsertEntryAnalysis({
+          entryId,
+          contentHash: contentHashForEntry(entry),
+          analyzedAt: new Date().toISOString(),
+          tone: 0,
+          themes: themes.map((theme) => ({
+            theme,
+            sentences: [],
+            tone: 0,
+          })),
+          notableSentences: [],
+        });
+      }
     }
     // Guest Heal support country (heal-support-bottom-v2) — GB / England.
     if (typeof seed.supportCountry === "string" && seed.supportCountry.trim()) {
@@ -57,7 +110,13 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
     if (typeof seed.supportNation === "string" && seed.supportNation.trim()) {
       writeStoredSupportNation(seed.supportNation);
     }
-    window.localStorage.setItem(APPLIED_KEY, seed.seededAt);
+    writeAccountLocalStorage(APPLIED_KEY, token);
+    // Drop legacy unscoped marker so it can't block a later apply.
+    try {
+      window.localStorage.removeItem(APPLIED_KEY);
+    } catch {
+      /* */
+    }
   } catch (e) {
     console.warn("guest device seed hydrate failed", e);
   }

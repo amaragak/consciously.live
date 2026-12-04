@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
+import {
+  APP_OVERLAY_PANEL_MOTION_CLASS,
+  APP_OVERLAY_SCRIM_CLASS,
+  APP_OVERLAY_SCRIM_DESKTOP_CLASS,
+  overlayDurationClass,
+  useOverlayEnterExit,
+} from "@/hooks/use-overlay-enter-exit";
 
 type Props = {
   open: boolean;
@@ -37,8 +44,6 @@ type Props = {
   mobileConfirm?: "default" | "tap" | "pinned";
 };
 
-const CLOSE_MS = 300;
-
 /** Right panel over the content area (slides from the right at all widths). */
 export function CreateOneFlowPickerShell({
   open,
@@ -61,21 +66,8 @@ export function CreateOneFlowPickerShell({
   mobileConfirm = "default",
 }: Props) {
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [mounted, setMounted] = useState(open);
-  const [entered, setEntered] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      const id = window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setEntered(true));
-      });
-      return () => window.cancelAnimationFrame(id);
-    }
-    setEntered(false);
-    const t = window.setTimeout(() => setMounted(false), CLOSE_MS);
-    return () => window.clearTimeout(t);
-  }, [open]);
+  const { mounted, entered } = useOverlayEnterExit(open, "side");
+  const motionMs = overlayDurationClass(entered, "side");
 
   useEffect(() => {
     if (!mounted) return;
@@ -201,7 +193,7 @@ export function CreateOneFlowPickerShell({
       <button
         type="button"
         aria-label="Close picker"
-        className={`absolute inset-0 bg-foreground/25 transition-opacity duration-300 ease-out md:bg-foreground/15 ${
+        className={`absolute inset-0 ${APP_OVERLAY_SCRIM_CLASS} ${APP_OVERLAY_SCRIM_DESKTOP_CLASS} ${motionMs} ${
           entered ? "opacity-100" : "opacity-0"
         }`}
         onClick={onClose}
@@ -211,7 +203,7 @@ export function CreateOneFlowPickerShell({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`absolute inset-y-0 right-0 flex ${widthClass} flex-col border-l border-border bg-background shadow-[-12px_0_40px_rgb(0_0_0_/_0.12)] transition-transform duration-300 ease-out will-change-transform ${
+        className={`absolute inset-y-0 right-0 flex ${widthClass} flex-col border-l border-border bg-background shadow-[-12px_0_40px_rgb(0_0_0_/_0.12)] ${APP_OVERLAY_PANEL_MOTION_CLASS} ${motionMs} ${
           entered ? "translate-x-0" : "translate-x-full"
         }`}
       >

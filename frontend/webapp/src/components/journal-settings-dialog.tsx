@@ -34,7 +34,7 @@ export function JournalSettingsDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay/45 p-4 backdrop-blur-[2px] sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/25 p-4 sm:items-center"
       role="presentation"
       onClick={onClose}
     >

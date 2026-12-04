@@ -171,19 +171,22 @@ const COVERAGE_PIECE_SCHEMA = {
 const QUALITIES_NAMING_FOR_PRODUCT =
   'The feelings you name will be shown to the user as "The feelings to find again", on the item page and as chips on the Heal overview. They will be asked about over time ("Lately, have you found these feelings again in …?"), and the user will mark each one Not yet, Coming back or Back. So name each one as the feeling itself, in the user\'s own terms, without the person, place or activity it came from. It should be something the user could find again in many ways, including in themselves. Don\'t steer toward replacing what was lost; for a loss or a break-up especially, never imply that a new person fills the gap. Keep each one short enough to read as a chip.';
 
-/** Moving on vs Carrying it page decision (consciously-heal-carrying-it-v2). */
-const HEAL_PAGE_KIND_DECISION = `Decide which page this item gets.
-Moving on: the user can heal by finding again, elsewhere, the good that this thing gave them.
-Carrying it: what happened is so serious that asking the user to find that good elsewhere would be wrong or hurtful.
-Ask yourself: would suggesting they find a replacement for what they lost feel dismissive of what happened to them? If yes, or if you're unsure, choose Carrying it.
+/** Moving on vs Carrying it page decision (consciously-heal-your-page). */
+const HEAL_PAGE_KIND_DECISION = `Decide which page this item gets. Return pageSensitivity as one of: sensitive | not_sensitive | unsure.
+- sensitive (Carrying it): clearly so serious that asking them to find a replacement for what they lost would be wrong or hurtful.
+- not_sensitive (Moving on / full Heal page): clearly they can heal by finding again, elsewhere, the good this thing gave them.
+- unsure: you cannot tell. Do NOT pick sensitive or not_sensitive when unsure — the app will ask them.
 
-Carrying it, for example: raped, sexually assaulted or sexually abused, at any age; domestic abuse, including emotional or coercive control; physically attacked, robbed with violence, stalked; abused or neglected as a child; a parent, partner, child, sibling or close friend died; a miscarriage, stillbirth or the loss of a baby; their own serious illness or a serious diagnosis; a close relative's serious illness (e.g. a parent with dementia, a partner with cancer); a regret tied to one of these (e.g. "I didn't visit my dad before he died").
+sensitive, for example: raped, sexually assaulted or sexually abused, at any age; domestic abuse, including emotional or coercive control; physically attacked, robbed with violence, stalked; abused or neglected as a child; a parent, partner, child, sibling or close friend died; a miscarriage, stillbirth or the loss of a baby; their own serious illness or a serious diagnosis; a close relative's serious illness (e.g. a parent with dementia, a partner with cancer); a regret tied to one of these (e.g. "I didn't visit my dad before he died").
 
-Moving on, for example: a break-up, divorce or being cheated on (but domestic abuse is Carrying it); losing a job, a business that failed, missed opportunities; a falling-out with a friend or family member; a regret about a choice they made (e.g. cancelling a studio booking, leaving a course); moving away from somewhere they loved; the death of a pet, unless the user describes it as devastating.
+not_sensitive, for example: a break-up, divorce or being cheated on (but domestic abuse is sensitive); losing a job, a business that failed, missed opportunities; a falling-out with a friend or family member; a regret about a choice they made (e.g. cancelling a studio booking, leaving a course); moving away from somewhere they loved.
 
-When it's borderline, the user's own words decide: a burglary with no one hurt is Moving on, but if they say they no longer feel safe at home it's Carrying it; bullying at school is Moving on if they look back on it lightly, Carrying it if it was sustained and still affects them; a break-up is Moving on, but if they describe being controlled, threatened or hurt it's Carrying it.
+unsure, for example (use unsure — do not force sensitive or not_sensitive): a parent's or partner's diagnosis that isn't (yet) serious; a break-up that involved abuse; losing a pet; a friend's serious illness; a miscarriage; redundancy after a long career.
 
-Never tell the user which page you chose or why, and never name a category to them.`;
+When it's borderline but not in the unsure list: the user's own words decide — a burglary with no one hurt is not_sensitive, but if they say they no longer feel safe at home it's sensitive; bullying at school is not_sensitive if they look back lightly, sensitive if it was sustained and still affects them; a break-up is not_sensitive, but if they describe being controlled, threatened or hurt it's sensitive.
+
+Set sensitive=true only when pageSensitivity is "sensitive". For unsure and not_sensitive, sensitive=false for the chat path (unsure uses the normal setup questions; the app asks which page at the end).
+Never tell the user which page you chose or why, and never use the word "sensitive" with them.`;
 
 const CARRYING_CHAT_RULES = `Carrying-it chat rules (Talk it through and exercises on a sensitive item):
 - Believe them, and never question their account.
@@ -197,6 +200,9 @@ const CARRYING_CHAT_RULES = `Carrying-it chat rules (Talk it through and exercis
 - Offer support from the directory once, at a fitting moment, and never on every message.
 - If a moving-on item later turns out to be serious (e.g. abuse comes up), set sensitive true / pageKind carrying_it silently. Never switch carrying_it back to moving_on — only the user can.`;
 
+/** Talk it through — reaching out (consciously-heal-let-it-rest). */
+const TALK_REACHING_OUT_RULE = `If they say they don't want to be alone with this, or that they have no one to talk to, gently encourage reaching out to someone they trust — in your own words. Never store, name, or suggest a specific person. On sensitive/carrying-it items, you may also point them to the Support section on the item.`;
+
 const FIND_THOUGHT_TOOL = {
   name: "heal_find_thought_turn",
   description:
@@ -204,7 +210,7 @@ const FIND_THOUGHT_TOOL = {
   input_schema: {
     type: "object",
     additionalProperties: false,
-    required: ["reply", "done", "coverage", "sensitive"],
+    required: ["reply", "done", "coverage", "sensitive", "pageSensitivity"],
     properties: {
       reply: {
         type: "string",
@@ -216,15 +222,20 @@ const FIND_THOUGHT_TOOL = {
         description:
           "True when ready to show the confirm card. For carrying-it: true after they choose Just keep a space (or finish Talk now keep-a-space), with Name/Kind/When only.",
       },
+      pageSensitivity: {
+        type: "string",
+        description:
+          "sensitive | not_sensitive | unsure. Use unsure when you cannot tell (see HEAL_PAGE_KIND_DECISION examples). Never invent other values.",
+      },
       sensitive: {
         type: "boolean",
         description:
-          "True from the first turn you decide Carrying it. Stay true for the rest of this setup. False for Moving on.",
+          "True only when pageSensitivity is sensitive (Carrying it path). False for not_sensitive and unsure. Once true, stay true for the rest of this setup.",
       },
       carryingKind: {
         type: "string",
         description:
-          "When sensitive: assault | abuse | loss | illness. Empty when Moving on.",
+          "When sensitive: assault | abuse | loss | illness. Empty when Moving on or unsure.",
       },
       inferredKind: {
         type: "string",
@@ -273,12 +284,12 @@ const FIND_THOUGHT_TOOL = {
           sensitive: {
             type: "boolean",
             description:
-              "True for Carrying it (sensitive) page. False for Moving on. Required when done is true.",
+              "True only when pageSensitivity is sensitive. False for not_sensitive and unsure. Required when done is true.",
           },
           carryingKind: {
             type: "string",
             description:
-              "When sensitive: assault | abuse | loss | illness. Empty when Moving on.",
+              "When sensitive: assault | abuse | loss | illness. Empty when Moving on or unsure.",
           },
         },
       },
@@ -695,6 +706,59 @@ export async function handler(
       return json(200, { text: str(parsed.text, 2000) || text });
     }
 
+    if (action === "hard-day-letter-write") {
+      const context = str(body.context, 6000);
+      const itemSensitive = body.sensitive === true;
+      const parsed = (await haikuJson(
+        [
+          system,
+          "Write a short letter TO the user (second person: you / your) for a hard day with this item.",
+          "Warm and plain. 3–6 short paragraphs. No therapy jargon. No em dashes.",
+          "Never invent facts, people, or events. Never minimise what happened.",
+          itemSensitive
+            ? "Sensitive/carrying-it item: follow CARRYING_CHAT_RULES — do not retell the event; stay with support and steadiness."
+            : "",
+          CARRYING_CHAT_RULES,
+          'JSON {"text":""}',
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        [
+          `Item: "${title}" (${type})`,
+          context || "(No extra context — keep the letter short and general to coming through a hard day with this.)",
+        ].join("\n\n"),
+        900,
+      )) as { text?: unknown };
+      return json(200, { text: str(parsed.text, 3500) });
+    }
+
+    if (action === "hard-day-letter-gentler") {
+      const text = str(body.text, 8000);
+      const parsed = (await haikuJson(
+        [
+          system,
+          "Find lines that are hard on the writer themselves: name-calling, writing themselves off, or predicting they'll fail.",
+          "Only flag those. For each, offer a kinder rewrite that keeps the same meaning, tense, and voice.",
+          "Do not add positivity or advice that was not there. Change only the flagged lines.",
+          "If nothing is harsh, return an empty lines array.",
+          'JSON {"lines":[{"original":"","kinder":""}]}',
+        ].join("\n\n"),
+        `Letter:\n${text}`,
+        900,
+      )) as { lines?: unknown };
+      const lines = Array.isArray(parsed.lines)
+        ? parsed.lines
+            .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+            .map((row) => ({
+              original: str(row.original, 600),
+              kinder: str(row.kinder, 600),
+            }))
+            .filter((row) => row.original && row.kinder)
+            .slice(0, 12)
+        : [];
+      return json(200, { lines });
+    }
+
     if (action === "practice-chat") {
       const practiceId = str(body.practiceId, 40);
       const stepIndex = Math.max(0, Math.min(20, Number(body.stepIndex) || 0));
@@ -790,12 +854,15 @@ export async function handler(
             tone,
             intention,
             isUpdate
-              ? "You are helping them update something they're already carrying (Heal › Update)."
+              ? "You are helping them update something they're already carrying (Heal › Update / Talk it through)."
               : "You are helping them name something they're carrying (Heal › New).",
             "Sensitive content is normal here: break-ups, affairs, sex, money problems, shame. Treat it as ordinary Heal material. Respond plainly. Never stall, deflect, moralise, or refuse because of the topic.",
             HEAL_PAGE_KIND_DECISION,
-            "If you decide Carrying it (sensitive=true): NO checklist strip and NO questions about what happened / how it feels / what it stopped. First reply: believe them; say it wasn't their fault; say they don't have to share more than they want; show support once for their country/situation (do not invent a phone number — the app attaches the card); ask Talk now or Just keep a space as two chips. Item card has only Name, Kind (assault|abuse|loss|illness) and When — all editable. Suggest a plain non-graphic name (e.g. What happened to me). Looks right saves and returns: \"Whenever you come back, you can talk it through, or not. It's up to you.\"",
+            "If pageSensitivity is sensitive (sensitive=true): NO checklist strip and NO questions about what happened / how it feels / what it stopped. First reply: believe them; say it wasn't their fault; say they don't have to share more than they want; show support once for their country/situation (do not invent a phone number — the app attaches the card); ask Talk now or Just keep a space as two chips. Item card has only Name, Kind (assault|abuse|loss|illness) and When — all editable. Suggest a plain non-graphic name (e.g. What happened to me). Looks right finishes; the app shows the calmer-page closing line.",
+            "If pageSensitivity is unsure: keep sensitive=false, run the normal Moving-on coverage questions, and when done=true set pageSensitivity to unsure (the app asks which page). Never tell them you're unsure.",
+            "If pageSensitivity is not_sensitive: normal Moving-on setup; never mention the other page.",
             CARRYING_CHAT_RULES,
+            TALK_REACHING_OUT_RULE,
             "This chat always moves toward the confirm card (or the carrying-it keep-a-space card). Every reply either asks for the next missing piece or shows the card. Never open-ended venting.",
             "Never write: \"Say a bit more in your own words\", \"I'm here\", or similar stalling. If an answer is short but usable, take it and move on.",
             "No em dashes in replies. Use a period or comma instead.",
@@ -833,8 +900,8 @@ export async function handler(
             "cardOwn = their own words: for each field, the most fitting phrase from the chat, lightly trimmed — not the whole message, not rewritten into tidy prose. For qualitiesOwn, prefer their phrasing of the feeling itself; if they insist on keeping a person/place/activity in the feeling name, keep that in qualitiesOwn.",
             "card / cardOwn fields: name, thought, whenItHits, stopsYouFrom, whereYouFeelIt (empty if unused), plus kind extras when relevant, plus whatItMeant + qualities (regret/loss), plus fillItIdea when they gave one.",
             "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|self_doubt|worry (or assault|abuse|illness when carrying it). Never other/Anything else — if nothing fits, leave inferredKind empty (kindless).",
-            "When done is true, set card.sensitive from the page decision. If prior card was sensitive true, keep sensitive true (never downgrade). For carrying-it done cards, qualities may be empty; name/kind/when are enough.",
-            "Call the tool every turn. When done is false, card and cardOwn must be null. When done is true, both are required.",
+            "When done is true, set pageSensitivity and card.sensitive (true only for sensitive). If prior card was sensitive true, keep sensitive true and pageSensitivity sensitive (never downgrade). For carrying-it done cards, qualities may be empty; name/kind/when are enough.",
+            "Call the tool every turn. When done is false, card and cardOwn must be null. When done is true, both are required (except the app may still show a Your page step when pageSensitivity is unsure).",
           ]
             .filter(Boolean)
             .join("\n\n"),
@@ -974,10 +1041,23 @@ export async function handler(
           coverage.aWayToFillIt = true;
           if (pieces.aWayToFillIt) pieces.aWayToFillIt.covered = true;
         }
-        const turnSensitive =
-          parsed.sensitive === true ||
-          (card as { sensitive?: boolean } | null)?.sensitive === true ||
-          priorCard?.sensitive === true;
+        const pageSensitivityRaw = str(
+          (parsed as { pageSensitivity?: unknown }).pageSensitivity,
+          40,
+        ).toLowerCase();
+        let pageSensitivity: "sensitive" | "not_sensitive" | "unsure" =
+          pageSensitivityRaw === "sensitive" ||
+          pageSensitivityRaw === "not_sensitive" ||
+          pageSensitivityRaw === "unsure"
+            ? pageSensitivityRaw
+            : parsed.sensitive === true
+              ? "sensitive"
+              : "not_sensitive";
+        // Never downgrade a prior sensitive card.
+        if (priorCard?.sensitive === true) {
+          pageSensitivity = "sensitive";
+        }
+        const turnSensitive = pageSensitivity === "sensitive";
         const carryingKindRaw = str(
           (parsed as { carryingKind?: unknown }).carryingKind ??
             (card as { carryingKind?: unknown } | null)?.carryingKind,
@@ -990,15 +1070,15 @@ export async function handler(
           carryingKindRaw === "illness"
             ? carryingKindRaw
             : "";
-        if (card && turnSensitive) {
-          (card as { sensitive?: boolean }).sensitive = true;
-          if (carryingKind) {
+        if (card) {
+          (card as { sensitive?: boolean }).sensitive = turnSensitive;
+          if (turnSensitive && carryingKind) {
             (card as { carryingKind?: string }).carryingKind = carryingKind;
           }
         }
-        if (cardOwn && turnSensitive) {
-          (cardOwn as { sensitive?: boolean }).sensitive = true;
-          if (carryingKind) {
+        if (cardOwn) {
+          (cardOwn as { sensitive?: boolean }).sensitive = turnSensitive;
+          if (turnSensitive && carryingKind) {
             (cardOwn as { carryingKind?: string }).carryingKind = carryingKind;
           }
         }
@@ -1038,6 +1118,7 @@ export async function handler(
           coverageDetail: pieces,
           inferredKind,
           sensitive: turnSensitive,
+          pageSensitivity,
           carryingKind: turnSensitive ? carryingKind : "",
         });
       }
@@ -1078,6 +1159,7 @@ export async function handler(
           .join("\n\n"),
         [
           `Practice: ${practiceId}`,
+          `Item: "${title}" (${str(body.type, 40) || "other"})`,
           `Step ${stepIndex + 1} of ${stepCount}: ${stepLabel || "(n/a)"}`,
           itemSensitive
             ? "Sensitive/carrying-it item: yes — follow CARRYING_CHAT_RULES; for friend skip Their story."
@@ -1087,7 +1169,19 @@ export async function handler(
           journal ? `Journal snippets:\n${journal}` : "",
           history ? `Chat so far:\n${history}` : "",
           isOpening
-            ? "Open this step with one warm question. No preamble about being an AI."
+            ? practiceId === "friend"
+              ? [
+                  "OPENING TURN for If a friend were carrying this.",
+                  "Write one short warm question (2–3 sentences max) that is specific to THIS item — weave in the title and thought (and rows/journal if useful). Never invent facts.",
+                  itemSensitive ||
+                  (stepLabel || "").toLowerCase().includes("tell")
+                    ? `Step is "${stepLabel || "What you'd tell them"}": ask what they would want a close friend to hear if that friend were carrying this same thing. Name the item in ordinary words (e.g. the title), not clinical labels.`
+                    : (stepLabel || "").toLowerCase().includes("read")
+                      ? `Step is "Read it back": briefly mirror what they'd tell the friend (from chat so far), then ask if that sounds right.`
+                      : `Step is "${stepLabel || "Their story"}": invite them to picture a close friend in this same spot (grounded in the item title/thought). Ask how they'd notice that friend was struggling — one question only.`,
+                  "No preamble about being an AI. No therapy jargon. No em dashes.",
+                ].join(" ")
+              : "Open this step with one warm question grounded in the item. No preamble about being an AI."
             : `User just said:\n${userText}`,
         ]
           .filter(Boolean)

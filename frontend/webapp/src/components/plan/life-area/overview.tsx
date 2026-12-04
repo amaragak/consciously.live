@@ -47,6 +47,11 @@ import {
   listLibraryMeditations,
   type LibraryMeditationItem,
 } from "@/lib/medimade-api";
+import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
+import {
+  isLifeAreaColorId,
+  type LifeAreaColorId,
+} from "@/lib/ideate-life-area-colors";
 import {
   newDreamId,
   type PlanDream,
@@ -105,6 +110,7 @@ export function LifeAreaOverview({
     <div className="flex w-full min-w-0 flex-col gap-4">
       <DreamPoster dream={dream} onPatch={onPatch} onCheckIn={onCheckIn} />
       <ScopeSummaryLine dream={dream} onPatch={onPatch} />
+      <LifeAreaColourRow dream={dream} onPatch={onPatch} />
       {dream.visionSuggestion ? (
         <VisionSuggestion dream={dream} onPatch={onPatch} />
       ) : null}
@@ -172,6 +178,39 @@ export function LifeAreaOverview({
           className="order-4 h-full md:order-none xl:col-span-2"
         />
       </div>
+    </div>
+  );
+}
+
+function LifeAreaColourRow({
+  dream,
+  onPatch,
+}: {
+  dream: PlanDream;
+  onPatch: (partial: Partial<PlanDream>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const value = isLifeAreaColorId(dream.colorId) ? dream.colorId : "mist";
+  return (
+    <div className="rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <button
+        type="button"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="text-[13px] font-semibold text-foreground">Colour</span>
+        <span className="text-[12px] text-muted">{open ? "Hide" : "Edit"}</span>
+      </button>
+      {open ? (
+        <div className="mt-3">
+          <LifeAreaColorPicker
+            value={value}
+            onChange={(id: LifeAreaColorId) =>
+              onPatch({ colorId: id, cardColor: id })
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

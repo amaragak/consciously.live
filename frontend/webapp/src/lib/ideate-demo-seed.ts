@@ -129,12 +129,22 @@ function isCompanionSeedStale(): boolean {
 function dreamBase(
   partial: Omit<
     PlanDream,
-    "meditationsGenerated" | "completedAt" | "checkIns" | "cardColor" | "insights"
+    | "meditationsGenerated"
+    | "completedAt"
+    | "checkIns"
+    | "cardColor"
+    | "colorId"
+    | "insights"
   > &
     Partial<
       Pick<
         PlanDream,
-        "meditationsGenerated" | "completedAt" | "checkIns" | "cardColor" | "insights"
+        | "meditationsGenerated"
+        | "completedAt"
+        | "checkIns"
+        | "cardColor"
+        | "colorId"
+        | "insights"
       >
     >,
 ): PlanDream {
@@ -143,6 +153,7 @@ function dreamBase(
     completedAt: null,
     checkIns: [],
     insights: [],
+    colorId: null,
     cardColor: null,
     ...partial,
     demo: true,

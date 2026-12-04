@@ -11,6 +11,7 @@ import {
   MessageCircle,
   Wind,
 } from "lucide-react";
+import { HealHardDayLetterIcon } from "@/components/heal/heal-hard-day-letter";
 import {
   buildHealChangeSnapshot,
   HEAL_GUIDED_PRACTICES,
@@ -27,6 +28,7 @@ import {
   type HealGuidedPracticeId,
   type HealPracticeRun,
 } from "@/lib/heal-deeper";
+import { hardDayLetterStatusLine } from "@/lib/heal-hard-day-letter";
 import {
   piecesForSetupKind,
   setupKindFromHealType,
@@ -629,6 +631,8 @@ function HealExerciseKindIcon({ id }: { id: HealGuidedPracticeId }) {
       <MessageCircle className="size-[15px]" strokeWidth={1.85} aria-hidden />
     ) : id === "unsent_letter" ? (
       <Mail className="size-[15px]" strokeWidth={1.85} aria-hidden />
+    ) : id === "hard_day_letter" ? (
+      <HealHardDayLetterIcon />
     ) : id === "let_it_go" ? (
       <Wind className="size-[15px]" strokeWidth={1.85} aria-hidden />
     ) : (
@@ -674,7 +678,10 @@ export function HealWorkOnItList({
           const letterCount =
             def.id === "unsent_letter"
               ? store.entries.filter(
-                  (e) => e.itemId === item.id && e.kind === "letter",
+                  (e) =>
+                    e.itemId === item.id &&
+                    e.kind === "letter" &&
+                    e.promptKey !== "hard_day_letter",
                 ).length
               : 0;
           const status =
@@ -683,18 +690,23 @@ export function HealWorkOnItList({
                 ? (() => {
                     const latest = store.entries
                       .filter(
-                        (e) => e.itemId === item.id && e.kind === "letter",
+                        (e) =>
+                          e.itemId === item.id &&
+                          e.kind === "letter" &&
+                          e.promptKey !== "hard_day_letter",
                       )
                       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]!;
                     const day = formatHealDate(latest.createdAt) || "";
                     return `${letterCount} letter${letterCount === 1 ? "" : "s"} · last ${day}`;
                   })()
                 : "Private, never sent"
-              : def.id === "let_it_go" && !run
-                ? def.statusHint
-                : !run && def.mode === "chat"
+              : def.id === "hard_day_letter"
+                ? hardDayLetterStatusLine(store, item.id)
+                : def.id === "let_it_go" && !run
                   ? def.statusHint
-                  : practiceStatusLine(def, run);
+                  : !run && def.mode === "chat"
+                    ? def.statusHint
+                    : practiceStatusLine(def, run);
           return (
             <li key={def.id}>
               <button

@@ -15,6 +15,7 @@ import {
   type HealFindThoughtCard,
   type HealFindThoughtCoverage,
   type HealFindThoughtCoverageDetail,
+  type HealPageSensitivity,
 } from "@/lib/heal-ai";
 import { pushAppToast } from "@/lib/app-toast";
 // Was: post-setup AI next-steps screen (heal-after-setup removes it).
@@ -69,6 +70,14 @@ const STATIC_CHIPS = [
   "A regret",
   "Money worry",
 ] as const;
+
+/** Closing after Looks right on a clearly calmer (Carrying it) setup. */
+const CALMER_PAGE_CLOSING =
+  "Done. I've set this up as a calmer page: support close by, something for hard moments, and a place to talk when you want to. Nothing on it asks you to replace what you've lost.\n\nIf you'd ever rather have the full Heal page, you can switch from the page itself.";
+
+/** Final step when the AI cannot tell which page fits (consciously-heal-your-page). */
+const YOUR_PAGE_ASK =
+  "**One last thing: how should this page work for you?** You can switch any time.";
 
 type CardDraft = {
   name: string;
@@ -320,9 +329,12 @@ export function HealNewThoughtChat({
   );
   const [showCarryingOffer, setShowCarryingOffer] = useState(false);
   const [supportShown, setSupportShown] = useState(false);
-  const [carryingSavedHref, setCarryingSavedHref] = useState<string | null>(
-    null,
-  );
+  const [openPageHref, setOpenPageHref] = useState<string | null>(null);
+  /** Three-way page decision from the AI. */
+  const [pageSensitivity, setPageSensitivity] =
+    useState<HealPageSensitivity | null>(null);
+  /** Unsure path: waiting for calmer vs full choice. */
+  const [awaitingPageChoice, setAwaitingPageChoice] = useState(false);
   const [setupKind, setSetupKind] = useState<HealSetupKind>(() =>
     updateItem
       ? setupKindFromHealType(updateItem.type)
@@ -371,7 +383,7 @@ export function HealNewThoughtChat({
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, busy, done, draft, callError]);
+  }, [messages, busy, done, draft, callError, awaitingPageChoice, openPageHref]);
 
   useEffect(() => {
     const el = composerRef.current;
@@ -543,10 +555,19 @@ export function HealNewThoughtChat({
     }
 
     pendingRetry.current = null;
-    const turnSensitive =
-      result.sensitive === true ||
-      result.card?.sensitive === true ||
-      carryingActive;
+    const nextPageSens: HealPageSensitivity =
+      pageSensitivity === "sensitive"
+        ? "sensitive"
+        : result.pageSensitivity === "sensitive" ||
+            result.pageSensitivity === "not_sensitive" ||
+            result.pageSensitivity === "unsure"
+          ? result.pageSensitivity
+          : result.sensitive === true || result.card?.sensitive === true
+            ? "sensitive"
+            : "not_sensitive";
+    setPageSensitivity(nextPageSens);
+    // Only enter the mid-chat Carrying path when clearly sensitive.
+    const turnSensitive = nextPageSens === "sensitive" || carryingActive;
     if (turnSensitive) {
       setCarryingActive(true);
       const kindRaw = (
@@ -685,6 +706,13 @@ export function HealNewThoughtChat({
             }
           : coverageForKind(nextKind, true),
       );
+      if (nextPageSens === "unsure") {
+        setAwaitingPageChoice(true);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", text: YOUR_PAGE_ASK },
+        ]);
+      }
     }
   }
 
@@ -768,7 +796,29 @@ export function HealNewThoughtChat({
     });
   }
 
-  function saveItem() {
+  function finishWithOpenPage(href: string, closing?: string | null) {
+    setOpenPageHref(href);
+    setAwaitingPageChoice(false);
+    setDone(false);
+    setTidyDraft(null);
+    setOwnDraft(null);
+    if (closing) {
+      setMessages((prev) => [...prev, { role: "assistant", text: closing }]);
+    }
+  }
+
+  function saveItem(opts?: {
+    /** Force page type (unsure choice cards). */
+    sensitiveOverride?: boolean;
+    /** Keep setup answers on a calmer page (unsure → calmer). */
+    keepThoughtWhenSensitive?: boolean;
+    /** Stay in chat with Open the page (instead of navigating). */
+    stayForOpenPage?: boolean;
+    /** Closing assistant line before Open the page. */
+    openPageClosing?: string | null;
+    /** Unlock Switch back after unsure → full. */
+    markSwitchedFromSensitive?: boolean;
+  }) {
     const preferred =
       (useOwnWords ? ownDraft : tidyDraft) ??
       draft ??
@@ -859,9 +909,12 @@ export function HealNewThoughtChat({
       (ownDraft ?? preferred).roughlyWhen.trim();
     const sinceIso = parseRoughlyWhenToIso(roughly);
     const carrying =
-      preferred.sensitive === true ||
-      tidyDraft?.sensitive === true ||
-      ownDraft?.sensitive === true;
+      opts?.sensitiveOverride !== undefined
+        ? opts.sensitiveOverride
+        : preferred.sensitive === true ||
+          tidyDraft?.sensitive === true ||
+          ownDraft?.sensitive === true;
+    const keepThought = !carrying || opts?.keepThoughtWhenSensitive === true;
     const carryingKindRaw = (
       preferred.carryingKind ||
       tidyDraft?.carryingKind ||
@@ -888,12 +941,12 @@ export function HealNewThoughtChat({
         .join("\n\n")
         .slice(0, 2000),
       photoDataUrl: null,
-      journalThemeKey: carrying ? null : themeKey,
+      journalThemeKey: carrying && !keepThought ? null : themeKey,
       sensitive: carrying,
     });
     const item = next.items[0];
     if (!item) return;
-    if (!carrying) {
+    if (keepThought) {
       next = persistThought(next, item.id, preferred);
     }
     next = patchHealItem(next, item.id, {
@@ -904,6 +957,10 @@ export function HealNewThoughtChat({
       since: sinceIso,
       sinceApprox: roughly || null,
       sensitive: carrying,
+      switchedFromSensitive:
+        opts?.markSwitchedFromSensitive === true
+          ? true
+          : item.switchedFromSensitive,
       supportSexual:
         carrying &&
         (carryingType === "assault" ||
@@ -914,7 +971,7 @@ export function HealNewThoughtChat({
           ? true
           : undefined,
     });
-    if (!carrying && qualityRows.length) {
+    if (keepThought && qualityRows.length) {
       next = setHealItemQualities(
         next,
         item.id,
@@ -923,7 +980,7 @@ export function HealNewThoughtChat({
         meantOwn || null,
       );
     }
-    if (!carrying && (tidyFill || ownFill)) {
+    if (keepThought && (tidyFill || ownFill)) {
       next = addHealFillItIdea(
         next,
         item.id,
@@ -936,26 +993,39 @@ export function HealNewThoughtChat({
     saveHealStore(next);
     onCreated();
     pushAppToast("Saved to Heal");
-    if (carrying) {
-      const href = healItemHref(item);
-      setCarryingSavedHref(href);
-      setDone(false);
-      setTidyDraft(null);
-      setOwnDraft(null);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          text: "Whenever you come back, you can talk it through, or not. It's up to you.",
-        },
-      ]);
+    const href = healItemHref(item);
+    if (opts?.stayForOpenPage) {
+      finishWithOpenPage(href, opts.openPageClosing ?? null);
       return;
     }
-    router.push(healItemHref(item));
+    if (carrying) {
+      finishWithOpenPage(href, CALMER_PAGE_CLOSING);
+      return;
+    }
+    router.push(href);
+  }
+
+  function pickYourPage(choice: "calmer" | "full") {
+    if (!awaitingPageChoice || busy) return;
+    const nextSensitive = choice === "calmer";
+    setTidyDraft((d) => (d ? { ...d, sensitive: nextSensitive } : d));
+    setOwnDraft((d) => (d ? { ...d, sensitive: nextSensitive } : d));
+    setPageSensitivity(nextSensitive ? "sensitive" : "not_sensitive");
+    saveItem({
+      sensitiveOverride: nextSensitive,
+      keepThoughtWhenSensitive: true,
+      stayForOpenPage: true,
+      openPageClosing: null,
+      markSwitchedFromSensitive: choice === "full",
+    });
   }
 
   const empty = messages.length === 0 && !busy && !isUpdate;
-  const showCard = done && draft;
+  const showYourPageStep =
+    awaitingPageChoice && !openPageHref && !busy;
+  const showCard = done && draft && !showYourPageStep && !openPageHref;
+  const showYourPageOnStrip =
+    pageSensitivity === "unsure" || awaitingPageChoice;
   const skippedKeys = new Set(
     pieces
       .filter((p) => {
@@ -971,6 +1041,8 @@ export function HealNewThoughtChat({
       .map((p) => p.key),
   );
   const filledCount = pieces.filter((p) => coverage[p.key]).length;
+  const stripFilled = filledCount;
+  const stripTotal = pieces.length + (showYourPageOnStrip ? 1 : 0);
   const setupMeta =
     isReopen && updateItem
       ? `Set up ${formatHealDate(updateItem.setupAt ?? updateItem.createdAt) || "earlier"} · reopened with Update`
@@ -998,6 +1070,7 @@ export function HealNewThoughtChat({
           composerVariant="pill"
           dockBottom={dockBottom}
           fixedComposerPad={false}
+          hideComposer={Boolean(showCard || showYourPageStep || openPageHref)}
           input={input}
           onInputChange={setInput}
           onSend={(text) => void send(text)}
@@ -1011,13 +1084,20 @@ export function HealNewThoughtChat({
           header={
             !empty && !carryingActive ? (
               <NameItProgressStrip
-                filled={filledCount}
-                total={pieces.length}
+                filled={stripFilled}
+                total={stripTotal}
                 pieces={pieces}
                 coverage={coverage}
                 skippedKeys={skippedKeys}
                 setupMeta={setupMeta}
                 isUpdate={isReopen}
+                yourPageStep={
+                  showYourPageOnStrip
+                    ? awaitingPageChoice
+                      ? "current"
+                      : "pending"
+                    : null
+                }
               />
             ) : null
           }
@@ -1050,7 +1130,7 @@ export function HealNewThoughtChat({
               {supportShown &&
               carryingActive &&
               !done &&
-              !carryingSavedHref &&
+              !openPageHref &&
               (showCarryingOffer ||
                 messages.filter((m) => m.role === "assistant").length <= 1) ? (
                 <HealSupportPreviewCard
@@ -1087,14 +1167,44 @@ export function HealNewThoughtChat({
                   </button>
                 </div>
               ) : null}
-              {carryingSavedHref ? (
+              {showYourPageStep ? (
+                <div className="mt-3 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    className="w-full cursor-pointer rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] transition-colors hover:bg-surface-2"
+                    onClick={() => pickYourPage("calmer")}
+                  >
+                    <span className="block text-[15px] font-semibold text-foreground">
+                      A calmer page
+                    </span>
+                    <span className="mt-1 block text-[13px] leading-snug text-muted">
+                      For getting through it. Support close by, gentle
+                      exercises, and nothing asking you to find a replacement.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full cursor-pointer rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] transition-colors hover:bg-surface-2"
+                    onClick={() => pickYourPage("full")}
+                  >
+                    <span className="block text-[15px] font-semibold text-foreground">
+                      The full Heal page
+                    </span>
+                    <span className="mt-1 block text-[13px] leading-snug text-muted">
+                      For moving forward. The feelings to find again, where
+                      you&apos;re finding them, and next steps.
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+              {openPageHref ? (
                 <div className="mt-3 mb-1">
                   <button
                     type="button"
                     className={`${HEAL_PRIMARY} w-full sm:w-auto`}
-                    onClick={() => router.push(carryingSavedHref)}
+                    onClick={() => router.push(openPageHref)}
                   >
-                    Open in Heal
+                    Open the page
                   </button>
                 </div>
               ) : null}
@@ -1158,6 +1268,7 @@ function NameItProgressStrip({
   skippedKeys,
   setupMeta,
   isUpdate,
+  yourPageStep = null,
 }: {
   filled: number;
   total: number;
@@ -1167,7 +1278,11 @@ function NameItProgressStrip({
   callStatus?: string | null;
   setupMeta: string | null;
   isUpdate: boolean;
+  /** Unsure path: last stepper label (consciously-heal-your-page). */
+  yourPageStep?: "pending" | "current" | "done" | null;
 }) {
+  const yourPageOn =
+    yourPageStep === "done" || yourPageStep === "current";
   return (
     <div className="border-b border-border/70 px-0.5 pb-3 pt-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -1198,6 +1313,20 @@ function NameItProgressStrip({
             />
           );
         })}
+        {yourPageStep ? (
+          <span
+            className="h-1.5 flex-1 rounded-full"
+            style={{
+              backgroundColor:
+                yourPageStep === "done"
+                  ? HEAL_SETUP_GOLD
+                  : yourPageStep === "current"
+                    ? "rgb(15 27 45 / 0.22)"
+                    : undefined,
+            }}
+            data-empty={yourPageStep === "pending" ? "1" : undefined}
+          />
+        ) : null}
       </div>
       <style>{`[data-empty="1"]{background-color:var(--border)}`}</style>
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -1228,6 +1357,28 @@ function NameItProgressStrip({
             </li>
           );
         })}
+        {yourPageStep ? (
+          <li
+            className={`flex items-center gap-1 text-[11px] ${
+              yourPageOn ? "text-foreground" : "text-muted"
+            }`}
+          >
+            <span
+              className="grid size-3.5 place-items-center rounded-full text-[9px] font-semibold"
+              style={{
+                backgroundColor:
+                  yourPageStep === "done"
+                    ? HEAL_SETUP_GOLD
+                    : "var(--border)",
+                color: yourPageStep === "done" ? "#fff" : "var(--muted)",
+              }}
+              aria-hidden
+            >
+              {yourPageStep === "done" ? "✓" : ""}
+            </span>
+            Your page
+          </li>
+        ) : null}
       </ul>
     </div>
   );

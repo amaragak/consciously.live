@@ -7,6 +7,10 @@ import {
   LIGHT_ACCENT_TEXT,
   MANIFESTO_EYEBROW_CLASS,
 } from "@/components/plan/manifesto-section";
+import {
+  VisionBoardEmptyPreview,
+  type VisionBoardPreviewArea,
+} from "@/components/plan/vision-board-empty-preview";
 import { SelectChevron } from "@/components/select-chevron";
 import {
   readAccountLocalStorage,
@@ -377,6 +381,7 @@ export function ManifestoHeroBento({
   addError,
   onToggleFavourite,
   storySlot,
+  lifeAreas = [],
 }: {
   items: VisionBoardItem[];
   urls: Record<string, string>;
@@ -395,6 +400,8 @@ export function ManifestoHeroBento({
   onToggleFavourite: (id: string) => void;
   /** Always-on Story card — sits after manifesto, before vision board. */
   storySlot?: ReactNode;
+  /** Empty mosaic preview tiles (manifest-order-focus-vb). */
+  lifeAreas?: VisionBoardPreviewArea[];
 }) {
   const ordered = useMemo(
     () => visionPickOrder(items).map((item) => toHero(item, urls)),
@@ -573,32 +580,42 @@ export function ManifestoHeroBento({
           <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]">
             Your vision board
           </h2>
-          <Link
-            to="/manifest/vision-board"
-            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-2 text-[13px] font-semibold text-foreground"
-          >
-            Open
-            <SelectChevron direction="right" />
-          </Link>
+          {/* Was: always Open. Hidden when empty (manifest-order-focus-vb). */}
+          {ordered.length > 0 || loading ? (
+            <Link
+              to="/manifest/vision-board"
+              className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-2 text-[13px] font-semibold text-foreground"
+            >
+              Open
+              <SelectChevron direction="right" />
+            </Link>
+          ) : null}
         </div>
-        <BentoSlots
-          shown={shown}
-          total={ordered.length}
-          onAdd={onAddImage}
-          busy={addBusy}
-          loading={loading && ordered.length === 0}
-          onSwap={swapWith}
-          onToggleFavourite={onToggleFavourite}
-          className="hidden h-[220px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-1.5 overflow-hidden rounded-2xl md:grid xl:h-[300px]"
-        />
-        <MobileRow
-          shown={shown}
-          total={ordered.length}
-          onAdd={onAddImage}
-          busy={addBusy}
-          loading={loading && ordered.length === 0}
-          onSwap={swapWith}
-        />
+        {!loading && ordered.length === 0 ? (
+          /* Was: dashed Add tiles / Start placeholder via BentoSlots empty. */
+          <VisionBoardEmptyPreview areas={lifeAreas} />
+        ) : (
+          <>
+            <BentoSlots
+              shown={shown}
+              total={ordered.length}
+              onAdd={onAddImage}
+              busy={addBusy}
+              loading={loading && ordered.length === 0}
+              onSwap={swapWith}
+              onToggleFavourite={onToggleFavourite}
+              className="hidden h-[220px] grid-cols-[2fr_1fr_1fr] grid-rows-2 gap-1.5 overflow-hidden rounded-2xl md:grid xl:h-[300px]"
+            />
+            <MobileRow
+              shown={shown}
+              total={ordered.length}
+              onAdd={onAddImage}
+              busy={addBusy}
+              loading={loading && ordered.length === 0}
+              onSwap={swapWith}
+            />
+          </>
+        )}
       </div>
       {addError ? (
         <p role="alert" className="mt-2 text-sm text-red-700/80 dark:text-red-300/90">

@@ -247,7 +247,9 @@ export function AdminGuestAccountsPanel() {
                           }
                           void run(`reset-${g.email}`, async () => {
                             await adminGuestAccountsReset(g.email);
-                            setMessage(`Reset ${g.guestLabel}.`);
+                            setMessage(
+                              `Reset ${g.guestLabel}. Sign in as to load the seed on this device.`,
+                            );
                           });
                         }}
                       >

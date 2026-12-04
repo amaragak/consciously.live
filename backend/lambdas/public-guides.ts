@@ -104,10 +104,12 @@ export async function handler(
       });
     }
 
-    // GET /public/guides?area=meditate|journal|manifest
+    // GET /public/guides?area=meditate|journal|manifest|heal
     const areaQuery = event.queryStringParameters?.area?.trim().toLowerCase();
     if (areaQuery && !isGuideArea(areaQuery)) {
-      return json(400, { error: "area must be 'meditate', 'journal' or 'manifest'" });
+      return json(400, {
+        error: "area must be 'meditate', 'journal', 'manifest' or 'heal'",
+      });
     }
     const guides = await listPublishedGuides(
       areaQuery && isGuideArea(areaQuery) ? areaQuery : undefined,

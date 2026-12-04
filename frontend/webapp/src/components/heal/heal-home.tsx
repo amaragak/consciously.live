@@ -1,4 +1,5 @@
-import { Leaf, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
+// Was: Leaf — Laid to rest rows (consciously-heal-let-it-rest → Resting card).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spa-nav";
 import { DictationMicButton } from "@/components/dictation-mic-button";
@@ -22,6 +23,7 @@ import {
   type HealStoreV1,
 } from "@/lib/heal-store";
 import { itemEyebrow, listOpenHealJournalThemes } from "@/lib/heal-deeper";
+import { isRestingHealItem } from "@/lib/heal-let-it-rest";
 import {
   HEAL_OUTLINE,
   HEAL_PAGE,
@@ -31,7 +33,14 @@ import {
   HealTypeIcon,
   useHealStore,
 } from "@/components/heal/heal-bits";
+import { HealRestingOverviewCard } from "@/components/heal/heal-let-it-rest";
 import { HealSupportFooter } from "@/components/heal/heal-support-footer";
+import { MeditateGuidesGrid } from "@/components/meditate-guide-cards";
+import {
+  OverviewOutlineLink,
+  OverviewSection,
+} from "@/components/overview-hero";
+import { useGuides } from "@/content/guides";
 import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
@@ -45,13 +54,20 @@ const HOW_IT_WORKS = [
 export function HealHome() {
   const rootRef = useOverviewEntrance("heal");
   useTabScrollRestore();
+  const { guides: healGuides, loading: healGuidesLoading } = useGuides("heal");
+  const showHealGuides = healGuidesLoading || healGuides.length > 0;
   const [store, setStore] = useHealStore();
   const params = useSearchParams();
   const router = useRouter();
   const active = activeHealItems(store);
-  const rested = restedHealItems(store);
-  const released = releasedHealItems(store);
-  const isEmpty = active.length === 0 && rested.length === 0 && released.length === 0;
+  const resting = useMemo(
+    () =>
+      store.items
+        .filter(isRestingHealItem)
+        .sort((a, b) => (b.restedAt ?? "").localeCompare(a.restedAt ?? "")),
+    [store.items],
+  );
+  const isEmpty = active.length === 0 && resting.length === 0;
   const [describe, setDescribe] = useState<{
     name: string;
     areaId: string | null;
@@ -204,6 +220,27 @@ export function HealHome() {
             Most of it happens out there. Heal helps you notice it and take the next
             step.
           </p>
+          {showHealGuides ? (
+            <OverviewSection
+              title="Guides"
+              className="mt-6 sm:mt-8"
+              action={
+                <OverviewOutlineLink href="/heal/guides">
+                  All
+                </OverviewOutlineLink>
+              }
+            >
+              {healGuidesLoading && healGuides.length === 0 ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="mm-skeleton h-[160px] rounded-[14px]" />
+                  ))}
+                </div>
+              ) : (
+                <MeditateGuidesGrid guides={healGuides.slice(0, 4)} area="heal" />
+              )}
+            </OverviewSection>
+          ) : null}
           <HealSupportFooter
             className="mt-2 sm:mt-6 sm:text-[12.5px]"
           />
@@ -317,40 +354,33 @@ export function HealHome() {
       */}
 
       {/* Short blocks sit on the 3-col grid — one column each, never full bleed. */}
-      {!isEmpty && (journalSuggest || released.length > 0) ? (
+      {!isEmpty && journalSuggest ? (
         <div
           data-dash-reveal
           className="mt-[18px] grid grid-cols-1 gap-2 sm:mt-8 md:grid-cols-3 md:gap-3"
         >
-          {journalSuggest ? (
-            <button
-              type="button"
-              onClick={() =>
-                startIntake(journalSuggest.name, journalSuggest.key)
-              }
-              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,#C8A46A_55%,transparent)] bg-[color-mix(in_srgb,#C8A46A_10%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,#C8A46A_16%,transparent)] sm:gap-1 sm:py-3.5"
-            >
-              <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
-                From your journal
-              </span>
-              <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
-                <strong className="font-semibold">{journalSuggest.name}</strong> has
-                come up in {journalSuggest.entryCount} entries. Start with that?
-              </span>
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={() =>
+              startIntake(journalSuggest.name, journalSuggest.key)
+            }
+            className="flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,#C8A46A_55%,transparent)] bg-[color-mix(in_srgb,#C8A46A_10%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,#C8A46A_16%,transparent)] sm:gap-1 sm:py-3.5"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
+              From your journal
+            </span>
+            <span className="text-[14px] leading-snug text-foreground sm:text-[15px]">
+              <strong className="font-semibold">{journalSuggest.name}</strong> has
+              come up in {journalSuggest.entryCount} entries. Start with that?
+            </span>
+          </button>
+          {/* Was: Resolved collapsed row (consciously-heal-let-it-rest → Resting card).
           {released.length > 0 ? (
-            <Link
-              href="/heal/resolved"
-              className="flex items-center justify-between self-start rounded-xl border border-border bg-card px-4 py-3"
-            >
-              <span className="text-[15px] font-semibold text-foreground">
-                Resolved{" "}
-                <span className="font-normal text-muted">{released.length}</span>
-              </span>
-              <SelectChevron direction="right" />
+            <Link href="/heal/resolved" className="flex …">
+              Resolved {released.length}
             </Link>
           ) : null}
+          */}
         </div>
       ) : null}
       {/* Was: full-width Resolved link alone.
@@ -359,45 +389,39 @@ export function HealHome() {
       ) : null}
       */}
 
+      {/* Was: Laid to rest list (consciously-heal-let-it-rest → Resting card below).
       {rested.length > 0 && !isEmpty ? (
-        <section data-dash-reveal className="mt-[18px] sm:mt-8">
-          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-            Laid to rest
-          </h2>
-          <ul className="mt-3 flex flex-col gap-2 opacity-[0.85]">
-            {rested.map((item) => (
-              <li key={item.id}>
-                <Link
-                  href={healItemHref(item)}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
-                >
-                  <span
-                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
-                      color: HEAL_SETUP_GOLD,
-                    }}
-                  >
-                    <HealTypeIcon type={item.type} size={15} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
-                      {healTypeLabel(item.type)}
-                    </span>
-                    <span className="block truncate font-display text-[18px] text-foreground">
-                      {item.title}
-                    </span>
-                    <span className="text-[12px] text-muted">
-                      {item.status === "at_peace" ? "At peace" : "Lighter"} since{" "}
-                      {formatHealMonth(item.restedAt)}
-                    </span>
-                  </span>
-                  <Leaf className="size-4" style={{ color: HEAL_SETUP_GOLD }} aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <section>…Laid to rest…</section>
+      ) : null}
+      */}
+
+      {!isEmpty ? (
+        <HealRestingOverviewCard
+          items={resting}
+          onReopen={(itemId) =>
+            setStore(setHealItemStatus(loadHealStore(), itemId, "active"))
+          }
+        />
+      ) : null}
+
+      {!isEmpty && showHealGuides ? (
+        <OverviewSection
+          title="Guides"
+          className="mt-6 sm:mt-8"
+          action={
+            <OverviewOutlineLink href="/heal/guides">All</OverviewOutlineLink>
+          }
+        >
+          {healGuidesLoading && healGuides.length === 0 ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="mm-skeleton h-[160px] rounded-[14px]" />
+              ))}
+            </div>
+          ) : (
+            <MeditateGuidesGrid guides={healGuides.slice(0, 4)} area="heal" />
+          )}
+        </OverviewSection>
       ) : null}
 
       {/* Previous support card — first-visit uses muted line under How it works; list view keeps a compact line. */}

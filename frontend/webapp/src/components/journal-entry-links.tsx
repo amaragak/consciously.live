@@ -22,6 +22,7 @@ import {
   peekMeditationOrigins,
 } from "@/lib/journal-links";
 import type { JournalEntry, JournalLink } from "@/lib/journal-storage";
+import { LifeAreaChip } from "@/components/plan/life-area-chip";
 import { healItemHrefById, lifeAreaHrefById } from "@/lib/entity-href";
 
 type Props = {
@@ -71,41 +72,69 @@ export function JournalEntryLinks({ entry, onChange }: Props) {
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {tokens.map((link) => (
-          <span
-            key={link.id}
-            className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-border bg-card pl-2 pr-1 text-[13px] text-foreground"
-          >
-            <button
-              type="button"
-              className="inline-flex cursor-pointer items-center gap-1.5"
-              onClick={() =>
-                navigate(
-                  link.targetType === "heal_item"
-                    ? healItemHrefById(link.targetId) : lifeAreaHrefById(link.targetId),
-                )
-              }
+        {tokens.map((link) =>
+          link.targetType === "life_area" ? (
+            <span
+              key={link.id}
+              className="inline-flex h-[30px] items-center gap-0.5 rounded-full pr-1"
             >
-              {link.targetType === "heal_item" ? (
-                <Heart className="size-3.5 text-accent-link" strokeWidth={1.8} aria-hidden />
-              ) : (
-                <List className="size-3.5 text-accent-link" strokeWidth={1.8} aria-hidden />
-              )}
-              <span className="text-muted">
-                {link.targetType === "heal_item" ? "Heal" : "Manifest"} ·
-              </span>
-              <span className="font-semibold">{link.label || "Untitled"}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={`Remove ${link.label || "link"}`}
-              className="cursor-pointer p-1 text-muted"
-              onClick={() => remove(link)}
+              <button
+                type="button"
+                className="cursor-pointer"
+                onClick={() => navigate(lifeAreaHrefById(link.targetId))}
+              >
+                <LifeAreaChip
+                  label={link.label || "Untitled"}
+                  dreamId={link.targetId}
+                  className="!h-[30px] !text-[13px]"
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${link.label || "link"}`}
+                className="cursor-pointer p-1 text-muted"
+                onClick={() => remove(link)}
+              >
+                <X className="size-3" strokeWidth={1.8} />
+              </button>
+            </span>
+          ) : (
+            <span
+              key={link.id}
+              className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-border bg-card pl-2 pr-1 text-[13px] text-foreground"
             >
-              <X className="size-3" strokeWidth={1.8} />
-            </button>
-          </span>
-        ))}
+              <button
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1.5"
+                onClick={() =>
+                  navigate(
+                    link.targetType === "heal_item"
+                      ? healItemHrefById(link.targetId)
+                      : lifeAreaHrefById(link.targetId),
+                  )
+                }
+              >
+                {link.targetType === "heal_item" ? (
+                  <Heart className="size-3.5 text-accent-link" strokeWidth={1.8} aria-hidden />
+                ) : (
+                  <List className="size-3.5 text-accent-link" strokeWidth={1.8} aria-hidden />
+                )}
+                <span className="text-muted">
+                  {link.targetType === "heal_item" ? "Heal" : "Manifest"} ·
+                </span>
+                <span className="font-semibold">{link.label || "Untitled"}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Remove ${link.label || "link"}`}
+                className="cursor-pointer p-1 text-muted"
+                onClick={() => remove(link)}
+              >
+                <X className="size-3" strokeWidth={1.8} />
+              </button>
+            </span>
+          ),
+        )}
         <button
           type="button"
           onClick={() => setOpen(true)}

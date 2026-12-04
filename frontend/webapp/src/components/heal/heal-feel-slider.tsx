@@ -56,6 +56,9 @@ export function HealMoodHoldSlider({
   dark?: boolean;
   question?: string;
 }) {
+  // showStillRight / onConfirmStillRight kept for call-site compat; UI removed.
+  void showStillRight;
+  void onConfirmStillRight;
   const labels = sensitive
     ? CARRYING_CHECKIN_LABELS
     : healType != null
@@ -204,28 +207,8 @@ export function HealMoodHoldSlider({
         <span className="max-w-[45%]">{labels.left}</span>
         <span className="max-w-[45%] text-right">{labels.right}</span>
       </div>
-      {showStillRight && onConfirmStillRight ? (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <p
-            className={`text-[13px] ${
-              dark ? "text-[rgb(243_237_226_/_0.7)]" : "text-muted"
-            }`}
-          >
-            Still right?
-          </p>
-          <button
-            type="button"
-            onClick={onConfirmStillRight}
-            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${
-              dark
-                ? "bg-[rgb(243_237_226_/_0.12)] text-[#F3EDE2] ring-1 ring-[rgb(243_237_226_/_0.28)]"
-                : "bg-[rgb(15_27_45_/_0.06)] text-foreground"
-            }`}
-          >
-            Yes
-          </button>
-        </div>
-      ) : null}
+      {/* Was: "Still right?" / Yes after 14 days (mood-slider).
+          Removed — value holds with no confirmation (no-stale-journal-links-v2). */}
     </div>
   );
 }

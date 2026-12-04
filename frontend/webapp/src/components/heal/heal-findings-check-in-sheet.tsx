@@ -1,6 +1,6 @@
 /**
  * Check in sheet for "Good feelings found again in"
- * (consciously-heal-check-in-sheet).
+ * (consciously-heal-check-in-sheet → check-in-sheet-fix).
  */
 
 import { useEffect, useState } from "react";
@@ -22,23 +22,26 @@ const ANSWER_OPTS: Array<{ id: HealQualityAnswer; label: string }> = [
 
 export type HealFindingsCheckInMode = "check_in" | "tried";
 
+/** @deprecated Lowercasing removed — entry text stays as written (check-in-sheet-fix). */
 export function entryPhraseForCheckIn(raw: string): string {
-  const t = raw.trim().replace(/\.$/, "");
-  if (!t) return t;
-  return t.charAt(0).toLowerCase() + t.slice(1);
+  return raw.trim();
 }
 
-export function checkInQuestion(
-  mode: HealFindingsCheckInMode,
-  entryText: string,
-): string {
-  const entry = entryPhraseForCheckIn(entryText);
+export function checkInQuestion(mode: HealFindingsCheckInMode): string {
   if (mode === "tried") {
-    return `Did you find any of these feelings again in ${entry}?`;
+    return "Did you find any of these feelings in it?";
   }
-  return `Lately, have you found these feelings again in ${entry}?`;
+  return "Lately, have you found these feelings in it?";
 }
 
+function entryPanelLabel(mode: HealFindingsCheckInMode): string {
+  return mode === "tried" ? "Things to try" : "Good feelings found again in";
+}
+
+/**
+ * Soft-fill track + raised white selected segment (settings-style),
+ * full-width equal thirds for No · A bit · Yes.
+ */
 function HealAnswerSegment({
   value,
   onChange,
@@ -52,7 +55,7 @@ function HealAnswerSegment({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="flex w-full gap-0.5 rounded-full border border-border bg-card p-1 shadow-[0_2px_8px_rgba(15,27,45,0.04)]"
+      className="flex w-full gap-0.5 rounded-full bg-background p-1"
     >
       {ANSWER_OPTS.map((opt) => {
         const on = value === opt.id;
@@ -64,7 +67,7 @@ function HealAnswerSegment({
             onClick={() => onChange(opt.id)}
             className={`min-w-0 flex-1 cursor-pointer rounded-full px-2 py-2 text-center text-[13px] font-semibold transition-colors ${
               on
-                ? "bg-[#1E232E] text-[#F4F0E8]"
+                ? "bg-card text-foreground shadow-[0_1px_3px_rgb(15_27_45_/_0.12)]"
                 : "text-foreground hover:bg-[rgb(15_27_45_/_0.04)]"
             }`}
           >
@@ -117,42 +120,59 @@ export function HealFindingsCheckInSheet({
 
   if (!open || !idea) return null;
 
-  const entryText =
-    item.useOwnWords && idea.textOwn?.trim() ? idea.textOwn : idea.text;
-  const question = checkInQuestion(mode, entryText);
+  // Exact wording as written — never change case (check-in-sheet-fix).
+  const entryText = (
+    item.useOwnWords && idea.textOwn?.trim() ? idea.textOwn : idea.text
+  ).trim();
+  const question = checkInQuestion(mode);
   const answered = Object.values(answers).some((v) => v != null);
+
   const body = (
-    <div className="flex flex-col gap-5 px-1 pb-2">
-      <p className="text-[15px] leading-snug text-muted">{question}</p>
+    <div className="flex flex-col gap-4 pb-1">
+      <div className="rounded-xl bg-background px-3.5 py-3">
+        <p className="text-[12px] text-muted">{entryPanelLabel(mode)}</p>
+        <p className="mt-1 text-[15px] font-semibold leading-snug text-foreground">
+          {entryText}
+        </p>
+      </div>
+
+      <p className="text-[14px] leading-snug text-muted">{question}</p>
+
       {item.qualities.length ? (
-        <ul className="space-y-4">
+        <ul>
           {item.qualities.map((q) => (
-            <li key={q.id} className="flex flex-col gap-2">
-              <span className="text-[15px] font-medium text-foreground">
+            <li
+              key={q.id}
+              className="border-b border-border py-3.5 first:pt-0"
+            >
+              <span className="block text-[15px] font-medium text-foreground">
                 {qualityLabel(item, q)}
               </span>
-              <HealAnswerSegment
-                value={answers[q.id] ?? null}
-                ariaLabel={qualityLabel(item, q)}
-                onChange={(next) =>
-                  setAnswers((prev) => ({ ...prev, [q.id]: next }))
-                }
-              />
+              <div className="mt-2">
+                <HealAnswerSegment
+                  value={answers[q.id] ?? null}
+                  ariaLabel={qualityLabel(item, q)}
+                  onChange={(next) =>
+                    setAnswers((prev) => ({ ...prev, [q.id]: next }))
+                  }
+                />
+              </div>
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-sm text-muted">No feelings on this item yet.</p>
       )}
+
       <label className="block">
         <span className="text-[13px] text-muted">
           Anything to add? (optional)
         </span>
-        <textarea
+        <input
+          type="text"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          rows={3}
-          className="mt-1.5 w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-[15px] outline-none focus:border-heal-accent"
+          className="mt-1.5 w-full rounded-xl border border-border bg-card px-3 py-2.5 text-[15px] text-foreground outline-none placeholder:text-muted focus:border-heal-accent"
         />
       </label>
     </div>
@@ -181,12 +201,16 @@ export function HealFindingsCheckInSheet({
   if (wide) {
     return (
       <HealOverlay title="Check in" onClose={onClose}>
-        <div className="overflow-y-auto px-5 py-5 sm:px-6">
-          <h2 className="font-display text-[22px] leading-snug text-foreground">
-            Check in
-          </h2>
-          <div className="mt-4">{body}</div>
-          <div className="mt-5">{saveBtn}</div>
+        <div className="flex max-h-[min(92dvh,760px)] flex-col overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-5 sm:px-6">
+            <h2 className="text-[17px] font-semibold text-foreground">
+              Check in
+            </h2>
+            <div className="mt-4">{body}</div>
+          </div>
+          <div className="border-t border-border px-5 py-4 sm:px-6">
+            {saveBtn}
+          </div>
         </div>
       </HealOverlay>
     );
@@ -197,10 +221,13 @@ export function HealFindingsCheckInSheet({
       open={open}
       onClose={onClose}
       title="Check in"
-      top={100}
+      titleStyle="plain"
+      heightMode="fit"
+      /* Unused when heightMode=fit; kept for BottomSheet API. */
+      top={148}
       footer={saveBtn}
     >
-      {body}
+      <div className="px-[18px]">{body}</div>
     </BottomSheet>
   );
 }

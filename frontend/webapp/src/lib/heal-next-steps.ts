@@ -11,15 +11,18 @@ import {
   saveHealStore,
   type HealAction,
   type HealItem,
+  type HealNextStepDestination,
+  type HealNextStepWhen,
   type HealStoreV1,
 } from "@/lib/heal-store";
-import { scoreToFeelLabel } from "@/lib/heal-deeper";
 import { lifeAreaHrefById } from "@/lib/entity-href";
 import {
   addTrackerItem,
   commitTracker,
+  deleteTrackerItem,
   patchTrackerItem,
   toggleTrackerDone,
+  type TrackerItem,
 } from "@/lib/tracker-items";
 import {
   loadIdeateStore,
@@ -40,26 +43,103 @@ export function formatStepDoneDate(iso: string | null | undefined): string {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/** Status line under a step: Done · felt… / This week / Next / Later */
+export function whenLabel(when: HealNextStepWhen | null | undefined): string {
+  return when === "this_month" ? "This month" : "This week";
+}
+
+/** Resolve effective destination for a step (per-step override or item default). */
+export function resolveStepDestination(
+  item: HealItem,
+  step: HealAction,
+): HealNextStepDestination {
+  if (step.destination) return normalizeDestinationToLifeArea(step.destination);
+  if (item.nextStepsGoTo) return normalizeDestinationToLifeArea(item.nextStepsGoTo);
+  const areaId = linkedLifeAreaId(item);
+  if (areaId) {
+    return { kind: "life_area", lifeAreaId: areaId, trackerItemId: null };
+  }
+  return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+}
+
+/**
+ * Collapse Tracker-item destinations to their life area
+ * (consciously-heal-steps-tracker-fix-v2).
+ */
+export function normalizeDestinationToLifeArea(
+  dest: HealNextStepDestination | null | undefined,
+): HealNextStepDestination {
+  if (!dest || dest.kind === "heal_only") {
+    return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+  }
+  if (dest.kind === "life_area") {
+    return {
+      kind: "life_area",
+      lifeAreaId: dest.lifeAreaId,
+      trackerItemId: null,
+    };
+  }
+  // Was: tracker_item destinations (journal-steps). Now → that item's life area.
+  let lifeAreaId = dest.lifeAreaId;
+  if (!lifeAreaId && dest.trackerItemId) {
+    const t = (loadIdeateStore().trackerItems ?? []).find(
+      (row) => row.id === dest.trackerItemId,
+    );
+    lifeAreaId = t?.lifeAreaId ?? null;
+  }
+  if (!lifeAreaId) {
+    return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
+  }
+  return { kind: "life_area", lifeAreaId, trackerItemId: null };
+}
+
+export function destinationShortLabel(
+  dest: HealNextStepDestination,
+): string | null {
+  const flat = normalizeDestinationToLifeArea(dest);
+  if (flat.kind === "heal_only") return null;
+  const dreams = loadPlanDreamsStore().dreams;
+  if (flat.kind === "life_area" && flat.lifeAreaId) {
+    return dreams.find((d) => d.id === flat.lifeAreaId)?.title ?? "Life area";
+  }
+  /* Was: tracker_item title label.
+  if (dest.kind === "tracker_item" && dest.trackerItemId) { … }
+  */
+  return null;
+}
+
+/**
+ * Status line under a step: Done <date> / This week / This month.
+ * Was: Done · felt… / This week / Next / Later (order-based).
+ */
 export function nextStepStatusLine(
   steps: HealAction[],
   step: HealAction,
+  item?: HealItem,
 ): string {
   if (step.done) {
     const date = formatStepDoneDate(step.doneAt);
-    const feel =
-      step.feelAfter != null ? scoreToFeelLabel(step.feelAfter) : null;
-    const bits = [
-      date ? `Done ${date}` : "Done",
-      feel ? `felt ${feel.toLowerCase()} after` : null,
-    ].filter(Boolean);
-    return bits.join(" · ");
+    return date ? `Done ${date}` : "Done";
   }
-  const open = steps.filter((s) => !s.done);
-  const idx = open.findIndex((s) => s.id === step.id);
-  if (idx === 0) return "This week";
-  if (idx === 1) return "Next";
-  return "Later";
+  const when = whenLabel(step.when);
+  if (!item) return when;
+  const dest = resolveStepDestination(item, step);
+  const defaultDest = normalizeDestinationToLifeArea(
+    item.nextStepsGoTo ??
+      (linkedLifeAreaId(item)
+        ? {
+            kind: "life_area" as const,
+            lifeAreaId: linkedLifeAreaId(item),
+            trackerItemId: null,
+          }
+        : {
+            kind: "heal_only" as const,
+            lifeAreaId: null,
+            trackerItemId: null,
+          }),
+  );
+  if (destinationsEqual(dest, defaultDest)) return when;
+  const tag = destinationShortLabel(dest);
+  return tag ? `${when} · → ${tag}` : when;
 }
 
 export function currentNextStep(steps: HealAction[]): HealAction | null {
@@ -70,6 +150,7 @@ export function linkedLifeAreaId(item: HealItem): string | null {
   return (
     item.linkedLifeAreaIds[0] ??
     item.linkedObstacles[0]?.lifeAreaId ??
+    item.nextStepsGoTo?.lifeAreaId ??
     null
   );
 }
@@ -80,72 +161,97 @@ export function trackerLinkHref(item: HealItem): string | null {
   return lifeAreaHrefById(areaId, "tracker");
 }
 
-function ensureTrackerParent(
-  ideate: IdeateStoreV2,
-  item: HealItem,
-  lifeAreaId: string,
-  existingParentId: string | null,
-): { store: IdeateStoreV2; parentId: string } {
-  if (existingParentId) {
-    const found = (ideate.trackerItems ?? []).find(
-      (t) => t.id === existingParentId,
-    );
-    if (found) return { store: ideate, parentId: existingParentId };
-  }
-  const title = `${item.title}: next steps`;
-  const { store, id } = addTrackerItem(ideate, {
-    lifeAreaId,
-    parentId: null,
-    title,
-    kind: "goal",
-  });
-  return { store, parentId: id };
+export function defaultDestinationLabel(item: HealItem): string {
+  const dest = normalizeDestinationToLifeArea(
+    item.nextStepsGoTo ??
+      (linkedLifeAreaId(item)
+        ? {
+            kind: "life_area" as const,
+            lifeAreaId: linkedLifeAreaId(item),
+            trackerItemId: null,
+          }
+        : { kind: "heal_only" as const, lifeAreaId: null, trackerItemId: null }),
+  );
+  if (dest.kind === "heal_only") return "Don't add";
+  return destinationShortLabel(dest) ?? "Don't add";
 }
 
-/** Create/update tracker children for all next steps; returns updated heal store. */
+function destinationsEqual(
+  a: HealNextStepDestination,
+  b: HealNextStepDestination,
+): boolean {
+  const aa = normalizeDestinationToLifeArea(a);
+  const bb = normalizeDestinationToLifeArea(b);
+  return aa.kind === bb.kind && aa.lifeAreaId === bb.lifeAreaId;
+}
+
+/** Create/update tracker rows for steps that go to a life area (top-level). */
 export function syncNextStepsToTracker(
   heal: HealStoreV1,
   item: HealItem,
 ): HealStoreV1 {
-  const lifeAreaId = linkedLifeAreaId(item);
-  if (!lifeAreaId) return heal;
   const steps = actionsForItem(heal, item.id);
   if (!steps.length) return heal;
 
   let ideate = loadIdeateStore();
-  const existingParent =
-    steps.map((s) => s.trackerParentId).find(Boolean) ?? null;
-  const parent = ensureTrackerParent(ideate, item, lifeAreaId, existingParent);
-  ideate = parent.store;
   let nextHeal = heal;
 
   for (const step of steps) {
-    if (step.trackerItemId) {
-      const t = (ideate.trackerItems ?? []).find(
-        (row) => row.id === step.trackerItemId,
-      );
-      if (t && t.title !== step.text) {
-        ideate = patchTrackerItem(ideate, step.trackerItemId, {
-          title: step.text,
-        });
-      }
-      const wantDone = step.done;
-      const isDone = t?.status === "done";
-      if (t && wantDone !== isDone) {
-        ideate = toggleTrackerDone(ideate, step.trackerItemId);
-      }
-      if (step.trackerParentId !== parent.parentId) {
+    const dest = resolveStepDestination(item, step);
+
+    if (dest.kind === "heal_only" || !dest.lifeAreaId) {
+      if (step.trackerItemId) {
+        ideate = deleteTrackerItem(ideate, step.trackerItemId);
         nextHeal = patchHealAction(nextHeal, step.id, {
-          trackerParentId: parent.parentId,
+          trackerItemId: null,
+          trackerParentId: null,
         });
       }
       continue;
     }
+
+    // Was: nest under Tracker item when dest.kind === "tracker_item".
+    // Now: always top-level under the life area (steps-tracker-fix-v2).
+    const parentId = null;
+    const lifeAreaId = dest.lifeAreaId;
+
+    if (step.trackerItemId) {
+      const t = (ideate.trackerItems ?? []).find(
+        (row) => row.id === step.trackerItemId,
+      );
+      if (t) {
+        const patch: Partial<TrackerItem> = {};
+        if (t.title !== step.text) patch.title = step.text;
+        if (t.lifeAreaId !== lifeAreaId) patch.lifeAreaId = lifeAreaId;
+        if (t.parentId !== parentId) patch.parentId = parentId;
+        if (t.sourceHealItemId !== item.id) patch.sourceHealItemId = item.id;
+        if (t.sourceHealActionId !== step.id) {
+          patch.sourceHealActionId = step.id;
+        }
+        if (Object.keys(patch).length) {
+          ideate = patchTrackerItem(ideate, step.trackerItemId, patch);
+        }
+        const wantDone = step.done;
+        const isDone = t.status === "done";
+        if (wantDone !== isDone) {
+          ideate = toggleTrackerDone(ideate, step.trackerItemId);
+        }
+        if (step.trackerParentId !== parentId) {
+          nextHeal = patchHealAction(nextHeal, step.id, {
+            trackerParentId: parentId,
+          });
+        }
+        continue;
+      }
+    }
+
     const added = addTrackerItem(ideate, {
       lifeAreaId,
-      parentId: parent.parentId,
+      parentId,
       title: step.text,
       kind: "task",
+      sourceHealItemId: item.id,
+      sourceHealActionId: step.id,
     });
     ideate = added.store;
     if (step.done) {
@@ -153,12 +259,50 @@ export function syncNextStepsToTracker(
     }
     nextHeal = patchHealAction(nextHeal, step.id, {
       trackerItemId: added.id,
-      trackerParentId: parent.parentId,
+      trackerParentId: parentId,
     });
   }
 
   commitTracker(() => ideate);
   return nextHeal;
+}
+
+/**
+ * Mirror a Tracker tick back onto the Heal action (same step, both places).
+ */
+export function mirrorTrackerDoneToHeal(
+  heal: HealStoreV1,
+  trackerItemId: string,
+  done: boolean,
+): HealStoreV1 {
+  const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
+  if (!action || action.done === done) return heal;
+  return patchHealAction(heal, action.id, {
+    done,
+    doneAt: done ? new Date().toISOString() : null,
+  });
+}
+
+export function mirrorTrackerTitleToHeal(
+  heal: HealStoreV1,
+  trackerItemId: string,
+  title: string,
+): HealStoreV1 {
+  const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
+  if (!action || action.text === title) return heal;
+  return patchHealAction(heal, action.id, { text: title });
+}
+
+export function mirrorTrackerDeleteToHeal(
+  heal: HealStoreV1,
+  trackerItemId: string,
+): HealStoreV1 {
+  const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
+  if (!action) return heal;
+  return {
+    ...heal,
+    actions: heal.actions.filter((a) => a.id !== action.id),
+  };
 }
 
 export function saveNextStepsForItem(
@@ -168,12 +312,13 @@ export function saveNextStepsForItem(
   let store = loadHealStore();
   const item = store.items.find((i) => i.id === itemId);
   if (!item) return store;
-  const normalized = texts.map((t) =>
-    typeof t === "string"
-      ? { tidy: t.trim(), own: t.trim() }
-      : { tidy: t.tidy.trim(), own: (t.own ?? t.tidy).trim() },
-  ).filter((t) => t.tidy);
-  // Replace empty → add; if already has steps, append unique.
+  const normalized = texts
+    .map((t) =>
+      typeof t === "string"
+        ? { tidy: t.trim(), own: t.trim() }
+        : { tidy: t.tidy.trim(), own: (t.own ?? t.tidy).trim() },
+    )
+    .filter((t) => t.tidy);
   const existing = actionsForItem(store, itemId);
   if (!existing.length) {
     store = addHealActions(store, itemId, normalized);
@@ -248,7 +393,6 @@ export function completeNextStepWithNote(input: {
   const item = store.items.find((i) => i.id === input.item.id) ?? input.item;
   store = syncNextStepsToTracker(store, item);
 
-  // Mirror done onto tracker child
   const updated = store.actions.find((a) => a.id === input.actionId);
   if (updated?.trackerItemId) {
     commitTracker((ideate) => {
@@ -263,6 +407,8 @@ export function completeNextStepWithNote(input: {
   saveHealStore(store);
   return store;
 }
+
+export { destinationsEqual };
 
 function escapeHtml(s: string): string {
   return s

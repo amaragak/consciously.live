@@ -7,6 +7,11 @@ import {
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
 import {
+  ensureLifeAreaColors,
+  isLifeAreaColorId,
+  nextLifeAreaColorId,
+} from "@/lib/ideate-life-area-colors";
+import {
   loadIdeateStore,
   saveIdeateStore,
 } from "@/lib/plan-ideate-store";
@@ -231,7 +236,13 @@ export type PlanDream = {
    * Persisted in the ideate cloud store (Dynamo), not device storage.
    */
   insights: LifeAreaInsightEntry[];
-  /** @deprecated Unused — card colour is assigned from a fixed palette by creation order. */
+  /**
+   * Life area colour token id (mist | sage | …).
+   * consciously-lifearea-colours-heal-guides-v2.
+   * Optional on older rows; ensureLifeAreaColors fills it on load.
+   */
+  colorId?: string | null;
+  /** @deprecated Prefer colorId — kept for older local/cloud rows. */
   cardColor: string | null;
   /** Guest sample — device-only; stripped after sign-in. */
   demo?: boolean;
@@ -310,16 +321,21 @@ export function createPlanDream(input: {
   obstacleText?: string;
   visionText?: string;
   description?: string;
+  colorId?: string | null;
 }): PlanDream {
   const first = (input.firstThought ?? "").trim();
   const dreamText = (input.dreamText ?? first).trim();
   const title = (input.title ?? "").trim() || "Untitled";
   const now = safeIso();
+  const existing = loadPlanDreamsStore().dreams;
   const taken = new Set(
-    loadPlanDreamsStore()
-      .dreams.flatMap((d) => [d.urlSlug, ...(d.urlSlugHistory ?? [])])
+    existing
+      .flatMap((d) => [d.urlSlug, ...(d.urlSlugHistory ?? [])])
       .filter((x): x is string => Boolean(x)),
   );
+  const colorId = isLifeAreaColorId(input.colorId)
+    ? input.colorId
+    : nextLifeAreaColorId(existing.map((d) => d.colorId));
   return {
     id: newDreamId(),
     title,
@@ -341,7 +357,8 @@ export function createPlanDream(input: {
     looseNotes: "",
     checkIns: [],
     insights: [],
-    cardColor: null,
+    colorId,
+    cardColor: colorId,
     meditationsGenerated: 0,
     completedAt: null,
   };
@@ -362,7 +379,11 @@ export function upsertPlanDream(
 export function loadPlanDreamsStore(): PlanDreamsStoreV1 {
   if (typeof window === "undefined") return { v: 1, dreams: [] };
   const v2 = loadIdeateStore();
-  return { v: 1, dreams: v2.dreams };
+  const dreams = ensureLifeAreaColors(v2.dreams);
+  if (dreams !== v2.dreams) {
+    saveIdeateStore({ ...v2, dreams });
+  }
+  return { v: 1, dreams };
 }
 
 function normalizeSentiment(raw: unknown): ThoughtSentiment | undefined {
@@ -569,6 +590,13 @@ function normalizeDreams(raw: unknown[]): PlanDream[] {
       looseNotes: typeof d.looseNotes === "string" ? d.looseNotes : "",
       checkIns: normalizeCheckIns(d.checkIns),
       insights: normalizeInsights(d.insights),
+      colorId: (() => {
+        const raw =
+          (typeof d.colorId === "string" && d.colorId.trim()) ||
+          (typeof d.cardColor === "string" && d.cardColor.trim()) ||
+          "";
+        return isLifeAreaColorId(raw) ? raw : null;
+      })(),
       cardColor:
         typeof d.cardColor === "string" && d.cardColor.trim()
           ? d.cardColor.trim()
@@ -707,16 +735,20 @@ function migrateLegacyPlanIfNeeded(): PlanDreamsStoreV1 {
         looseNotes: "",
         checkIns: [],
         insights: [],
+        colorId: null,
         cardColor: null,
         meditationsGenerated: 0,
         completedAt: null,
       });
     }
     if (dreams.length) {
-      const next: PlanDreamsStoreV1 = { v: 1, dreams };
+      const next: PlanDreamsStoreV1 = {
+        v: 1,
+        dreams: ensureLifeAreaColors(dreams),
+      };
       writeAccountLocalStorage(PLAN_DREAMS_LS_KEY, JSON.stringify(next));
     }
-    return { v: 1, dreams };
+    return { v: 1, dreams: ensureLifeAreaColors(dreams) };
   } catch {
     return { v: 1, dreams: [] };
   }
