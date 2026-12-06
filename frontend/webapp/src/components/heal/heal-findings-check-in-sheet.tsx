@@ -10,6 +10,7 @@ import { useMinWidth } from "@/hooks/use-min-width";
 import {
   qualityLabel,
   type HealFillItIdea,
+  type HealFindingEntry,
   type HealItem,
   type HealQualityAnswer,
 } from "@/lib/heal-store";
@@ -34,15 +35,18 @@ export function checkInQuestion(mode: HealFindingsCheckInMode): string {
   return "Lately, have you found these feelings in it?";
 }
 
-function entryPanelLabel(mode: HealFindingsCheckInMode): string {
-  return mode === "tried" ? "Things to try" : "Good feelings found again in";
+function entryPanelLabel(mode: HealFindingsCheckInMode, item: HealItem): string {
+  if (mode === "tried") return "Things to try";
+  return item.type === "pattern"
+    ? "Times it went differently"
+    : "Good feelings found again in";
 }
 
 /**
  * Soft-fill track + raised white selected segment (settings-style),
  * full-width equal thirds for No · A bit · Yes.
  */
-function HealAnswerSegment({
+export function HealAnswerSegment({
   value,
   onChange,
   ariaLabel,
@@ -83,13 +87,16 @@ export function HealFindingsCheckInSheet({
   open,
   item,
   idea,
+  finding,
   mode,
   onClose,
   onSave,
 }: {
   open: boolean;
   item: HealItem;
-  idea: HealFillItIdea | null;
+  idea?: HealFillItIdea | null;
+  /** Finding entry (consciously-heal-finding-again) — preferred over idea. */
+  finding?: HealFindingEntry | null;
   mode: HealFindingsCheckInMode;
   onClose: () => void;
   onSave: (payload: {
@@ -98,6 +105,7 @@ export function HealFindingsCheckInSheet({
   }) => void;
 }) {
   const wide = useMinWidth(768);
+  const target = finding ?? idea ?? null;
   const [answers, setAnswers] = useState<
     Partial<Record<string, HealQualityAnswer>>
   >({});
@@ -107,7 +115,7 @@ export function HealFindingsCheckInSheet({
     if (!open) return;
     setAnswers({});
     setNote("");
-  }, [open, idea?.id]);
+  }, [open, target?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -118,19 +126,27 @@ export function HealFindingsCheckInSheet({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open || !idea) return null;
+  if (!open || !target) return null;
 
   // Exact wording as written — never change case (check-in-sheet-fix).
   const entryText = (
-    item.useOwnWords && idea.textOwn?.trim() ? idea.textOwn : idea.text
+    item.useOwnWords && target.textOwn?.trim() ? target.textOwn : target.text
   ).trim();
-  const question = checkInQuestion(mode);
+  const question =
+    item.type === "pattern" && mode === "check_in"
+      ? "Lately, have you met it like this?"
+      : checkInQuestion(mode);
   const answered = Object.values(answers).some((v) => v != null);
 
   const body = (
     <div className="flex flex-col gap-4 pb-1">
       <div className="rounded-xl bg-background px-3.5 py-3">
-        <p className="text-[12px] text-muted">{entryPanelLabel(mode)}</p>
+        <p className="text-[12px] text-muted">
+          {item.type === "pattern"
+            ? "Meeting it differently"
+            : "Finding the feelings again"}
+          {/* Was: entryPanelLabel(mode, item) */}
+        </p>
         <p className="mt-1 text-[15px] font-semibold leading-snug text-foreground">
           {entryText}
         </p>

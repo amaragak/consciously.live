@@ -254,6 +254,106 @@ export function formatInsightDay(iso: string): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+/** Shared plot insets so bands line up with MoodStepChart (finding-again-fix). */
+export const MOOD_CHART_LAYOUT = {
+  w: 280,
+  padL: 18,
+  padR: 4,
+} as const;
+
+/**
+ * Regular date ticks for mood charts
+ * (consciously-heal-finding-again-fix).
+ */
+export function moodChartDateTicks(
+  range: HealInsightsRangeId,
+  min: number,
+  max: number,
+  now = Date.now(),
+): Array<{ at: number; label: string }> {
+  const end = Math.min(max, now);
+  const span = Math.max(1, end - min);
+  const DAY = 86400000;
+  const ats: number[] = [];
+
+  if (range === "week") {
+    for (let i = 0; i <= 6; i++) {
+      ats.push(min + (i / 6) * span);
+    }
+  } else if (range === "month") {
+    ats.push(min);
+    let t = min + 7 * DAY;
+    while (t < end - 12 * 3600000) {
+      ats.push(t);
+      t += 7 * DAY;
+    }
+    ats.push(end);
+  } else if (range === "3months") {
+    ats.push(min);
+    let t = min + 14 * DAY;
+    while (t < end - 12 * 3600000) {
+      ats.push(t);
+      t += 14 * DAY;
+    }
+    ats.push(end);
+  } else {
+    // year / all — every month
+    ats.push(min);
+    const d = new Date(min);
+    let cursor = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+    while (cursor < end - 12 * 3600000) {
+      ats.push(cursor);
+      const nd = new Date(cursor);
+      cursor = new Date(nd.getFullYear(), nd.getMonth() + 1, 1).getTime();
+    }
+    ats.push(end);
+  }
+
+  // Deduplicate near-duplicates
+  const cleaned: number[] = [];
+  for (const at of ats) {
+    if (
+      !cleaned.length ||
+      Math.abs(cleaned[cleaned.length - 1]! - at) > 6 * 3600000
+    ) {
+      cleaned.push(at);
+    }
+  }
+  if (cleaned[0] !== min) cleaned[0] = min;
+  if (cleaned[cleaned.length - 1] !== end) {
+    cleaned[cleaned.length - 1] = end;
+  }
+
+  return cleaned.map((at, i) => {
+    if (range === "week") {
+      const d = new Date(at);
+      return {
+        at,
+        label: d.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 3),
+      };
+    }
+    // First / last stay edge-anchored labels.
+    void i;
+    return { at, label: formatInsightDay(new Date(at).toISOString()) };
+  });
+}
+
+/** Small wins whose `at` falls in the mood chart window for `range`. */
+export function smallWinsInInsightRange(
+  wins: Array<{ at: string }>,
+  range: HealInsightsRangeId,
+  moodEvents: MoodEvent[],
+  now = Date.now(),
+): typeof wins {
+  if (!wins.length) return [];
+  if (range === "all") return wins;
+  const { min, max } = moodChartWindow(range, moodEvents, now);
+  return wins.filter((w) => {
+    const t = Date.parse(w.at);
+    return Number.isFinite(t) && t >= min && t <= max;
+  });
+}
+
 /**
  * Step-line segments: flat while value holds, step on change.
  * Gaps after >14 days without change/confirm.
@@ -301,6 +401,72 @@ export function buildMoodStepSegments(
   return { segments: [{ points }], markers };
 }
 
+/** Solid for 3 days after each set, then dashed until the next change. */
+export type MoodHoldStroke = {
+  style: "solid" | "dashed";
+  points: Array<{ at: number; mood: number }>;
+};
+
+const MOOD_SOLID_MS = 3 * 86400000;
+
+export function buildMoodHoldStrokes(
+  events: MoodEvent[],
+  rangeEnd = Date.now(),
+): {
+  strokes: MoodHoldStroke[];
+  markers: Array<{ at: number; mood: number; kind: "change" | "confirm" }>;
+} {
+  const changes = events
+    .filter((e) => e.kind === "change")
+    .map((e) => ({
+      at: Date.parse(e.at),
+      mood: e.mood,
+      kind: "change" as const,
+    }))
+    .filter((m) => Number.isFinite(m.at))
+    .sort((a, b) => a.at - b.at);
+  if (!changes.length) return { strokes: [], markers: [] };
+
+  const strokes: MoodHoldStroke[] = [];
+  for (let i = 0; i < changes.length; i++) {
+    const cur = changes[i]!;
+    const nextAt = changes[i + 1]?.at ?? rangeEnd;
+    const solidEnd = Math.min(cur.at + MOOD_SOLID_MS, nextAt);
+    if (solidEnd > cur.at) {
+      strokes.push({
+        style: "solid",
+        points: [
+          { at: cur.at, mood: cur.mood },
+          { at: solidEnd, mood: cur.mood },
+        ],
+      });
+    }
+    if (nextAt > solidEnd) {
+      strokes.push({
+        style: "dashed",
+        points: [
+          { at: solidEnd, mood: cur.mood },
+          { at: nextAt, mood: cur.mood },
+        ],
+      });
+    }
+    // Vertical step into the next mood (at the next change).
+    if (i + 1 < changes.length) {
+      const nxt = changes[i + 1]!;
+      if (nxt.mood !== cur.mood) {
+        strokes.push({
+          style: "solid",
+          points: [
+            { at: nxt.at, mood: cur.mood },
+            { at: nxt.at, mood: nxt.mood },
+          ],
+        });
+      }
+    }
+  }
+  return { strokes, markers: changes };
+}
+
 export function netChangeLine(
   events: MoodEvent[],
   range: HealInsightsRangeId,
@@ -316,6 +482,27 @@ export function netChangeLine(
   const delta = b - a;
   const signed = delta > 0 ? `+${delta}` : `${delta}`;
   return `Net change over ${insightRangeNetPhrase(range)}: ${a} to ${b} (${signed})`;
+}
+
+/** Compact card change: "+3 over the last month" / "No change…". */
+export function netChangeCompact(
+  events: MoodEvent[],
+  range: HealInsightsRangeId,
+  now = Date.now(),
+): { delta: number; text: string } | null {
+  const allChanges = events.filter((e) => e.kind === "change");
+  if (allChanges.length < 2) return null;
+  const series = moodSeriesForRange(events, range, now);
+  if (series.length < 1) return null;
+  const a = series[0]!.mood;
+  const b = series[series.length - 1]!.mood;
+  const delta = b - a;
+  const phrase = insightRangeNetPhrase(range);
+  if (delta === 0) {
+    return { delta: 0, text: `No change over ${phrase}` };
+  }
+  const signed = delta > 0 ? `+${delta}` : `${delta}`;
+  return { delta, text: `${signed} over ${phrase}` };
 }
 
 export const MOOD_EMPTY_NOTE =
@@ -462,6 +649,102 @@ const FEELING_ANSWER_LABEL: Record<HealQualityAnswer, string> = {
   a_bit: "A bit",
   yes: "Yes",
 };
+
+/** Latest answer per quality for a findings place (consciously-heal-edit-checkins). */
+export function latestFeelingAnswersForIdea(
+  store: HealStoreV1,
+  itemId: string,
+  ideaId: string,
+): Partial<Record<string, HealQualityAnswer>> {
+  const row = qualityCheckinsForItem(store, itemId).find(
+    (r) => r.ideaId === ideaId,
+  );
+  return row?.answers ?? {};
+}
+
+export function feelingCheckinMetaForIdea(
+  store: HealStoreV1,
+  itemId: string,
+  ideaId: string,
+): { lastAt: string | null; count: number } {
+  const rows = qualityCheckinsForItem(store, itemId).filter(
+    (r) => r.ideaId === ideaId,
+  );
+  return {
+    lastAt: rows[0]?.createdAt ?? null,
+    count: rows.length,
+  };
+}
+
+export function formatFeelingAnswer(a: HealQualityAnswer): string {
+  return FEELING_ANSWER_LABEL[a];
+}
+
+/**
+ * Quiet hero hint when check-ins disagree with set state.
+ * Never auto-changes state (consciously-heal-edit-checkins).
+ */
+export function feelingCheckinHint(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+  state: QualityFeelingState,
+): string | null {
+  const answers = qualityCheckinsForItem(store, itemId)
+    .map((row) => row.answers[qualityId])
+    .filter((a): a is HealQualityAnswer => a != null);
+  if (answers.length < 2) return null;
+  const last3 = answers.slice(0, 3);
+  if (
+    last3.length >= 3 &&
+    last3.every((a) => a === "yes") &&
+    state !== "back"
+  ) {
+    return "Yes in your last 3 check-ins · Back?";
+  }
+  const last2 = answers.slice(0, 2);
+  if (
+    last2.length >= 2 &&
+    last2.every((a) => a === "no") &&
+    state === "back"
+  ) {
+    return "No in your last 2 check-ins · Slipped?";
+  }
+  return null;
+}
+
+/** Step bands for one feeling on the mood chart's time axis. */
+export function feelingAnswerSeriesForRange(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+  range: HealInsightsRangeId,
+  moodEvents: MoodEvent[],
+  now = Date.now(),
+): Array<{ at: number; answer: HealQualityAnswer }> {
+  const { min, max } = moodChartWindow(range, moodEvents, now);
+  const rows = qualityCheckinsForItem(store, itemId)
+    .filter((row) => row.answers[qualityId] != null)
+    .slice()
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  if (!rows.length) return [];
+  const points: Array<{ at: number; answer: HealQualityAnswer }> = [];
+  const before = rows.filter((r) => Date.parse(r.createdAt) < min);
+  const prior = before.length ? before[before.length - 1]! : null;
+  if (prior) {
+    points.push({
+      at: min,
+      answer: prior.answers[qualityId]!,
+    });
+  }
+  for (const row of rows) {
+    const t = Date.parse(row.createdAt);
+    if (t < min || t > max) continue;
+    if (prior && Math.abs(t - min) < 1000) continue;
+    points.push({ at: t, answer: row.answers[qualityId]! });
+  }
+  return points;
+}
 
 /** Dated findings check-ins for Insights (never change feeling state). */
 export function recentFeelingCheckinRows(

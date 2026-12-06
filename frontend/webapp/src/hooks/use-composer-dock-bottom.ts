@@ -33,11 +33,13 @@ export function useComposerDockBottom(enabled: boolean): number {
       const vvLift = vv
         ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
         : 0;
-      const nativeLift =
-        isNativeApp() && (isNativeKeyboardOpen() || nativeKbH.current > 0)
+      // Overlay keyboard (KeyboardResize.None): trust native open/height only.
+      // vvLift often sticks after dismiss and left a cream gap above the tab bar.
+      const keyboardLift = isNativeApp()
+        ? isNativeKeyboardOpen()
           ? nativeKbH.current
-          : 0;
-      const keyboardLift = Math.max(vvLift, nativeLift);
+          : 0
+        : vvLift;
       if (keyboardLift > 48) {
         setBottom(keyboardLift + APP_MOBILE_TAB_BAR_GAP_PX);
         return;
@@ -53,6 +55,7 @@ export function useComposerDockBottom(enabled: boolean): number {
     const onNativeKb = (e: Event) => {
       const detail = (e as CustomEvent<NativeKeyboardDetail>).detail;
       nativeKbH.current = detail.open ? detail.heightPx || 0 : 0;
+      if (!detail.open) nativeKbH.current = 0;
       sync();
     };
     window.addEventListener(APP_MOBILE_TAB_BAR_CHANGED, sync);

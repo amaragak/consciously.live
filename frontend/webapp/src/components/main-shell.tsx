@@ -75,7 +75,7 @@ export function MainShell({
 
   return (
     <main
-      className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain bg-background md:pb-0 max-md:pt-[var(--app-header-h)]"
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-background md:pb-0 max-md:pt-[var(--app-header-h)]"
       style={
         layout === "app"
           ? {
@@ -99,8 +99,8 @@ export function MainShell({
         ref={contentRef}
         className={
           documentScroll
-            ? "relative z-[1] flex w-full min-h-full flex-col"
-            : "relative z-[1] flex min-h-0 w-full flex-1 flex-col"
+            ? "relative z-[1] flex w-full min-h-full min-w-0 max-w-full flex-col"
+            : "relative z-[1] flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col"
         }
       >
         {children}

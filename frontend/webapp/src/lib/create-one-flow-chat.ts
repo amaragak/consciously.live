@@ -393,6 +393,8 @@ export function buildShapeContextBlock(opts: {
 
   if (state.heal) {
     const sensitive = state.heal.sensitive === true;
+    /* Was: focus sit_with_it / move_towards / both from preset chips
+       (consciously-heal-sliders-create-meditation — user answers in composer). */
     const focus = sensitive
       ? "calm support for what they're carrying — never moving on, letting go, or replacing what was lost"
       : state.heal.focus === "sit_with_it"
@@ -401,12 +403,16 @@ export function buildShapeContextBlock(opts: {
           ? "move towards the good-day view"
           : state.heal.focus === "both"
             ? "sit with it, then move towards the good-day view"
-            : "not chosen yet";
+            : "ask what the meditation should help with; keep the Heal item attached for the whole Shape chat and when writing the meditation";
     lines.push(
       "",
       `Attached Heal item: ${state.heal.title}`,
       `Focus: ${focus}.`,
+      state.heal.context
+        ? `Private Heal snapshot (do not dump unprompted):\n${state.heal.context}`
+        : "",
       "Do not quote their private writing in the chat. If a style is attached and its questions are still open, ask the next style question.",
+      "The Heal item stays attached for the whole Shape chat and is used when the meditation is written.",
     );
     if (sensitive) {
       lines.push(
@@ -498,6 +504,21 @@ export function styleOpenHasUsableContext(state: CreateOneFlowState): boolean {
 }
 
 function shapeOpenNowInstruction(state: CreateOneFlowState): string {
+  if (state.heal) {
+    const sensitive = state.heal.sensitive === true;
+    return [
+      "OPEN NOW (first reply): They opened Create from a Heal item. Write ONE or TWO short sentences in plain words from the item context (what happened, what they tell themselves, feelings to find again / what they've lost, mood now).",
+      "End with ONE question about what this meditation should help with — so the opener differs from item to item.",
+      "Do NOT use a canned line. Do NOT offer preset chips or a sit-with-it / good-day multiple choice.",
+      "Do not quote their private writing at length. Do not dump a summary of every field.",
+      sensitive
+        ? "Sensitive item: never suggest moving on, letting go, or replacing what was lost. Keep the question calm and concrete."
+        : "",
+      "No [[READY]] on this opening turn unless a style/program AIM set is already fully covered by Start context.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
   if (state.program) {
     return [
       "OPEN NOW (first reply): Follow the program OPEN NOW in the Start/program brief.",

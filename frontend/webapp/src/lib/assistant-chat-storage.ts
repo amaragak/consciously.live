@@ -66,7 +66,8 @@ export type AssistantChatApiTurn = {
 
 export type AssistantChatThreadMode =
   | { type: "default" }
-  | { type: "life_area_ideate"; lifeAreaId: string };
+  | { type: "life_area_ideate"; lifeAreaId: string }
+  | { type: "heal_talk"; healItemId: string };
 
 export type AssistantChatThread = {
   id: string;
@@ -174,6 +175,12 @@ function normalizeThread(raw: unknown): AssistantChatThread | null {
       m.lifeAreaId.trim()
     ) {
       mode = { type: "life_area_ideate", lifeAreaId: m.lifeAreaId.trim() };
+    } else if (
+      m.type === "heal_talk" &&
+      typeof m.healItemId === "string" &&
+      m.healItemId.trim()
+    ) {
+      mode = { type: "heal_talk", healItemId: m.healItemId.trim() };
     }
   }
   const urlSlug =
@@ -552,17 +559,40 @@ export function saveSidebarCollapsed(collapsed: boolean): void {
   }
 }
 
+/** Hidden session-open cues — not real user turns. */
+export function isAssistantChatSessionOpenCue(content: string): boolean {
+  return (
+    content === "[[SESSION_OPEN]]" ||
+    content === "[[LIFE_AREA_IDEATE_OPEN]]" ||
+    content === "[[HEAL_TALK_OPEN]]"
+  );
+}
+
 /** True when the thread has no real user turns (opening-only or empty). */
 export function threadNeedsSessionOpen(thread: AssistantChatThread): boolean {
   const hasUser = thread.apiThread.some((t) => {
     if (t.role !== "user") return false;
-    if (t.content === "[[SESSION_OPEN]]") return false;
-    if (t.content === "[[LIFE_AREA_IDEATE_OPEN]]") return false;
+    if (isAssistantChatSessionOpenCue(t.content)) return false;
     return true;
   });
   if (hasUser) return false;
   if (thread.messages.length === 0) return true;
   return false;
+}
+
+/** True when the thread has at least one visible user bubble. */
+export function threadHasRealUserMessage(thread: {
+  messages: { role: string; text: string }[];
+  apiThread: { role: string; content: string }[];
+}): boolean {
+  if (thread.messages.some((m) => m.role === "user" && m.text.trim())) {
+    return true;
+  }
+  return thread.apiThread.some((t) => {
+    if (t.role !== "user") return false;
+    if (isAssistantChatSessionOpenCue(t.content)) return false;
+    return Boolean(t.content.trim());
+  });
 }
 
 /** FAB resumes a thread only if last activity was within this window. */

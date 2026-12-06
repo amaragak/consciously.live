@@ -258,14 +258,14 @@ export function HealThoughtCard({
     return (
       <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
         <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-          The thought behind it
+          What you tell yourself about it
         </h2>
         <p className="mt-3 text-sm text-muted">
           Find the thought that sits under this — what brings it up, where you feel it,
           and what it stops you doing.
         </p>
         <button type="button" className={`${HEAL_PRIMARY} mt-4`} onClick={onFind}>
-          Find the thought behind it
+          Add what you tell yourself about it
         </button>
       </section>
     );
@@ -327,7 +327,7 @@ export function HealThoughtCard({
       {editing ? (
         <div className="mt-3 space-y-3">
           <label className="block text-[12px] font-semibold text-muted">
-            The thought
+            What you tell yourself
             <textarea
               value={draft.thought}
               onChange={(e) => setDraft((d) => ({ ...d, thought: e.target.value }))}
@@ -675,6 +675,10 @@ export function HealWorkOnItList({
         {defs.map((def) => {
           const run = latestRunForPractice(runs, item.id, def.id);
           const isSuggested = suggested === def.id;
+          const displayName =
+            def.id === "then_and_now" && item.type === "pattern"
+              ? "Before it starts"
+              : def.name;
           const letterCount =
             def.id === "unsent_letter"
               ? store.entries.filter(
@@ -732,7 +736,7 @@ export function HealWorkOnItList({
                       isSuggested ? "mt-0.5" : ""
                     }`}
                   >
-                    {def.name}
+                    {displayName}
                   </span>
                   <span className="mt-0.5 block text-[13px] text-muted">
                     {status}

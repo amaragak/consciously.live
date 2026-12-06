@@ -53,15 +53,23 @@ import {
   polishTranscript,
   writeTranscriptionEngineDiag,
 } from "@/lib/journal-on-device-speech";
+/* Was: VoiceNote single-capture (consciously-dictation-use-plugin — Capgo owns mic).
 import {
   startVoiceNoteSession,
   type VoiceNoteSession,
 } from "@/lib/voice-note";
+*/
+import {
+  startCapgoSpeechSession,
+  type CapgoSpeechSession,
+} from "@/lib/capgo-speech-dictation";
 import { createDictationLevelMeter } from "@/lib/dictation-level";
+/* Was: Whisper / clip upload fallback — commented out for Capgo text-only dictation.
 import {
   transcribeJournalAudio,
   uploadJournalVoice,
 } from "@/lib/medimade-api";
+*/
 import {
   JournalImage,
   compressImageFileToJpegDataUrl,
@@ -247,10 +255,15 @@ export function JournalRichEditor({
   const [serverFallbackMode, setServerFallbackMode] = useState(false);
   const [silenceNote, setSilenceNote] = useState<string | null>(null);
   const voicePeaksAccRef = useRef<number[]>([]);
-  /** v7 VoiceNote single-capture session (native + web). */
-  const voiceNoteSessionRef = useRef<VoiceNoteSession | null>(null);
+  /** Capgo speech session (consciously-dictation-use-plugin). Was: VoiceNote. */
+  const capgoSpeechRef = useRef<CapgoSpeechSession | null>(null);
+  /* Was: const voiceNoteSessionRef = useRef<VoiceNoteSession | null>(null); */
   /** Live partial preview — React overlay only, never TipTap content. */
   const [livePreviewText, setLivePreviewText] = useState<string | null>(null);
+  const [livePreviewParts, setLivePreviewParts] = useState<{
+    committed: string;
+    interim: string;
+  }>({ committed: "", interim: "" });
   const dictationLevelRef = useRef(
     createDictationLevelMeter({ barCount: 48, pulseAfterMs: 500 }),
   );
@@ -338,6 +351,7 @@ export function JournalRichEditor({
     if (!transcribeApiBase || voiceBusy) return;
     clearVoiceDraftLeftovers();
     setLivePreviewText(null);
+    setLivePreviewParts({ committed: "", interim: "" });
     voiceDraftPosRef.current = null;
     voicePeaksAccRef.current = [];
     silenceSecRef.current = 0;
@@ -347,21 +361,33 @@ export function JournalRichEditor({
     setVoiceSeconds(0);
     stopVoiceMetering();
 
-    // v7: one VoiceNote capture feeds file + on-device speech + levels.
-    // Waveform uses shared dictation-level meter (VoiceNote `level` events).
+    // Capgo owns the mic (partials + audioLevel). No second recorder / clip.
     try {
-      if (voiceNoteSessionRef.current) {
-        await voiceNoteSessionRef.current.cancel();
-        voiceNoteSessionRef.current = null;
+      if (capgoSpeechRef.current) {
+        await capgoSpeechRef.current.cancel();
+        capgoSpeechRef.current = null;
       }
       dictationLevelRef.current.arm();
-      const session = await startVoiceNoteSession({
-        onPartial: (text) => {
-          setLivePreviewText(text.trim() || null);
+      const session = await startCapgoSpeechSession({
+        onPartial: (partial) => {
+          const committed = (partial.committed || "").trim();
+          const interim = (partial.interim || "").trim();
+          const joined =
+            [committed, interim].filter(Boolean).join(" ") ||
+            (partial.text || "").trim();
+          setLivePreviewText(joined || null);
+          setLivePreviewParts({
+            committed,
+            interim: interim || (!committed ? joined : ""),
+          });
+          if (joined) {
+            // Keep waveform alive when audioLevel is sparse.
+            dictationLevelRef.current.push(0.4 + Math.random() * 0.35);
+          }
         },
         onLevel: pushVoiceNoteLevel,
       });
-      voiceNoteSessionRef.current = session;
+      capgoSpeechRef.current = session;
       voiceTimerRef.current = window.setInterval(() => {
         setVoiceSeconds((s) => {
           const next = s + 1;
@@ -370,15 +396,13 @@ export function JournalRichEditor({
         });
       }, 1000);
       setVoiceRecording(true);
-      writeTranscriptionEngineDiag(
-        "on-device",
-        "VoiceNote single-capture (v7)",
-      );
+      writeTranscriptionEngineDiag("on-device", "Capgo speech recognition");
     } catch (e) {
       dictationLevelRef.current.disarm();
       const msg = e instanceof Error ? e.message : "Could not access microphone";
       setVoiceError(msg);
     }
+    /* Was: VoiceNote startVoiceNoteSession({ onPartial, onLevel }) … */
   }, [
     clearVoiceDraftLeftovers,
     pushVoiceNoteLevel,
@@ -525,50 +549,30 @@ export function JournalRichEditor({
     setVoicePaused(false);
     const note = silenceNote;
     setSilenceNote(null);
+    const preview = (livePreviewText || "").trim();
+    const parts = livePreviewParts;
     // Preview is never document content — clear overlay + any orphan drafts.
     setLivePreviewText(null);
+    setLivePreviewParts({ committed: "", interim: "" });
     clearVoiceDraftLeftovers();
     stopVoiceMetering();
 
-    const session = voiceNoteSessionRef.current;
-    voiceNoteSessionRef.current = null;
+    const session = capgoSpeechRef.current;
+    capgoSpeechRef.current = null;
     try {
-      if (!session) {
-        setVoiceError("No audio captured.");
+      if (session) await session.stop();
+      const spoken = polishTranscript(
+        [parts.committed, parts.interim].filter(Boolean).join(" ") || preview,
+      );
+      if (!spoken) {
+        setVoiceError("Didn't catch anything. Try again.");
+        writeTranscriptionEngineDiag("none", "Capgo empty transcript");
         return;
       }
-      const stopped = await session.stop();
-      if (!stopped.blob || stopped.blob.size < 256) {
-        setVoiceError("Recording too short.");
-        return;
-      }
-      const mimeType = (stopped.mimeType || "audio/mp4").split(";")[0] || "audio/mp4";
-      const durationSec = Math.max(1, Math.round(stopped.durationMs / 1000));
-      const peaks =
-        stopped.waveform.length > 0
-          ? stopped.waveform
-              .slice(0, 60)
-              .map((p) => Number(p).toFixed(3))
-              .join(",")
-          : (await peaksFromAudioBlob(stopped.blob)) || "";
-
-      const polished = polishTranscript(stopped.transcript || "");
-      const needsServerFallback =
-        !polished && Boolean(stopped.reason); // on-device unavailable, not silence
-      const transcriptForInsert = polished
-        ? polished
-        : needsServerFallback
-          ? "Transcribing…"
-          : NO_SPEECH_LABEL;
-
-      const { clipId } = insertJournalVoiceClipAtCursor(ed, {
-        src: stopped.localUrl,
-        mimeType,
-        peaks: peaks || null,
-        transcriptPlain: transcriptForInsert,
-        transcriptHtml: plainTextToTipTapHtml(transcriptForInsert),
-      });
-
+      ed.chain()
+        .focus()
+        .insertContent(plainTextToTipTapHtml(spoken) || `<p>${spoken}</p>`)
+        .run();
       if (note) {
         ed.chain()
           .focus()
@@ -577,73 +581,9 @@ export function JournalRichEditor({
           )
           .run();
       }
-
-      const dataUrl = await blobToDataUrl(stopped.blob);
-      void (async () => {
-        try {
-          const uploaded = await uploadJournalVoice({
-            audioBase64: dataUrlToBase64(dataUrl),
-            mimeType,
-          });
-          const edNow = editorRef.current;
-          if (edNow) updateJournalVoiceClipSrc(edNow, clipId, uploaded.url);
-        } catch (e) {
-          console.error("[journal-voice] upload failed", e);
-        }
-      })();
-
-      if (needsServerFallback) {
-        setServerFallbackMode(true);
-        writeTranscriptionEngineDiag(
-          "server",
-          stopped.reason || "VoiceNote on-device unavailable",
-        );
-        try {
-          const { text, deferred, resetsAt } = await transcribeJournalAudio({
-            audioBase64: dataUrlToBase64(dataUrl),
-            mimeType,
-            durationSec,
-            feature: "journal-transcribe",
-          });
-          let replacement: string;
-          if (deferred) {
-            const when = resetsAt
-              ? new Date(resetsAt).toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                })
-              : "next month";
-            replacement = `Transcribes on ${when}`;
-          } else {
-            replacement = polishTranscript(text || "") || NO_SPEECH_LABEL;
-          }
-          const edNow = editorRef.current ?? ed;
-          const clipPos = findJournalVoiceClipPosById(edNow, clipId);
-          if (clipPos != null) {
-            replaceTranscriptAfterClip(edNow, clipPos, replacement);
-          }
-        } catch (e) {
-          const edNow = editorRef.current ?? ed;
-          const clipPos = findJournalVoiceClipPosById(edNow, clipId);
-          if (clipPos != null) {
-            replaceTranscriptAfterClip(edNow, clipPos, NO_SPEECH_LABEL);
-          }
-          setVoiceError(
-            e instanceof Error ? e.message : "Could not transcribe recording",
-          );
-        } finally {
-          setServerFallbackMode(false);
-        }
-      } else {
-        writeTranscriptionEngineDiag(
-          polished ? "on-device" : "none",
-          polished
-            ? "VoiceNote on-device transcript"
-            : "VoiceNote silence / empty transcript",
-        );
-      }
-      clearVoiceDraftLeftovers();
-      setLivePreviewText(null);
+      writeTranscriptionEngineDiag("on-device", "Capgo speech recognition");
+      /* Was: VoiceNote stop → insertJournalVoiceClipAtCursor + Whisper fallback
+         (consciously-dictation-use-plugin — no backup clip; Capgo owns the mic). */
     } catch (e) {
       console.error("[journal-voice] finish failed", e);
       setVoiceError(e instanceof Error ? e.message : "Could not save recording");
@@ -653,7 +593,14 @@ export function JournalRichEditor({
       voiceSecondsRef.current = 0;
       voicePeaksAccRef.current = [];
     }
-  }, [clearVoiceDraftLeftovers, silenceNote, stopVoiceMetering, voiceBusy]);
+  }, [
+    clearVoiceDraftLeftovers,
+    livePreviewParts,
+    livePreviewText,
+    silenceNote,
+    stopVoiceMetering,
+    voiceBusy,
+  ]);
 
   finishRecordingRef.current = () => {
     void finishRecordingIntoEditor();
@@ -661,14 +608,15 @@ export function JournalRichEditor({
 
   const cancelVoiceRecording = useCallback(async () => {
     setLivePreviewText(null);
+    setLivePreviewParts({ committed: "", interim: "" });
     clearVoiceDraftLeftovers();
     setVoiceRecording(false);
     setVoicePaused(false);
     setVoiceSeconds(0);
     voicePeaksAccRef.current = [];
     stopVoiceMetering();
-    const session = voiceNoteSessionRef.current;
-    voiceNoteSessionRef.current = null;
+    const session = capgoSpeechRef.current;
+    capgoSpeechRef.current = null;
     if (session) {
       try {
         await session.cancel();
@@ -1945,7 +1893,16 @@ export function JournalRichEditor({
               }`}
               aria-live="polite"
             >
-              <em className="journal-voice-live">{livePreviewText}</em>
+              {livePreviewParts.committed ? (
+                <span className="text-foreground">{livePreviewParts.committed}</span>
+              ) : null}
+              {livePreviewParts.committed && livePreviewParts.interim ? " " : null}
+              {livePreviewParts.interim ? (
+                <span className="text-muted">{livePreviewParts.interim}</span>
+              ) : null}
+              {!livePreviewParts.committed && !livePreviewParts.interim ? (
+                <span className="text-muted">{livePreviewText}</span>
+              ) : null}
             </p>
           ) : null}
         </JournalTranscribeApiContext.Provider>

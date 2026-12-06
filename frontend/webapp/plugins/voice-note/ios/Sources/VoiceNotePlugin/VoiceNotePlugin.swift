@@ -6,7 +6,7 @@ import Speech
 /**
  * One AVAudioEngine input tap feeds:
  *  - AVAudioFile (AAC/m4a) in Documents
- *  - SFSpeechAudioBufferRecognitionRequest (on-device)
+ *  - SFSpeechAudioBufferRecognitionRequest (on-device, with network fallback)
  *  - level events (~20/s)
  * Restart recognition on silence gaps; keep a committed transcript.
  *
@@ -44,6 +44,9 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
     private var restartWorkItem: DispatchWorkItem?
     private let levelLock = NSLock()
     private var interruptionObserver: NSObjectProtocol?
+    /// Try on-device first when supported; flip to false after an on-device failure
+    /// so the same session can keep streaming via Apple network recognition.
+    private var requireOnDevice = false
 
     @objc func isOnDeviceAvailable(_ call: CAPPluginCall) {
         let locale = Locale(identifier: call.getString("language") ?? Locale.current.identifier)
@@ -68,19 +71,26 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
         committedTranscript = ""
         segmentHypothesis = ""
         levels = []
+        requireOnDevice = false
 
         let locale = Locale(identifier: languageTag)
         speechRecognizer = SFSpeechRecognizer(locale: locale)
+            ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+            ?? SFSpeechRecognizer()
 
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
             DispatchQueue.main.async {
                 guard let self else { return }
+                // Prefer on-device when available; otherwise Apple network STT so
+                // partials still stream. Only skip speech when unauthorized or
+                // the recogniser itself is unavailable.
                 if status != .authorized {
                     self.speechReason = "speech-permission-denied"
-                } else if let r = self.speechRecognizer, #available(iOS 13.0, *), !r.supportsOnDeviceRecognition {
-                    self.speechReason = "on-device-unavailable"
                 } else if self.speechRecognizer?.isAvailable != true {
                     self.speechReason = "speech-unavailable"
+                } else if #available(iOS 13.0, *) {
+                    self.requireOnDevice =
+                        self.speechRecognizer?.supportsOnDeviceRecognition == true
                 }
                 self.requestMicThenStart(call: call)
             }
@@ -117,9 +127,11 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func beginCapture() throws {
         let session = AVAudioSession.sharedInstance()
+        // spokenAudio is the right mode for SFSpeech; default/playAndRecord alone
+        // often yields levels + a file but no partial transcripts.
         try session.setCategory(
             .playAndRecord,
-            mode: .default,
+            mode: .spokenAudio,
             options: [.duckOthers, .allowBluetooth, .defaultToSpeaker]
         )
         // Keep recording with screen locked; interruption pauses via notification.
@@ -156,18 +168,20 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
             : nil
 
         startedAt = Date()
+        // One tap only — recognition + levels + file share the same buffers.
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
             self?.handleTap(buffer: buffer)
         }
 
-        if speechReason == nil {
-            startRecognitionTask()
-        }
-
         audioEngine.prepare()
         try audioEngine.start()
         isRunning = true
+
+        // Start recognition after the engine so the first buffers land on a live request.
+        if speechReason == nil {
+            startRecognitionTask()
+        }
     }
 
     private func startRecognitionTask() {
@@ -179,8 +193,12 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        request.taskHint = .dictation
         if #available(iOS 13.0, *) {
-            request.requiresOnDeviceRecognition = true
+            // Only require on-device when this session still prefers it. After an
+            // on-device failure we flip requireOnDevice off and use network STT.
+            let useOnDevice = requireOnDevice && recognizer.supportsOnDeviceRecognition
+            request.requiresOnDeviceRecognition = useOnDevice
         }
         if #available(iOS 16.0, *) {
             request.addsPunctuation = true
@@ -199,8 +217,15 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
                         self.commitSegment()
                     }
                 }
+                if error != nil {
+                    // On-device often reports available then fails (missing model /
+                    // simulator). Drop the requirement and keep streaming on network.
+                    if self.requireOnDevice {
+                        self.requireOnDevice = false
+                    }
+                }
                 if error != nil || result?.isFinal == true {
-                    // Long pause / end — restart on the same tap if still recording.
+                    // Long pause / ~1 min limit / end — restart on the same tap.
                     if self.isRunning, self.speechReason == nil {
                         self.scheduleRecognitionRestart()
                     }
@@ -240,11 +265,14 @@ public final class VoiceNotePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func emitPartial() {
-        let live = [committedTranscript, segmentHypothesis]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        notifyListeners("partial", data: ["text": live])
+        let committed = committedTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let interim = segmentHypothesis.trimmingCharacters(in: .whitespacesAndNewlines)
+        let live = [committed, interim].filter { !$0.isEmpty }.joined(separator: " ")
+        notifyListeners("partial", data: [
+            "text": live,
+            "committed": committed,
+            "interim": interim,
+        ])
     }
 
     private func handleTap(buffer: AVAudioPCMBuffer) {

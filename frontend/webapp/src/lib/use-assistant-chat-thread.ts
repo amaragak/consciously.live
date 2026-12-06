@@ -11,6 +11,11 @@ import {
   compressApiThreadForCost,
 } from "@/lib/assistant-chat-index";
 import {
+  ASSISTANT_HEAL_TALK_OPEN,
+  buildHealTalkSystemSupplement,
+  healTalkThreadTitle,
+} from "@/lib/assistant-chat-heal";
+import {
   ASSISTANT_LIFE_AREA_IDEATE_OPEN,
   buildLifeAreaIdeateSystemSupplement,
   lifeAreaIdeateThreadTitle,
@@ -85,14 +90,22 @@ function resolveSystemSupplement(
   if (mode?.type === "life_area_ideate") {
     const life = buildLifeAreaIdeateSystemSupplement(mode.lifeAreaId);
     if (life) parts.push(life);
+  } else if (mode?.type === "heal_talk") {
+    const heal = buildHealTalkSystemSupplement(mode.healItemId);
+    if (heal) parts.push(heal);
   }
   return parts.filter(Boolean).join("\n\n") || undefined;
 }
 
 function openingCueForMode(mode: AssistantChatThreadMode | undefined): string | null {
   if (mode?.type === "life_area_ideate") return ASSISTANT_LIFE_AREA_IDEATE_OPEN;
+  if (mode?.type === "heal_talk") return ASSISTANT_HEAL_TALK_OPEN;
   // Default chat: no LLM opening — empty chrome invites the first user message.
   return null;
+}
+
+function modeWantsSessionOpen(mode: AssistantChatThreadMode | undefined): boolean {
+  return mode?.type === "life_area_ideate" || mode?.type === "heal_talk";
 }
 
 export function useAssistantChatThread(opts: {
@@ -111,6 +124,9 @@ export function useAssistantChatThread(opts: {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [mode, setMode] = useState<AssistantChatThreadMode | undefined>(
+    undefined,
+  );
 
   const inputDraftRef = useRef("");
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -174,6 +190,7 @@ export function useAssistantChatThread(opts: {
       setMessages([]);
       setApiThread([]);
       setTitle("New chat");
+      setMode(undefined);
       threadMetaRef.current = null;
       return null;
     }
@@ -183,6 +200,7 @@ export function useAssistantChatThread(opts: {
       setMessages([]);
       setApiThread([]);
       setTitle("New chat");
+      setMode(undefined);
       threadMetaRef.current = null;
       return null;
     }
@@ -190,6 +208,7 @@ export function useAssistantChatThread(opts: {
     setMessages(thread.messages);
     setApiThread(thread.apiThread);
     setTitle(thread.title);
+    setMode(thread.mode);
     threadMetaRef.current = {
       createdAt: thread.createdAt,
       mode: thread.mode,
@@ -312,7 +331,7 @@ export function useAssistantChatThread(opts: {
     loadThreadById(id);
     setHydrated(true);
 
-    if (thread.mode?.type === "life_area_ideate" && threadNeedsSessionOpen(thread)) {
+    if (modeWantsSessionOpen(thread.mode) && threadNeedsSessionOpen(thread)) {
       await runSessionOpen(thread);
     }
   }, [threadId, autoOpen, loadThreadById, runSessionOpen]);
@@ -388,6 +407,7 @@ export function useAssistantChatThread(opts: {
     setTitle("New chat");
     setError(null);
     setInput("");
+    setMode(thread.mode);
     threadMetaRef.current = { createdAt: thread.createdAt, mode: thread.mode };
     requestAnimationFrame(() => chatInputRef.current?.focus());
     return thread.id;
@@ -416,12 +436,63 @@ export function useAssistantChatThread(opts: {
       setTitle(thread.title);
       setError(null);
       setInput("");
+      setMode(mode);
       threadMetaRef.current = { createdAt: thread.createdAt, mode };
       await runSessionOpen(thread);
       return thread.id;
     },
     [runSessionOpen],
   );
+
+  const startHealTalk = useCallback(
+    async (healItemId: string) => {
+      if (busyRef.current) return null;
+      openNonceRef.current += 1;
+      const mode: AssistantChatThreadMode = {
+        type: "heal_talk",
+        healItemId,
+      };
+      const prior = loadAssistantChatStore();
+      const thread = newAssistantChatThread(new Date(), {
+        title: healTalkThreadTitle(healItemId),
+        mode,
+        siblings: prior.threads,
+      });
+      const store = upsertAssistantChatThread(prior, thread);
+      saveAssistantChatStore(store);
+      scheduleAssistantChatCloudPush(store);
+      setActiveId(thread.id);
+      setMessages([]);
+      setApiThread([]);
+      setTitle(thread.title);
+      setError(null);
+      setInput("");
+      setMode(mode);
+      threadMetaRef.current = { createdAt: thread.createdAt, mode };
+      await runSessionOpen(thread);
+      return thread.id;
+    },
+    [runSessionOpen],
+  );
+
+  /** Drop heal attachment before the first user turn → plain chat. */
+  const clearThreadMode = useCallback(() => {
+    const id = activeIdRef.current;
+    if (!id) return;
+    const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
+    if (!existing?.mode) return;
+    const { mode: _drop, ...rest } = existing;
+    void _drop;
+    persistThread({
+      ...rest,
+      updatedAt: new Date().toISOString(),
+    });
+    setMode(undefined);
+    threadMetaRef.current = {
+      createdAt: existing.createdAt,
+      mode: undefined,
+    };
+  }, []);
 
   const selectThread = useCallback(
     (id: string) => {
@@ -433,10 +504,7 @@ export function useAssistantChatThread(opts: {
       setError(null);
       setInput("");
       const thread = loadThreadById(id);
-      if (
-        thread?.mode?.type === "life_area_ideate" &&
-        threadNeedsSessionOpen(thread)
-      ) {
+      if (modeWantsSessionOpen(thread?.mode) && thread && threadNeedsSessionOpen(thread)) {
         void runSessionOpen(thread);
       }
       const store = loadAssistantChatStore();
@@ -526,7 +594,10 @@ export function useAssistantChatThread(opts: {
       ? existingMid!.title
       : mode?.type === "life_area_ideate"
         ? lifeAreaIdeateThreadTitle(mode.lifeAreaId)
-        : deriveAssistantChatTitle(messagesAfterUser) || "New chat";
+        : mode?.type === "heal_talk"
+          ? // Keep Talk · name until Haiku returns (titled from conversation).
+            existingMid?.title || healTalkThreadTitle(mode.healItemId)
+          : deriveAssistantChatTitle(messagesAfterUser) || "New chat";
     if (!titleManual) setTitle(midTitle);
     persistThread({
       id,
@@ -544,6 +615,7 @@ export function useAssistantChatThread(opts: {
 
     // Start Haiku title in parallel with the stream — await before final persist
     // so we never leave the first-message provisional title stuck.
+    // heal_talk: allow Haiku (titled from conversation as usual).
     const shouldHaikuTitle =
       isFirstUserTurn &&
       !titleManual &&
@@ -814,6 +886,9 @@ export function useAssistantChatThread(opts: {
     updateSuggestion,
     createNewThread,
     startLifeAreaIdeate,
+    startHealTalk,
+    clearThreadMode,
+    mode,
     selectThread,
     loadThreadById,
   };

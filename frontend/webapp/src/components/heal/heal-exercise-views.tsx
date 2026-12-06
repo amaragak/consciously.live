@@ -35,6 +35,11 @@ import {
   letterToOptions,
 } from "@/lib/heal-letter-to";
 import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
+import {
   addHealCheckin,
   addHealEntry,
   addHealPracticeRun,
@@ -582,13 +587,18 @@ export function HealUnsentLetterView({
           </div>
           <section
             className="relative overflow-hidden rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-            style={{ backgroundColor: "#1E232E" }}
+            style={{
+              backgroundColor: healItemHeroBase(item.colorId),
+              backgroundImage: healItemHeroGradient(item.colorId),
+            }}
           >
-            <div className="navy-paisley-plate" aria-hidden />
+            {/* Was: navy-paisley-plate + healItemPaisleyUrl
+                (consciously-heal-item-hero-flat → flat colour gradient). */}
             <div className="relative">
               <HealMoodHoldSlider
                 score={afterScore}
                 setDateLabel={setDate}
+                lastSetAt={lastChangeAt}
                 showStillRight={stillRight}
                 onCommit={setAfterScore}
                 onConfirmStillRight={() =>

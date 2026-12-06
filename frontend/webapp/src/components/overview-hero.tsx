@@ -82,11 +82,8 @@ export function OverviewHero({
           />
           <DictationMicButton
             variant="round"
-            onTranscript={(text) =>
-              setDraft((current) =>
-                current.trim() ? `${current.trim()} ${text.trim()}` : text.trim(),
-              )
-            }
+            value={draft}
+            onChange={setDraft}
           />
           <button
             type="submit"

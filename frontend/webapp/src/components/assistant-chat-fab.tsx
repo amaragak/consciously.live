@@ -179,6 +179,10 @@ export function AssistantChatFab() {
       });
       return;
     }
+    if (pending?.kind === "heal_talk") {
+      void chat.startHealTalk(pending.healItemId);
+      return;
+    }
     const createChatShownAt = consumeCreateChatShownAtMs();
     const resume = pickAssistantChatFabResumeThread(loadAssistantChatStore());
     // After Create Meditation → Chat, don't reopen a pre-Create Consciously Chat.
@@ -294,6 +298,8 @@ export function AssistantChatFab() {
             setError={chat.setError}
             onSend={(text) => void chat.send(text)}
             onUpdateSuggestion={chat.updateSuggestion}
+            mode={chat.mode}
+            onClearHealAttachment={chat.clearThreadMode}
             compact
           />
         </div>

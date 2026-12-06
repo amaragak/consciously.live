@@ -18,8 +18,12 @@ export type VoiceNoteAvailableResult = {
 };
 
 export type VoiceNotePartialEvent = {
-  /** Full hypothesis so far (not a delta). */
+  /** Full hypothesis so far (committed + interim, not a delta). */
   text: string;
+  /** Confirmed segments so far (normal colour in the field). */
+  committed?: string;
+  /** Current unsettled hypothesis (muted colour; replaced each update). */
+  interim?: string;
 };
 
 export type VoiceNoteLevelEvent = {

@@ -1,7 +1,6 @@
 import { ChevronLeft, Leaf, Mail } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DictationMicButton } from "@/components/dictation-mic-button";
-import { appendSpokenText } from "@/hooks/use-whisper-dictation";
 import { Link, useRouter } from "@/lib/spa-nav";
 import { healItemHref } from "@/lib/entity-href";
 import {
@@ -161,7 +160,8 @@ export function HealLetterView({
             >
               <DictationMicButton
                 variant="inset"
-                onTranscript={(spoken) => setText((current) => appendSpokenText(current, spoken))}
+                value={text}
+                onChange={setText}
               />
               <span className="text-[13px] font-semibold text-foreground">New perspective</span>
               <button type="button" className={HEAL_OUTLINE} onClick={keep}>

@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { AttachedJournalList } from "@/components/attached-journal-list";
 import { AppTopBarTrailingPortal } from "@/components/app-primary-tabs";
 import { DictationMicButton } from "@/components/dictation-mic-button";
-import { appendSpokenText } from "@/hooks/use-whisper-dictation";
 import { LogoMark } from "@/components/logo-mark";
 import { MeditationReflectionLink } from "@/components/meditation-reflection-link";
 import { SelectChevron } from "@/components/select-chevron";
@@ -20,6 +19,11 @@ import {
 import { HealItemDeeperView } from "@/components/heal/heal-item-deeper-view";
 import { HEAL_TYPES, healTypeLabel } from "@/lib/heal-copy";
 import { healAfterUpdate, healLenses, healSetup, healSuggestMore } from "@/lib/heal-ai";
+import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 import { meditationIdFromLibraryItem } from "@/lib/journal-meditation-reflect";
 import {
   capWords,
@@ -700,9 +704,14 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
       <section
         id="heal-views"
         className="relative overflow-hidden rounded-[18px] p-4 shadow-[0_8px_30px_rgb(15_27_45_/_0.16)] lg:rounded-[20px] lg:px-[30px] lg:pb-[22px] lg:pt-[26px]"
-        style={{ backgroundColor: HERO_NAVY, color: HERO_IVORY }}
+        style={{
+          backgroundColor: healItemHeroBase(current.colorId),
+          backgroundImage: healItemHeroGradient(current.colorId),
+          color: HERO_IVORY,
+        }}
       >
-        <div className="navy-paisley-plate" aria-hidden />
+        {/* Was: navy-paisley-plate + healItemPaisleyUrl
+            (consciously-heal-item-hero-flat → flat colour gradient). */}
         <div className="relative flex flex-col gap-6">
           <div className="flex items-start gap-4">
             <div className="min-w-0">
@@ -896,7 +905,7 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
                 className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-12 font-display text-[16px] leading-relaxed outline-none"
               />
               <span className="absolute bottom-2 right-2">
-                <DictationMicButton variant="inset" onTranscript={(spoken) => setDescriptionDraft((value) => appendSpokenText(value, spoken))} />
+                <DictationMicButton variant="inset" value={descriptionDraft} onChange={setDescriptionDraft} />
               </span>
               <div className="mt-2 flex items-center gap-3">
                 <button type="button" className={HEAL_OUTLINE} onClick={saveDescription}>Save</button>
@@ -935,7 +944,7 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
                 className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-12 font-display text-[16px] leading-relaxed outline-none"
               />
               <span className="absolute bottom-2 right-2">
-                <DictationMicButton variant="inset" onTranscript={(spoken) => setUpdateText((value) => appendSpokenText(value, spoken))} />
+                <DictationMicButton variant="inset" value={updateText} onChange={setUpdateText} />
               </span>
               <div className="mt-2 flex items-center gap-3">
                 <button type="button" className={HEAL_OUTLINE} onClick={saveUpdate}>Save</button>
@@ -1282,7 +1291,7 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
                 className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-12 font-display text-[17px] outline-none"
               />
               <span className="absolute bottom-2 right-2">
-                <DictationMicButton variant="inset" onTranscript={(spoken) => setNote((value) => appendSpokenText(value, spoken))} />
+                <DictationMicButton variant="inset" value={note} onChange={setNote} />
               </span>
               <div className="mt-2 flex items-center gap-3">
                 <button
@@ -1359,7 +1368,7 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
             <div className="relative mt-3">
               <textarea value={answer} onChange={(event) => setAnswer(event.target.value)} rows={6} className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 pr-12 font-display text-[17px] outline-none" />
               <span className="absolute bottom-2 right-2">
-                <DictationMicButton variant="inset" onTranscript={(spoken) => setAnswer((value) => appendSpokenText(value, spoken))} />
+                <DictationMicButton variant="inset" value={answer} onChange={setAnswer} />
               </span>
             </div>
             <button type="button" className={`${HEAL_PRIMARY} mt-3`} disabled={!answer.trim()} onClick={saveAnswer}>

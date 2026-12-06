@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HealObstacleNote } from "@/components/heal/heal-reframe";
 import {
   DictationMicButton,
-  appendSpokenText,
 } from "@/components/dictation-mic-button";
 import {
   newDreamId,
@@ -546,8 +545,9 @@ export function PlanLifeAreaThoughtsLog({
                     <div className="absolute right-0 top-1/2 -translate-y-1/2">
                       <DictationMicButton
                         variant="inset"
-                        onTranscript={(spoken) => {
-                          setDraft((prev) => appendSpokenText(prev, spoken));
+                        value={draft}
+                        onChange={(next) => {
+                          setDraft(next);
                           inputRef.current?.focus();
                         }}
                       />

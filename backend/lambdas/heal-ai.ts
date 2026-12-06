@@ -51,6 +51,17 @@ const RULES = [
   "Never include crisis numbers, helplines, or support language.",
 ].join(" ");
 
+/** Mood continuum labels (consciously-heal-sliders-create-meditation). */
+const SLIDER_LABEL_RULES = [
+  "Slider labels (when setting sliderLeft/sliderRight/sliderMids):",
+  "Position 1 (sliderLeft) = the worst way they feel about it, in their terms.",
+  "Position 5 (sliderRight) = the most hopeful, realistic place they could get to. Higher is always better on the right.",
+  "Positions 2–4 (sliderMids) step evenly between them.",
+  "All five are plain, first-person feelings specific to the situation, a few words each.",
+  "Never abstract process words like \"Stuck on the question\", \"Starting to look at it\", or \"Able to hold it lightly\".",
+  "Example (break-up): \"I'll never have love like that again\" / \"I miss her most of the day\" / \"Some days I'm fine without her\" / \"I can picture loving someone again\" / \"Ready to find that kind of love again\".",
+].join(" ");
+
 function canDoRule(canDo: string): string {
   if (canDo === "yes") {
     return " About half the questions are on acceptance or forgiveness, and the rest are a first small step or what is in their control.";
@@ -240,7 +251,7 @@ const FIND_THOUGHT_TOOL = {
       inferredKind: {
         type: "string",
         description:
-          "Optional Moving-on kind: regret | breakup | loss | self_doubt | worry. Never other/Anything else — if nothing fits, leave empty (kindless).",
+          "Optional Moving-on kind: regret | breakup | loss | pattern | self_doubt | worry. Never other/Anything else — if nothing fits, leave empty (kindless).",
       },
       card: {
         type: "object",
@@ -274,12 +285,52 @@ const FIND_THOUGHT_TOOL = {
           fillItIdea: {
             type: "string",
             description:
-              "Regret/loss only: where they're finding those feelings again (tidied). Empty if they had nothing.",
+              "Regret/loss only: first place they're finding those feelings again (tidied). Prefer workedFindings for multiple. Empty if they had nothing.",
+          },
+          workedFindings: {
+            type: "array",
+            description:
+              "Regret/loss: each place already in their life that gives any of the feelings to find again. One entry per place; include feeling labels when clear. Empty array if genuinely nothing.",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["text", "feelings"],
+              properties: {
+                text: {
+                  type: "string",
+                  description: "Short place/activity in their life (tidied).",
+                },
+                feelings: {
+                  type: "array",
+                  items: { type: "string" },
+                  description:
+                    "Which card.qualities this gives, when clear. Empty if unclear.",
+                },
+              },
+            },
           },
           roughlyWhen: {
             type: "string",
             description:
               "Approximate when it happened, e.g. 'about three years ago' or 'since January'. Empty if unknown.",
+          },
+          sliderLeft: {
+            type: "string",
+            description:
+              "Mood-1: worst first-person feeling about this item (a few words). Empty to keep the kind default. Higher is always better on the right.",
+          },
+          sliderRight: {
+            type: "string",
+            description:
+              "Mood-5: most hopeful realistic first-person place they could get to. Empty to keep the kind default.",
+          },
+          sliderMids: {
+            type: "array",
+            description:
+              "When sliderLeft/sliderRight are set: exactly 3 first-person feeling labels for positions 2–4, stepping evenly. Never abstract process words.",
+            items: { type: "string" },
+            minItems: 3,
+            maxItems: 3,
           },
           sensitive: {
             type: "boolean",
@@ -316,7 +367,27 @@ const FIND_THOUGHT_TOOL = {
             items: { type: "string" },
           },
           fillItIdea: { type: "string" },
+          workedFindings: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["text", "feelings"],
+              properties: {
+                text: { type: "string" },
+                feelings: { type: "array", items: { type: "string" } },
+              },
+            },
+          },
           roughlyWhen: { type: "string" },
+          sliderLeft: { type: "string" },
+          sliderRight: { type: "string" },
+          sliderMids: {
+            type: "array",
+            items: { type: "string" },
+            minItems: 3,
+            maxItems: 3,
+          },
         },
       },
       coverage: {
@@ -376,6 +447,7 @@ const SETUP_KIND_PIECES: Record<string, string[]> = {
     "whatItMeant",
     "aWayToFillIt",
   ],
+  pattern: ["whatHappened", "whenItHits", "whatItMeant"],
   self_doubt: [
     "whatHappened",
     "howYouFeel",
@@ -633,6 +705,144 @@ export async function handler(
       });
     }
 
+    /* Structured form → confirm card (consciously-heal-setup-choice-form). */
+    if (action === "setup-form") {
+      const whatHappened = str(body.whatHappened, 4000);
+      const thought = str(body.thought, 800);
+      const whenChip = str(body.whenChip, 40);
+      const sensitiveChip = str(body.sensitiveChip, 20).toLowerCase();
+      const feelings = Array.isArray(body.feelings)
+        ? body.feelings
+            .filter((f): f is string => typeof f === "string")
+            .map((f) => f.trim().slice(0, 80))
+            .filter(Boolean)
+            .slice(0, 6)
+        : [];
+      const places = Array.isArray(body.places)
+        ? body.places
+            .filter((p): p is string => typeof p === "string")
+            .map((p) => p.trim().slice(0, 200))
+            .filter(Boolean)
+            .slice(0, 8)
+        : [];
+      if (!whatHappened || !thought || !feelings.length) {
+        return json(400, { error: "missing_fields" });
+      }
+      const forceSensitive = sensitiveChip === "yes";
+      const forceNot = sensitiveChip === "no";
+      const parsed = (await haikuJson(
+        [
+          system,
+          "The user filled a Heal setup form. Return JSON only — same shape as a done find-thought card.",
+          "Invent nothing. Use only their answers.",
+          "name: short title for the item (a few words), from what happened / the thought — not a diagnosis.",
+          "inferredKind: regret|breakup|loss|pattern|self_doubt|worry (or assault|abuse|illness when sensitive). Empty if unsure.",
+          "thought: keep their \"what you tell yourself\" almost as written (light tidy). Never restate whatHappened.",
+          "whatItMeant: short line when not sensitive. qualities: tidy their feeling labels (2–4), keep meaning.",
+          "workedFindings: from their places — one {text,feelings[]} per place; feelings subset of qualities when clear. Empty array if no places.",
+          "fillItIdea: first workedFindings text or empty.",
+          "roughlyWhen: from whenChip (this_year|few_years|longer) into a short phrase, or empty.",
+          SLIDER_LABEL_RULES,
+          "Always set sliderLeft/sliderRight/sliderMids for this form (concrete first-person feelings for this item).",
+          "pageSensitivity: sensitive|not_sensitive|unsure. If forceSensitive use sensitive; if forceNot use not_sensitive; else decide from answers (death/serious harm → sensitive, else not_sensitive unless truly unclear → unsure).",
+          "sensitive: true only when pageSensitivity is sensitive. carryingKind: assault|abuse|loss|illness when sensitive, else empty.",
+          "cardOwn: same keys with closer-to-user phrasing for name/thought/qualities/fillItIdea.",
+          JSON.stringify({
+            card: {
+              name: "",
+              thought: "",
+              whenItHits: "",
+              stopsYouFrom: "",
+              whereYouFeelIt: "",
+              whoYouWereThen: "",
+              whatYouDidntKnow: "",
+              whatYouMiss: "",
+              whatYouDont: "",
+              whatYouWantToKeep: "",
+              whereBeliefFrom: "",
+              whatItMeant: "",
+              qualities: [""],
+              fillItIdea: "",
+              workedFindings: [{ text: "", feelings: [""] }],
+              roughlyWhen: "",
+              sliderLeft: "",
+              sliderRight: "",
+              sliderMids: ["", "", ""],
+              sensitive: false,
+              carryingKind: "",
+            },
+            cardOwn: {},
+            inferredKind: "",
+            pageSensitivity: "not_sensitive",
+            sensitive: false,
+            carryingKind: "",
+          }),
+        ].join("\n"),
+        [
+          `whatHappened:\n${whatHappened}`,
+          `thought:\n${thought}`,
+          `whenChip: ${whenChip || "(none)"}`,
+          `feelings: ${JSON.stringify(feelings)}`,
+          `places: ${JSON.stringify(places)}`,
+          `sensitiveChip: ${sensitiveChip || "no"}`,
+          forceSensitive ? "FORCE pageSensitivity=sensitive." : "",
+          forceNot ? "FORCE pageSensitivity=not_sensitive." : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        1800,
+      )) as Record<string, unknown>;
+      const cardRaw =
+        parsed.card && typeof parsed.card === "object"
+          ? (parsed.card as Record<string, unknown>)
+          : {};
+      const cardOwnRaw =
+        parsed.cardOwn && typeof parsed.cardOwn === "object"
+          ? (parsed.cardOwn as Record<string, unknown>)
+          : cardRaw;
+      const tidyCard = {
+        ...cardRaw,
+        thought: str(cardRaw.thought, 400) || thought,
+        qualities:
+          Array.isArray(cardRaw.qualities) && cardRaw.qualities.length
+            ? cardRaw.qualities
+            : feelings,
+        roughlyWhen:
+          str(cardRaw.roughlyWhen, 120) ||
+          (whenChip === "this_year"
+            ? "This year"
+            : whenChip === "few_years"
+              ? "A few years ago"
+              : whenChip === "longer"
+                ? "Longer ago"
+                : ""),
+        sensitive:
+          forceSensitive ||
+          (!forceNot &&
+            (cardRaw.sensitive === true ||
+              str(parsed.pageSensitivity, 40) === "sensitive")),
+      };
+      let pageSensitivity = str(parsed.pageSensitivity, 40).toLowerCase();
+      if (forceSensitive) pageSensitivity = "sensitive";
+      if (forceNot) pageSensitivity = "not_sensitive";
+      if (
+        pageSensitivity !== "sensitive" &&
+        pageSensitivity !== "not_sensitive" &&
+        pageSensitivity !== "unsure"
+      ) {
+        pageSensitivity = tidyCard.sensitive ? "sensitive" : "not_sensitive";
+      }
+      return json(200, {
+        card: tidyCard,
+        cardOwn: { ...cardOwnRaw, thought: str(cardOwnRaw.thought, 400) || thought },
+        inferredKind: str(parsed.inferredKind, 40),
+        pageSensitivity,
+        sensitive: pageSensitivity === "sensitive",
+        carryingKind: str(parsed.carryingKind, 40),
+        done: true,
+      });
+    }
+
     if (action === "suggest-more") {
       const canDo = str(body.canDo, 20) || "not_sure";
       const parsed = (await haikuJson(
@@ -830,7 +1040,7 @@ export async function handler(
             QUALITIES_NAMING_FOR_PRODUCT +
             ' Where the source was mentioned, it stays in What you said / card.whatItMeant. Only the feeling\'s name drops it.',
           aWayToFillIt:
-            'aWayToFillIt (optional; label: "Where you\'re finding these feelings") — ask once: **Has anything since given you even a bit of that feeling?** Prefer naming a missing quality when you have one. If they name something: optional one short follow-up on THIS piece only ("What was it about that?" / "Does that feel true, or more of a stretch?"), then set aWayToFillIt covered with their idea in card.fillItIdea. If they say no / nothing / skip: set aWayToFillIt covered with extract "skipped", leave fillItIdea empty. Never propose an idea yourself. Never ask them to assign the idea to a specific feeling. Never ask further questions after this piece is done — go to the confirm card.',
+            'aWayToFillIt (optional; label: "Where you\'re finding these feelings") — ask once: **Has anything since given you even a bit of that feeling?** Pick out things already in their life (e.g. making this app, meditation, travelling). If they name one or more: put each in card.workedFindings with feelings when clear, fillItIdea = first/join, cover aWayToFillIt. If they say no / nothing / skip: cover with extract "skipped", leave workedFindings/fillItIdea empty. Never invent places. Never ask further questions after this piece — go to the confirm card.',
           whatYouMiss: 'whatYouMiss ask: "What do you miss?"',
           whatYouDont: 'whatYouDont ask: "And what don\'t you miss?"',
           whatYouWantToKeep:
@@ -856,6 +1066,7 @@ export async function handler(
             isUpdate
               ? "You are helping them update something they're already carrying (Heal › Update / Talk it through)."
               : "You are helping them name something they're carrying (Heal › New).",
+            "A Pattern is something that keeps happening, like the same argument, a reaction that keeps catching them, or a habit they fall back into. Examples: keep arguing with my brother; I snap when I'm interrupted; I get defensive about money; I always cancel plans last minute; I spiral after scrolling.",
             "Sensitive content is normal here: break-ups, affairs, sex, money problems, shame. Treat it as ordinary Heal material. Respond plainly. Never stall, deflect, moralise, or refuse because of the topic.",
             HEAL_PAGE_KIND_DECISION,
             "If pageSensitivity is sensitive (sensitive=true): NO checklist strip and NO questions about what happened / how it feels / what it stopped. First reply: believe them; say it wasn't their fault; say they don't have to share more than they want; show support once for their country/situation (do not invent a phone number — the app attaches the card); ask Talk now or Just keep a space as two chips. Item card has only Name, Kind (assault|abuse|loss|illness) and When — all editable. Suggest a plain non-graphic name (e.g. What happened to me). Looks right finishes; the app shows the calmer-page closing line.",
@@ -867,9 +1078,9 @@ export async function handler(
             "Never write: \"Say a bit more in your own words\", \"I'm here\", or similar stalling. If an answer is short but usable, take it and move on.",
             "No em dashes in replies. Use a period or comma instead.",
             isUpdate
-              ? "Update flow: you already have their earlier answers. Ask what's changed, piece by piece, starting with the thought behind it (e.g. Last time, the thought behind it was \"…\". Is that still how it feels?). Skip pieces they say are unchanged. Keep prior card text for unchanged fields."
+              ? "Update flow: you already have their earlier answers. Ask what's changed, piece by piece, starting with what they tell themselves about it (e.g. Last time, what you told yourself was \"…\". Is that still how it feels?). Skip pieces they say are unchanged. Keep prior card text for unchanged fields."
               : "Flow: ramble first → ask only for gaps IN STRIP ORDER → draft the thought yourself → show a confirm card.",
-            "Chip-only turns: the user only picked a topic label. Reply with one short invitation to tell it in their own words (e.g. \"Tell me what happened.\"). Do not ask gap questions yet. done false. card null. Coverage stays as prior.",
+            "Chip-only turns: the user only picked a topic label. Reply with one short invitation to tell it in their own words (e.g. \"Tell me what happened, or what keeps happening.\"). Do not ask gap questions yet. done false. card null. Coverage stays as prior.",
             `Setup kind for this item: ${setupKind}. Required coverage keys IN ORDER: ${requiredKeys.join(" → ")}. Only require those keys.`,
             "STRICT ORDER: Always ask the first uncovered required key. Never skip ahead (e.g. do not ask whoYouWereThen or whatItMeant before howYouFeel, whenItHits, and whatItStops are covered). Later pieces stay uncovered until earlier ones are done — even if their answer hints at them.",
             nextGapKey
@@ -883,6 +1094,10 @@ export async function handler(
             "howYouFeel: how they feel about it now.",
             "whenItHits: what sets it off / when it lands.",
             "whatItStops: what it stops them doing.",
+            "Pattern setup special case: keep it to three visible steps. For pattern, whatHappened = the present effect in their life now (what keeps showing up), plus roughly how often — never name the item after a suspected cause. whenItHits = what it sets off in them, including the feeling, where they feel it in the body, and what they tell themselves about it. whatItMeant = how they'd like to meet it, returned mainly as 2-4 short qualities in card.qualities.",
+            "Pattern naming: card.name is always the present effect (e.g. \"Guarded around women\"), never a cause (e.g. \"All-boys school\"). If they start with a cause (\"I went to an all-boys school\", \"my dad was never around\"), ask what that shows up as now, then name from their answer. If they offer an origin, keep it only in whatHappened / What you told us context — never ask for an origin, never use it as the title. Reflect their framing (\"you think it affected…\"); never state a cause or diagnosis as fact.",
+            SLIDER_LABEL_RULES,
+            "Pattern slider: prefer custom first-person ends for this pattern (e.g. \"It still runs my day\" / \"I can meet it without shrinking\"). Leave empty only when the default Happening a lot ↔ Hardly happening already fits as concrete feelings.",
             extraHints,
             "Ask only for gaps. Never re-ask a covered piece in any wording.",
             "Never ask them to name \"the thought\". Never put two questions in one message.",
@@ -892,14 +1107,14 @@ export async function handler(
             "What it meant (regret/loss): only after every earlier required piece is covered. Ask about the SPECIFIC opportunity/person/event first; optional bigger-category follow-up in a later turn only. Qualities are short feeling labels (2–4) drawn from both answers, tidied like card wording — e.g. \"Feeling at home\", \"Following my path\", \"Higher fulfilment\". Never invent qualities they didn't imply. Never put words in their mouth (no \"that's a big belief that you're not meant to…\").",
             QUALITIES_NAMING_FOR_PRODUCT,
             "Qualities naming rules: only newly named or suggested feelings. Never change feelings the user has already confirmed or edited on an existing item (keep prior card.qualities / qualitiesOwn when they already set them). If the user wants to keep a source in the wording, keep it as they wrote it — \"Use my own words\" still overrides tidying. Where the source was mentioned, it stays in What you said / card.whatItMeant; only the feeling's name drops it.",
-            "aWayToFillIt is the last strip piece for regret/loss (optional). Skip → covered with extract \"skipped\". Idea → covered with extract of their idea + card.fillItIdea. Then immediately the confirm card.",
-            "done requires: all required strip pieces covered. For regret/loss, card.qualities must have 2–4 labels when whatItMeant is covered.",
+            "aWayToFillIt is the last strip piece for regret/loss (optional). Skip → covered with extract \"skipped\". When they name places already in their life that give any of the feelings: put each in card.workedFindings (text + feelings when clear), set fillItIdea to the first (or a short join), cover aWayToFillIt. Never invent places. Then immediately the confirm card.",
+            "done requires: all required strip pieces covered. For regret/loss/pattern, card.qualities must have 2–4 labels when whatItMeant is covered.",
             "card = TIDIED summary (shown by default): short clean line per field; fix grammar and spelling; drop filler; keep emotional weight — not clinical. Examples: \"At bad times, and most nights, three years on\" → \"Most nights, and on bad days\". \"Money fear is not a good reason to skip a soul decision, especially when I had the money\" → \"Fear about money isn't a reason to give up something that mattered this much, especially when I could afford it\".",
             "Tidy, never harsher: keep the weight of what they said, but never use stronger or harsher words than they did. Example: \"it wasn't what it could have been\" must NOT become \"I wrecked the album\". Soften grammar, don't escalate blame.",
             "card.thought stays first person in their voice (e.g. \"I threw away my calling out of fear.\").",
             "cardOwn = their own words: for each field, the most fitting phrase from the chat, lightly trimmed — not the whole message, not rewritten into tidy prose. For qualitiesOwn, prefer their phrasing of the feeling itself; if they insist on keeping a person/place/activity in the feeling name, keep that in qualitiesOwn.",
-            "card / cardOwn fields: name, thought, whenItHits, stopsYouFrom, whereYouFeelIt (empty if unused), plus kind extras when relevant, plus whatItMeant + qualities (regret/loss), plus fillItIdea when they gave one.",
-            "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|self_doubt|worry (or assault|abuse|illness when carrying it). Never other/Anything else — if nothing fits, leave inferredKind empty (kindless).",
+            "card / cardOwn fields: name, thought (= what they tell themselves about it in their own words — never restate whatHappened; ask for it when unclear; leave empty if unknown), whenItHits, stopsYouFrom, whereYouFeelIt (empty if unused), plus kind extras when relevant, plus whatItMeant + qualities (regret/loss), plus workedFindings/fillItIdea when they gave places, plus sliderLeft/sliderRight/sliderMids when custom slider ends are set (follow SLIDER rules above).",
+            "If kind becomes clearer from their words, set inferredKind to regret|breakup|loss|pattern|self_doubt|worry (or assault|abuse|illness when carrying it). Never other/Anything else — if nothing fits, leave inferredKind empty (kindless).",
             "When done is true, set pageSensitivity and card.sensitive (true only for sensitive). If prior card was sensitive true, keep sensitive true and pageSensitivity sensitive (never downgrade). For carrying-it done cards, qualities may be empty; name/kind/when are enough.",
             "Call the tool every turn. When done is false, card and cardOwn must be null. When done is true, both are required (except the app may still show a Your page step when pageSensitivity is unsure).",
           ]
@@ -920,8 +1135,8 @@ export async function handler(
               ? `User tapped topic chip only:\n${userText}\nInvite them to ramble. No gap questions.`
               : isOpening && !userText
                 ? isUpdate
-                  ? "Open Update: briefly note you're reopening setup, then ask if the thought behind it is still how it feels (quote the prior thought)."
-                  : "Open with one short invitation to say what happened in their own words."
+                  ? "Open Update: briefly note you're reopening setup, then ask if what they tell themselves about it is still how it feels (quote the prior thought)."
+                : "Open with one short invitation to say what happened, or what keeps happening, in their own words."
                 : `User just said:\n${userText}`,
           ]
             .filter(Boolean)
@@ -953,7 +1168,35 @@ export async function handler(
             whatItMeant: str(o.whatItMeant, 400),
             qualities: parseQualities(o.qualities),
             fillItIdea: str(o.fillItIdea, 400),
+            workedFindings: Array.isArray(o.workedFindings)
+              ? o.workedFindings
+                  .filter(
+                    (row): row is Record<string, unknown> =>
+                      !!row && typeof row === "object",
+                  )
+                  .map((row) => ({
+                    text: str(row.text, 200),
+                    feelings: Array.isArray(row.feelings)
+                      ? row.feelings
+                          .filter((f): f is string => typeof f === "string")
+                          .map((f) => f.trim().slice(0, 80))
+                          .filter(Boolean)
+                          .slice(0, 6)
+                      : [],
+                  }))
+                  .filter((row) => row.text)
+                  .slice(0, 8)
+              : [],
             roughlyWhen: str(o.roughlyWhen, 120),
+            sliderLeft: str(o.sliderLeft, 80),
+            sliderRight: str(o.sliderRight, 80),
+            sliderMids: Array.isArray(o.sliderMids)
+              ? o.sliderMids
+                  .filter((x): x is string => typeof x === "string")
+                  .map((x) => x.trim().slice(0, 80))
+                  .filter(Boolean)
+                  .slice(0, 3)
+              : [],
             sensitive: o.sensitive === true,
             carryingKind: str(o.carryingKind, 40),
           };

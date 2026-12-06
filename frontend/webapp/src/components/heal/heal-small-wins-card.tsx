@@ -170,7 +170,9 @@ function WinRow({
         </span>
         <span className="mt-0.5 block text-[13px] text-muted">
           {date}
-          {win.fromActionId ? " · from Next steps" : ""}
+          {win.fromFindingId || win.fromActionId
+            ? " · ticked in Finding the feelings again"
+            : ""}
         </span>
       </span>
     </button>
@@ -302,8 +304,16 @@ export function HealSmallWinsAllPage({
     groups.set(key, list);
   }
 
+  const nowMonthKey = new Date().toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
+      <p className="text-[13px] text-muted">
+        Things you managed, however small.
+      </p>
       {[...groups.entries()].map(([month, rows]) => (
         <section
           key={month}
@@ -344,11 +354,64 @@ export function HealSmallWinsAllPage({
                 </li>
               ),
             )}
+            {month === nowMonthKey && editId === "new" ? (
+              <li className="border-t border-border py-3">
+                <WinEditor
+                  initialText=""
+                  initialAt={startOfLocalDay().toISOString()}
+                  onCancel={() => setEditId(null)}
+                  onSave={(text, at) => {
+                    onStore(
+                      addHealSmallWin(loadHealStore(), item.id, text, at).store,
+                    );
+                    setEditId(null);
+                  }}
+                />
+              </li>
+            ) : null}
+            {month === nowMonthKey && editId !== "new" ? (
+              <li className="border-t border-border pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditId("new")}
+                  className="cursor-pointer text-[15px] font-semibold text-accent-strong"
+                >
+                  Add something you did
+                </button>
+              </li>
+            ) : null}
           </ul>
         </section>
       ))}
       {!wins.length ? (
-        <p className="text-sm text-muted">No small wins yet.</p>
+        <section className="rounded-2xl border border-border bg-card px-5 py-4">
+          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
+            {nowMonthKey} · 0
+          </h2>
+          {editId === "new" ? (
+            <div className="mt-3">
+              <WinEditor
+                initialText=""
+                initialAt={startOfLocalDay().toISOString()}
+                onCancel={() => setEditId(null)}
+                onSave={(text, at) => {
+                  onStore(
+                    addHealSmallWin(loadHealStore(), item.id, text, at).store,
+                  );
+                  setEditId(null);
+                }}
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditId("new")}
+              className="mt-3 cursor-pointer text-[15px] font-semibold text-accent-strong"
+            >
+              Add something you did
+            </button>
+          )}
+        </section>
       ) : null}
     </div>
   );

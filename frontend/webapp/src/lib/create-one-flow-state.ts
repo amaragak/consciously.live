@@ -32,11 +32,13 @@ export type CreateFlowContextKind =
 
 export type HealMeditationFocus = "sit_with_it" | "move_towards" | "both";
 
-/** Heal item attached to a meditation. The visible token is the name only. */
+/** Heal item attached to a meditation. Chip shows colour + Heal · name. */
 export type CreateFlowHealAttachment = {
   itemId: string;
   title: string;
   kind: string;
+  /** Item hero colour for the brief chip (consciously-heal-sliders-create-meditation). */
+  colorId?: string | null;
   canDo: "yes" | "no" | "not_sure" | null;
   goodDay: string;
   badDay: string;

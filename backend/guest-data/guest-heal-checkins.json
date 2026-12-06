@@ -1,0 +1,201 @@
+{
+ "_about": "Replaces the check-ins on the guest (Sam) Heal places listed here. days_ago is relative to seeding time, as in the existing seed. One check-in answers every feeling of the item at once (Yes / A bit / No). Places not listed keep what they have.",
+ "heal-jamie": {
+  "found_again_in": [
+   {
+    "text": "Climbing with Priya",
+    "kind": "have",
+    "checkins": [
+     {
+      "days_ago": 56,
+      "answers": {
+       "Feeling at home": "No",
+       "Being looked after": "A bit",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 45,
+      "answers": {
+       "Feeling at home": "No",
+       "Being looked after": "A bit",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 35,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "A bit",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 27,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 20,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "A bit"
+      },
+      "note": "Felt like myself for the first time in ages."
+     },
+     {
+      "days_ago": 12,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "A bit"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 5,
+      "answers": {
+       "Feeling at home": "Yes",
+       "Being looked after": "Yes",
+       "Excitement about the future": "A bit"
+      },
+      "note": "Stayed for food after. Easy."
+     }
+    ]
+   },
+   {
+    "text": "Sunday calls with Dan",
+    "kind": "have",
+    "checkins": [
+     {
+      "days_ago": 49,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 30,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 9,
+      "answers": {
+       "Feeling at home": "A bit",
+       "Being looked after": "Yes",
+       "Excitement about the future": "A bit"
+      },
+      "note": null
+     }
+    ]
+   },
+   {
+    "text": "Cooking for friends at the flat",
+    "kind": "try",
+    "checkins": []
+   }
+  ],
+  "_expect": "Being looked after has Yes in its last three check-ins while its state is Coming back, so the hero shows the hint “Yes in your last 3 check-ins · Back?”. Bands show Feeling at home going No → A bit → Yes, and Excitement about the future No → A bit."
+ },
+ "heal-notgood": {
+  "found_again_in": [
+   {
+    "text": "Hearth & Co stocking the range",
+    "kind": "have",
+    "checkins": [
+     {
+      "days_ago": 52,
+      "answers": {
+       "Feeling capable": "No",
+       "Pride in my work": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 40,
+      "answers": {
+       "Feeling capable": "A bit",
+       "Pride in my work": "No"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 32,
+      "answers": {
+       "Feeling capable": "A bit",
+       "Pride in my work": "A bit"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 24,
+      "answers": {
+       "Feeling capable": "Yes",
+       "Pride in my work": "A bit"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 15,
+      "answers": {
+       "Feeling capable": "Yes",
+       "Pride in my work": "A bit"
+      },
+      "note": "Seeing the mugs on their shelf."
+     },
+     {
+      "days_ago": 8,
+      "answers": {
+       "Feeling capable": "A bit",
+       "Pride in my work": "A bit"
+      },
+      "note": null
+     }
+    ]
+   },
+   {
+    "text": "Packing orders on a Friday",
+    "kind": "have",
+    "checkins": [
+     {
+      "days_ago": 20,
+      "answers": {
+       "Feeling capable": "A bit",
+       "Pride in my work": "A bit"
+      },
+      "note": null
+     },
+     {
+      "days_ago": 6,
+      "answers": {
+       "Feeling capable": "Yes",
+       "Pride in my work": "Yes"
+      },
+      "note": null
+     }
+    ]
+   },
+   {
+    "text": "Teaching a beginners’ throwing class",
+    "kind": "try",
+    "checkins": []
+   }
+  ],
+  "_expect": "No hint (the latest answers are mixed). Shows a place with a long history, a newer place with two check-ins, and a place to try with none."
+ }
+}

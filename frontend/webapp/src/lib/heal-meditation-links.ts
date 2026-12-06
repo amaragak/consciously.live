@@ -3,14 +3,19 @@ import {
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
 import type { CreateFlowHealAttachment } from "@/lib/create-one-flow-state";
+import { checkinMoodPoint } from "@/lib/heal-insights";
 import {
   capWords,
   journalContextForHealItem,
 } from "@/lib/journal-links";
+import { checkInLabelsForItem } from "@/lib/heal-setup-kinds";
 import {
   currentView,
   exercisesForItem,
   healUpdateNarrative,
+  latestCheckin,
+  qualityFeelingState,
+  qualityLabel,
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
@@ -47,8 +52,9 @@ function carryingHelpOptions(kind?: string | null, title?: string | null): strin
 }
 
 /**
- * First Shape message when Create opens from a Heal item.
- * Plain words, one answerable question — no metaphors (heal-right-now-fix-v2).
+ * Was: fixed first Shape line when Create opens from a Heal item
+ * (heal-right-now-fix-v2). Superseded by streamed AI open
+ * (consciously-heal-sliders-create-meditation).
  */
 export function healShapeOpeningLine(
   name: string,
@@ -59,6 +65,57 @@ export function healShapeOpeningLine(
     return `This is for ${name}. What would help most right now: ${carryingHelpOptions(opts.kind, name)}?`;
   }
   return `This is for ${name}. Do you want it to help you sit with how it feels, or move towards your good-day view?`;
+}
+
+/** Rich private snapshot for Shape’s streamed Heal opener (not shown as a bubble). */
+export function healShapeOpenContextBlock(
+  item: HealItem,
+  store: HealStoreV1,
+): string {
+  const title = item.title.trim() || "Untitled";
+  const happened =
+    item.thoughtBehind?.whatHappened?.trim() ||
+    item.aboutText.trim() ||
+    "";
+  const thought = item.thoughtBehind?.thought?.trim() || "";
+  const labels = checkInLabelsForItem(item);
+  const latest = latestCheckin(store, item.id);
+  let moodLine = "No mood set yet.";
+  if (latest) {
+    const point = checkinMoodPoint(latest.score);
+    const idx = Math.max(0, Math.min(4, point - 1));
+    const label = labels.values[idx] ?? "";
+    moodLine = label
+      ? `Current mood: ${label} (${point}/5).`
+      : `Current mood continuum ${point}/5.`;
+  }
+  const feelings: string[] = [];
+  if (item.sensitive) {
+    for (const l of (item.lostFeelings ?? []).slice(0, 8)) {
+      const t = l.text.trim();
+      if (t) feelings.push(t);
+    }
+  } else {
+    for (const q of item.qualities.slice(0, 8)) {
+      feelings.push(
+        `${qualityLabel(item, q)} (${qualityFeelingState(store, item.id, q.id)})`,
+      );
+    }
+  }
+  return [
+    `Heal item: ${title}`,
+    item.sensitive ? "Sensitive / carrying-it item." : "",
+    happened ? `What happened:\n${happened.slice(0, 900)}` : "",
+    thought ? `What they tell themselves:\n${thought.slice(0, 500)}` : "",
+    feelings.length
+      ? item.sensitive
+        ? `What they've lost:\n- ${feelings.join("\n- ")}`
+        : `Feelings to find again:\n- ${feelings.join("\n- ")}`
+      : "",
+    moodLine,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function readLinks(): HealMeditationLink[] {
@@ -129,8 +186,10 @@ export function healCreateAttachment(
     .map((row) => row.text.trim())
     .filter(Boolean)
     .slice(0, 8);
+  const openSnap = healShapeOpenContextBlock(item, store);
   const context = [
-    thought ? `Thought behind it: ${thought}` : "",
+    openSnap,
+    thought ? `What you tell yourself about it: ${thought}` : "",
     practiceResult ? `How they see it now: ${practiceResult}` : "",
     lost.length ? `What they've lost (acknowledged only): ${lost.join(", ")}` : "",
     item.sensitive
@@ -150,6 +209,7 @@ export function healCreateAttachment(
     itemId: item.id,
     title: item.title.trim() || "Untitled",
     kind: item.type,
+    colorId: item.colorId ?? null,
     canDo: item.canDo ?? null,
     goodDay: item.sensitive
       ? ""
@@ -157,7 +217,8 @@ export function healCreateAttachment(
     badDay: thought || bad?.text?.trim() || "",
     goodViewId: item.sensitive ? null : good?.id ?? null,
     context,
-    focus: item.sensitive ? "sit_with_it" : null,
+    // Was: sensitive → focus sit_with_it (preset chips). Now null until user answers in chat.
+    focus: null,
     sensitive: item.sensitive === true,
   };
 }

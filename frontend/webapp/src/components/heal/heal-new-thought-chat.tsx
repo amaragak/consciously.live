@@ -9,9 +9,19 @@ import { ChatThread } from "@/components/chat-thread";
 import {
   HEAL_PRIMARY,
 } from "@/components/heal/heal-bits";
+import { HealItemColourRow } from "@/components/heal/heal-item-colour-row";
+import { HealMoodSliderCard } from "@/components/heal/heal-mood-slider-card";
+import { HealSetupChoice } from "@/components/heal/heal-setup-choice";
+import {
+  HealSetupForm,
+  type HealSetupFormAnswers,
+} from "@/components/heal/heal-setup-form";
 import { HealSupportPreviewCard } from "@/components/heal/heal-support-card";
+import { nextHealItemColorId } from "@/lib/heal-item-colors";
+import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 import {
   healPracticeChat,
+  healSetupForm,
   type HealFindThoughtCard,
   type HealFindThoughtCoverage,
   type HealFindThoughtCoverageDetail,
@@ -39,11 +49,14 @@ import {
 } from "@/lib/heal-setup-kinds";
 import {
   addHealFillItIdea,
+  addHealFindingEntry,
   createHealItem,
+  findingEntriesForItem,
   formatHealDate,
   loadHealStore,
   newHealId,
   patchHealItem,
+  qualityLabel,
   saveHealStore,
   parseRoughlyWhenToIso,
   setHealItemQualities,
@@ -51,6 +64,7 @@ import {
   type HealItem,
   type HealPieceHistoryEntry,
   type HealQuality,
+  type HealStoreV1,
   type HealThoughtBehind,
   type HealThoughtFieldKey,
   type HealType,
@@ -66,6 +80,7 @@ type Msg = { role: "user" | "assistant"; text: string };
 const STATIC_CHIPS = [
   "A break-up",
   "A loss",
+  "A pattern",
   "Self-doubt",
   "A regret",
   "Money worry",
@@ -97,10 +112,18 @@ type CardDraft = {
   qualities: string[];
   /** First fill-it idea (regret / loss). */
   fillItIdea: string;
+  /** Places already in life → Worked findings (test-fixes). */
+  workedFindings: Array<{ text: string; feelings: string[] }>;
   /** Roughly when it happened. */
   roughlyWhen: string;
+  /** Pattern custom slider ends. */
+  sliderLeft: string;
+  sliderRight: string;
+  sliderMids: [string, string, string] | null;
   sensitive?: boolean;
   carryingKind?: string;
+  /** Hero colour (consciously-heal-item-colours-v2). */
+  colorId: LifeAreaColorId;
 };
 
 const EMPTY_COVERAGE: HealFindThoughtCoverage = {
@@ -127,9 +150,14 @@ function emptyCard(seed = ""): CardDraft {
     whatItMeant: "",
     qualities: [],
     fillItIdea: "",
+    workedFindings: [],
     roughlyWhen: "",
+    sliderLeft: "",
+    sliderRight: "",
+    sliderMids: null,
     sensitive: false,
     carryingKind: "",
+    colorId: nextHealItemColorId(loadHealStore().items),
   };
 }
 
@@ -152,10 +180,73 @@ function fromApiCard(card: HealFindThoughtCard, fallbackName: string): CardDraft
       ? card.qualities.map((q) => q.trim()).filter(Boolean).slice(0, 4)
       : [],
     fillItIdea: (card.fillItIdea ?? "").trim(),
+    workedFindings: Array.isArray(card.workedFindings)
+      ? card.workedFindings
+          .map((row) => ({
+            text: (row.text ?? "").trim(),
+            feelings: (row.feelings ?? [])
+              .map((f) => f.trim())
+              .filter(Boolean),
+          }))
+          .filter((row) => row.text)
+      : [],
     roughlyWhen: (card.roughlyWhen ?? "").trim(),
+    sliderLeft: (card.sliderLeft ?? "").trim(),
+    sliderRight: (card.sliderRight ?? "").trim(),
+    sliderMids:
+      Array.isArray(card.sliderMids) && card.sliderMids.length === 3
+        ? [
+            card.sliderMids[0]!.trim(),
+            card.sliderMids[1]!.trim(),
+            card.sliderMids[2]!.trim(),
+          ]
+        : null,
     sensitive: card.sensitive === true,
     carryingKind: (card.carryingKind ?? "").trim(),
+    colorId: nextHealItemColorId(loadHealStore().items),
   };
+}
+
+function applyWorkedFindingsFromDraft(
+  store: HealStoreV1,
+  itemId: string,
+  draft: CardDraft,
+  setupAt: string,
+): HealStoreV1 {
+  const item = store.items.find((i) => i.id === itemId);
+  if (!item) return store;
+  const rows =
+    draft.workedFindings.length > 0
+      ? draft.workedFindings
+      : draft.fillItIdea.trim()
+        ? [{ text: draft.fillItIdea.trim(), feelings: [] as string[] }]
+        : [];
+  if (!rows.length) return store;
+  let next = store;
+  const existing = findingEntriesForItem(next, itemId);
+  const existingNorm = new Set(
+    existing.map((e) => e.text.trim().toLowerCase()),
+  );
+  for (const row of rows) {
+    const text = row.text.trim();
+    if (!text || existingNorm.has(text.toLowerCase())) continue;
+    existingNorm.add(text.toLowerCase());
+    const feelingIds = row.feelings
+      .map((name) => {
+        const n = name.trim().toLowerCase();
+        return item.qualities.find(
+          (q) => qualityLabel(item, q).trim().toLowerCase() === n,
+        )?.id;
+      })
+      .filter((id): id is string => Boolean(id));
+    next = addHealFindingEntry(next, itemId, {
+      text,
+      status: "worked",
+      feelingIds,
+      createdAt: setupAt,
+    });
+  }
+  return next;
 }
 
 /** Fill empty card fields from coverage extracts so no answered piece is lost. */
@@ -212,7 +303,12 @@ function fromThoughtBehind(
         ? item.fillItIdeas[0].textOwn
         : item.fillItIdeas[0].text
       : "",
+    workedFindings: [],
     roughlyWhen: item.sinceApprox ?? "",
+    sliderLeft: item.checkInLeft ?? "",
+    sliderRight: item.checkInRight ?? "",
+    sliderMids: item.checkInMids ?? null,
+    colorId: item.colorId ?? nextHealItemColorId(loadHealStore().items),
   };
 }
 
@@ -280,6 +376,11 @@ export function HealNewThoughtChat({
   onCreated: () => void;
 }) {
   void _onClose;
+  /** New items choose chat vs form first (setup-choice-form). Update → chat. */
+  const [setupPath, setSetupPath] = useState<"choice" | "chat" | "form">(() =>
+    updateItemId ? "chat" : "choice",
+  );
+  const [formBusy, setFormBusy] = useState(false);
   const router = useRouter();
   const updateItem = useMemo(() => {
     if (!updateItemId) return null;
@@ -397,12 +498,13 @@ export function HealNewThoughtChat({
 
   useEffect(() => {
     if (seeded.current) return;
+    if (setupPath !== "chat") return;
     const seed = seedText.trim();
     if (!seed || isUpdate) return;
     seeded.current = true;
     void send(seed, null, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [setupPath]);
 
   useEffect(() => {
     if (!isReopen || updateOpened.current || !updateItem) return;
@@ -655,6 +757,15 @@ export function HealNewThoughtChat({
         fromApiCard(result.cardOwn ?? result.card, title),
         detailMerged,
       );
+      const keepColor =
+        tidyDraft?.colorId ??
+        ownDraft?.colorId ??
+        updateItem?.colorId ??
+        null;
+      if (keepColor) {
+        nextTidy.colorId = keepColor;
+        nextOwn.colorId = keepColor;
+      }
       if (updateItem?.thoughtBehind) {
         const old = updateItem.thoughtBehind;
         const map: Array<[keyof CardDraft, keyof HealThoughtBehind]> = [
@@ -862,6 +973,14 @@ export function HealNewThoughtChat({
         (tidyDraft ?? preferred).roughlyWhen.trim() ||
         (ownDraft ?? preferred).roughlyWhen.trim();
       const sinceIso = parseRoughlyWhenToIso(roughly);
+      const sliderL =
+        (tidyDraft ?? preferred).sliderLeft.trim() ||
+        preferred.sliderLeft.trim();
+      const sliderR =
+        (tidyDraft ?? preferred).sliderRight.trim() ||
+        preferred.sliderRight.trim();
+      const sliderMids =
+        (tidyDraft ?? preferred).sliderMids ?? preferred.sliderMids;
       next = patchHealItem(next, updateItem.id, {
         title,
         type: healTypeFromSetupKind(setupKind),
@@ -873,6 +992,14 @@ export function HealNewThoughtChat({
         useOwnWords,
         since: sinceIso ?? updateItem.since,
         sinceApprox: roughly || updateItem.sinceApprox,
+        colorId: preferred.colorId,
+        ...(sliderL || sliderR
+          ? {
+              checkInLeft: sliderL || null,
+              checkInRight: sliderR || null,
+              checkInMids: sliderMids,
+            }
+          : {}),
       });
       if (qualityRows.length) {
         next = setHealItemQualities(
@@ -896,6 +1023,12 @@ export function HealNewThoughtChat({
           );
         }
       }
+      next = applyWorkedFindingsFromDraft(
+        next,
+        updateItem.id,
+        preferred,
+        updateItem.setupAt ?? now,
+      );
       saveHealStore(next);
       onCreated();
       pushAppToast("Saved to Heal");
@@ -943,12 +1076,21 @@ export function HealNewThoughtChat({
       photoDataUrl: null,
       journalThemeKey: carrying && !keepThought ? null : themeKey,
       sensitive: carrying,
+      colorId: preferred.colorId,
     });
     const item = next.items[0];
     if (!item) return;
     if (keepThought) {
       next = persistThought(next, item.id, preferred);
     }
+    const newSliderL =
+      (tidyDraft ?? preferred).sliderLeft.trim() ||
+      preferred.sliderLeft.trim();
+    const newSliderR =
+      (tidyDraft ?? preferred).sliderRight.trim() ||
+      preferred.sliderRight.trim();
+    const newSliderMids =
+      (tidyDraft ?? preferred).sliderMids ?? preferred.sliderMids;
     next = patchHealItem(next, item.id, {
       setupMessages: setupMsgs,
       setupAt: now,
@@ -957,6 +1099,7 @@ export function HealNewThoughtChat({
       since: sinceIso,
       sinceApprox: roughly || null,
       sensitive: carrying,
+      colorId: preferred.colorId,
       switchedFromSensitive:
         opts?.markSwitchedFromSensitive === true
           ? true
@@ -970,6 +1113,13 @@ export function HealNewThoughtChat({
           ))
           ? true
           : undefined,
+      ...(newSliderL || newSliderR
+        ? {
+            checkInLeft: newSliderL || null,
+            checkInRight: newSliderR || null,
+            checkInMids: newSliderMids,
+          }
+        : {}),
     });
     if (keepThought && qualityRows.length) {
       next = setHealItemQualities(
@@ -989,6 +1139,9 @@ export function HealNewThoughtChat({
         [],
         "already",
       );
+    }
+    if (keepThought) {
+      next = applyWorkedFindingsFromDraft(next, item.id, preferred, now);
     }
     saveHealStore(next);
     onCreated();
@@ -1051,6 +1204,93 @@ export function HealNewThoughtChat({
   // Was: post-setup "Small things to do in real life" AI steps screen.
   // if (stepsPhase && draft) { … }
 
+  async function submitSetupForm(answers: HealSetupFormAnswers) {
+    if (formBusy) return;
+    setFormBusy(true);
+    setCallError(false);
+    try {
+      const result = await healSetupForm(answers);
+      if (!result?.card) {
+        setCallError(true);
+        return;
+      }
+      const tidy = fromApiCard(result.card, answers.thought.slice(0, 80));
+      const own = fromApiCard(
+        result.cardOwn ?? result.card,
+        answers.thought.slice(0, 80),
+      );
+      tidy.whatHappened = answers.whatHappened;
+      own.whatHappened = answers.whatHappened;
+      if (!tidy.qualities.length) tidy.qualities = [...answers.feelings];
+      if (!own.qualities.length) own.qualities = [...answers.feelings];
+      if (!tidy.workedFindings.length && answers.places.length) {
+        tidy.workedFindings = answers.places.map((text) => ({
+          text,
+          feelings: [],
+        }));
+      }
+      setTidyDraft(tidy);
+      setOwnDraft(own);
+      setUseOwnWords(false);
+      let nextKind: HealSetupKind = "other";
+      if (
+        result.inferredKind === "regret" ||
+        result.inferredKind === "breakup" ||
+        result.inferredKind === "loss" ||
+        result.inferredKind === "pattern" ||
+        result.inferredKind === "self_doubt" ||
+        result.inferredKind === "worry"
+      ) {
+        nextKind = result.inferredKind;
+      }
+      setSetupKind(nextKind);
+      setPageSensitivity(result.pageSensitivity);
+      setCarryingActive(result.sensitive === true);
+      if (
+        result.carryingKind === "assault" ||
+        result.carryingKind === "abuse" ||
+        result.carryingKind === "loss" ||
+        result.carryingKind === "illness"
+      ) {
+        setCarryingKind(result.carryingKind);
+      }
+      if (result.pageSensitivity === "unsure") {
+        setAwaitingPageChoice(true);
+        setDone(true);
+        setSetupPath("chat");
+        return;
+      }
+      setDone(true);
+      setSetupPath("chat");
+    } catch {
+      setCallError(true);
+    } finally {
+      setFormBusy(false);
+    }
+  }
+
+  if (setupPath === "choice") {
+    return (
+      <HealSetupChoice
+        onTalk={() => setSetupPath("chat")}
+        onForm={() => setSetupPath("form")}
+      />
+    );
+  }
+
+  if (setupPath === "form" && !done) {
+    return (
+      <div>
+        <HealSetupForm busy={formBusy} onCreate={submitSetupForm} />
+        {callError ? (
+          <p className="mx-auto mt-2 max-w-3xl px-4 text-center text-[13px] text-danger sm:px-6">
+            Couldn&apos;t work that out. Try again.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div
       className="mx-auto flex w-full max-w-3xl flex-col px-4 sm:px-6"
@@ -1071,6 +1311,9 @@ export function HealNewThoughtChat({
           dockBottom={dockBottom}
           fixedComposerPad={false}
           hideComposer={Boolean(showCard || showYourPageStep || openPageHref)}
+          showEmpty={
+            empty && !showCard && !showYourPageStep && !openPageHref
+          }
           input={input}
           onInputChange={setInput}
           onSend={(text) => void send(text)}
@@ -1082,7 +1325,7 @@ export function HealNewThoughtChat({
           composerStatusTone={callError ? "danger" : "muted"}
           scrollClassName="mt-2"
           header={
-            !empty && !carryingActive ? (
+            !empty && !carryingActive && !showCard ? (
               <NameItProgressStrip
                 filled={stripFilled}
                 total={stripTotal}
@@ -1192,7 +1435,8 @@ export function HealNewThoughtChat({
                     </span>
                     <span className="mt-1 block text-[13px] leading-snug text-muted">
                       For moving forward. The feelings to find again, where
-                      you&apos;re finding them, and next steps.
+                      you&apos;re finding them, or how you&apos;d like to meet
+                      a pattern, and next steps.
                     </span>
                   </button>
                 </div>
@@ -1385,9 +1629,11 @@ function NameItProgressStrip({
 }
 
 function QualityChipsEditor({
+  title = "What it meant",
   qualities,
   onChange,
 }: {
+  title?: string;
   qualities: string[];
   onChange: (next: string[]) => void;
 }) {
@@ -1397,7 +1643,7 @@ function QualityChipsEditor({
 
   return (
     <div className="border-b border-border/60 pb-3.5 last:border-b-0 last:pb-0">
-      <span className="text-[12px] font-medium text-muted">What it meant</span>
+      <span className="text-[12px] font-medium text-muted">{title}</span>
       <div className="mt-2 flex flex-wrap gap-2">
         {qualities.map((q, i) =>
           editing === i ? (
@@ -1529,12 +1775,21 @@ function ConfirmCard({
 
   if (carrying) {
     return (
-      <section className="mt-4 mb-2 rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <div className="mt-4 mb-2 space-y-4">
+        <div>
+          <h2 className="font-display text-[22px] leading-tight text-foreground">
+            Check it over
+          </h2>
+          <p className="mt-1 text-[13px] text-muted">
+            Worked out from your answers. Change anything with the pencil.
+          </p>
+        </div>
+      <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
         <p
           className="text-[11px] font-semibold uppercase tracking-[1.6px]"
           style={{ color: HEAL_SETUP_GOLD }}
         >
-          Your Heal item
+          What you&apos;re carrying
         </p>
         <p className="mt-1 text-[13px] text-muted">
           Change anything, including what it&apos;s called.
@@ -1603,6 +1858,12 @@ function ConfirmCard({
               </button>
             )}
           </div>
+          <div className="border-b border-border/60 pb-3.5">
+            <HealItemColourRow
+              value={draft.colorId}
+              onChange={(colorId) => onChange({ ...draft, colorId })}
+            />
+          </div>
           <div className="border-b border-border/60 pb-3.5 last:border-b-0">
             <span className="text-[12px] font-medium text-muted">When</span>
             {editingKey === "roughlyWhen" ? (
@@ -1633,30 +1894,67 @@ function ConfirmCard({
             )}
           </div>
         </div>
-        <div className="mt-4">
-          <button
-            type="button"
-            className={`${HEAL_PRIMARY} w-full sm:w-auto`}
-            onClick={onLooksRight}
-          >
-            Looks right
-          </button>
-        </div>
       </section>
+        <HealMoodSliderCard
+          labels={{
+            left: draft.sliderLeft.trim() || "Struggling with it",
+            right: draft.sliderRight.trim() || "At peace with it",
+            mids: draft.sliderMids ?? [
+              "Still often",
+              "Mixed",
+              "Less often",
+            ],
+          }}
+          onChangeLabels={(next) =>
+            onChange({
+              ...draft,
+              sliderLeft: next.left,
+              sliderRight: next.right,
+              sliderMids: next.mids,
+            })
+          }
+        />
+        <button
+          type="button"
+          className={`${HEAL_PRIMARY} h-12 w-full text-[15px]`}
+          onClick={onLooksRight}
+        >
+          Looks right
+        </button>
+      </div>
     );
   }
 
-  const field = (label: string, key: keyof CardDraft, multiline = false) => {
+  type CardTextKey =
+    | "name"
+    | "thought"
+    | "whatHappened"
+    | "whenItHits"
+    | "stopsYouFrom"
+    | "whereYouFeelIt"
+    | "whoYouWereThen"
+    | "whatYouDidntKnow"
+    | "whatYouMiss"
+    | "whatYouDont"
+    | "whatYouWantToKeep"
+    | "whereBeliefFrom"
+    | "whatItMeant"
+    | "fillItIdea"
+    | "roughlyWhen"
+    | "sliderLeft"
+    | "sliderRight"
+    | "carryingKind";
+
+  const field = (label: string, key: CardTextKey, multiline = false) => {
     const histKey = FIELD_HISTORY_KEY[key];
     const prior =
       histKey && pieceHistory[histKey]?.length
         ? pieceHistory[histKey]![pieceHistory[histKey]!.length - 1]
         : null;
     const active = editingKey === key;
+    const text = String(draft[key] ?? "");
     const display =
-      key === "thought" && draft.thought
-        ? `“${draft.thought}”`
-        : draft[key] || "—";
+      key === "thought" && text ? `“${text}”` : text || "—";
 
     return (
       <div className="border-b border-border/60 pb-3.5 last:border-b-0 last:pb-0">
@@ -1665,7 +1963,7 @@ function ConfirmCard({
           multiline ? (
             <textarea
               autoFocus
-              value={draft[key]}
+              value={text}
               onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
               onBlur={() => setEditingKey(null)}
               onKeyDown={(e) => {
@@ -1680,7 +1978,7 @@ function ConfirmCard({
           ) : (
             <textarea
               autoFocus
-              value={draft[key]}
+              value={text}
               onChange={(e) => onChange({ ...draft, [key]: e.target.value })}
               onBlur={() => setEditingKey(null)}
               onKeyDown={(e) => {
@@ -1724,12 +2022,21 @@ function ConfirmCard({
   };
 
   return (
-    <section className="mt-4 mb-2 rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+    <div className="mt-4 mb-2 space-y-4">
+      <div>
+        <h2 className="font-display text-[22px] leading-tight text-foreground">
+          Check it over
+        </h2>
+        <p className="mt-1 text-[13px] text-muted">
+          Worked out from your answers. Change anything with the pencil.
+        </p>
+      </div>
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <p
         className="text-[11px] font-semibold uppercase tracking-[1.6px]"
         style={{ color: HEAL_SETUP_GOLD }}
       >
-        Here&apos;s what I&apos;ve got
+        What you&apos;re carrying
       </p>
       <p className="mt-1 text-[13px] text-muted">Tap any line to change it.</p>
       <div className="mt-3 border-b border-border/60 pb-3.5">
@@ -1768,11 +2075,21 @@ function ConfirmCard({
           </button>
         )}
       </div>
+      <div className="mt-3 border-b border-border/60 pb-3.5">
+        <HealItemColourRow
+          value={draft.colorId}
+          onChange={(colorId) => onChange({ ...draft, colorId })}
+        />
+      </div>
       <div className="mt-3.5 space-y-3.5">
         {field("Name", "name")}
-        {field("The thought behind it", "thought", true)}
+        {field("What you tell yourself about it", "thought", true)}
         {draft.whatHappened.trim() || draft.roughlyWhen.trim()
-          ? field("What happened", "whatHappened", true)
+          ? field(
+              setupKind === "pattern" ? "What keeps happening" : "What happened",
+              "whatHappened",
+              true,
+            )
           : null}
         {draft.roughlyWhen.trim() &&
         !draft.whatHappened
@@ -1783,7 +2100,11 @@ function ConfirmCard({
           </p>
         ) : null}
         {draft.whenItHits.trim()
-          ? field("When it hits", "whenItHits", true)
+          ? field(
+              setupKind === "pattern" ? "What it sets off" : "When it hits",
+              "whenItHits",
+              true,
+            )
           : null}
         {draft.stopsYouFrom.trim()
           ? field("Stops you from", "stopsYouFrom", true)
@@ -1800,12 +2121,20 @@ function ConfirmCard({
             return null;
           }
           if (!String(draft[cardKey] ?? "").trim()) return null;
-          return <div key={p.key}>{field(p.label, cardKey, true)}</div>;
+          return (
+            <div key={p.key}>{field(p.label, cardKey as CardTextKey, true)}</div>
+          );
         })}
         {draft.qualities.length > 0 ||
         setupKind === "regret" ||
-        setupKind === "loss" ? (
+        setupKind === "loss" ||
+        setupKind === "pattern" ? (
           <QualityChipsEditor
+            title={
+              setupKind === "pattern"
+                ? "How you'd like to meet it"
+                : "The feelings to find again"
+            }
             qualities={draft.qualities}
             onChange={(qualities) => onChange({ ...draft, qualities })}
           />
@@ -1823,15 +2152,29 @@ function ConfirmCard({
         />
         Use my own words
       </label>
-      <div className="mt-4">
-        <button
-          type="button"
-          className={`${HEAL_PRIMARY} w-full sm:w-auto`}
-          onClick={onLooksRight}
-        >
-          Looks right
-        </button>
-      </div>
     </section>
+      <HealMoodSliderCard
+        labels={{
+          left: draft.sliderLeft.trim() || "Struggling with it",
+          right: draft.sliderRight.trim() || "At peace with it",
+          mids: draft.sliderMids ?? ["Still often", "Mixed", "Less often"],
+        }}
+        onChangeLabels={(next) =>
+          onChange({
+            ...draft,
+            sliderLeft: next.left,
+            sliderRight: next.right,
+            sliderMids: next.mids,
+          })
+        }
+      />
+      <button
+        type="button"
+        className={`${HEAL_PRIMARY} h-12 w-full text-[15px]`}
+        onClick={onLooksRight}
+      >
+        Looks right
+      </button>
+    </div>
   );
 }

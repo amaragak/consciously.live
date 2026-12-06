@@ -54,4 +54,18 @@ describe("dictation-transcript", () => {
     assert.equal(s.locked, "Alpha");
     assert.equal(s.tail, "Beta");
   });
+
+  it("rewrites instead of duplicating when the engine revises early words", () => {
+    let s = emptyDictationTranscript();
+    s = applyDictationHypothesis(s, "It's gonna be in a forest");
+    s = commitDictationTail(s);
+    // SFSpeech correction after lock — must not append a second copy.
+    s = applyDictationHypothesis(
+      s,
+      "It's going to be in a forest with a clearing",
+    );
+    const text = displayDictationTranscript(s);
+    assert.equal(text, "It's going to be in a forest with a clearing");
+    assert.doesNotMatch(text, /gonna.*going|forest.*forest/i);
+  });
 });

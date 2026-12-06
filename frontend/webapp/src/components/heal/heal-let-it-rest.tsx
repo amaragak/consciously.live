@@ -27,6 +27,11 @@ import {
   itemStartedAt,
   restingCameUpAgain,
 } from "@/lib/heal-let-it-rest";
+import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import {
   formatHealDate,
@@ -84,7 +89,10 @@ function BackNextControls({
   );
 }
 
-/** Soft translucent Details pill for dark heroes. */
+/** Soft translucent Details pill for dark heroes.
+ * Was: hero "Details" pill — replaced by colour swatch + Edit pencil
+ * (consciously-heal-hero-colour-edit).
+ */
 export function HealHeroDetailsPill({ onClick }: { onClick: () => void }) {
   return (
     <button
@@ -93,7 +101,8 @@ export function HealHeroDetailsPill({ onClick }: { onClick: () => void }) {
       className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[rgb(243_237_226_/_0.28)] bg-[rgb(243_237_226_/_0.12)] px-2.5 py-1 text-[12px] font-semibold text-[#F3EDE2]"
     >
       <Info className="size-3.5" strokeWidth={2} aria-hidden />
-      Details
+      {/* Was: Details */}
+      Edit
     </button>
   );
 }
@@ -185,7 +194,11 @@ export function HealHowFarYouveComeView({
 
       {!item.sensitive && (feelings.length || winsCount > 0) ? (
         <section className="mt-4 rounded-2xl border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-          <h2 className={`${HEAL_EYEBROW} mb-1`}>The feelings to find again</h2>
+          <h2 className={`${HEAL_EYEBROW} mb-1`}>
+            {item.type === "pattern"
+              ? "How you'd like to meet it"
+              : "The feelings to find again"}
+          </h2>
           <ul>
             {feelings.map((row) => (
               <li
@@ -367,9 +380,13 @@ export function HealRestingItemView({
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
       <section
         className="relative overflow-hidden rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-        style={{ backgroundColor: "#1E232E" }}
+        style={{
+          backgroundColor: healItemHeroBase(item.colorId),
+          backgroundImage: healItemHeroGradient(item.colorId),
+        }}
       >
-        <div className="navy-paisley-plate" aria-hidden />
+        {/* Was: navy-paisley-plate + healItemPaisleyUrl
+            (consciously-heal-item-hero-flat → flat colour gradient). */}
         <div className="relative">
           <div className="flex items-start justify-between gap-2">
             <p

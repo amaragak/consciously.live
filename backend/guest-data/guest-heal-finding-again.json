@@ -1,0 +1,42 @@
+{
+ "_about": "Guest (Sam) seed additions for the unified Finding the feelings again list. Existing next steps and places are migrated by the app's own migration (see the prompt); these add one Didn't work entry per item so every section shows. days_ago relative to seeding time. Worked entries get feelingIds from Yes/A bit check-ins (consciously-heal-simplify-checkins).",
+ "heal-jamie": {
+  "add_entries": [
+   {
+    "text": "A week on a dating app",
+    "status": "didnt_work",
+    "done_days_ago": 38,
+    "checkins": [
+     {
+      "days_ago": 38,
+      "answers": {
+       "Feeling at home": "No",
+       "Being looked after": "No",
+       "Excitement about the future": "No"
+      },
+      "note": "Felt worse, not better."
+     }
+    ]
+   }
+  ]
+ },
+ "heal-notgood": {
+  "add_entries": [
+   {
+    "text": "Posting on Instagram every day",
+    "status": "didnt_work",
+    "done_days_ago": 26,
+    "checkins": [
+     {
+      "days_ago": 26,
+      "answers": {
+       "Feeling capable": "No",
+       "Pride in my work": "No"
+      },
+      "note": "Just compared myself to everyone."
+     }
+    ]
+   }
+  ]
+ }
+}

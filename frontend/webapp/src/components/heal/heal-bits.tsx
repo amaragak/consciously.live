@@ -12,13 +12,45 @@ import {
   type HealItem,
   type HealStoreV1,
 } from "@/lib/heal-store";
+import { healItemColorDeep } from "@/lib/heal-item-colors";
 import { HealNameChip } from "@/components/heal/heal-name-chip";
 import { HealTypeIcon } from "@/components/heal/heal-type-icon";
 
 export { HealTypeIcon } from "@/components/heal/heal-type-icon";
 
+/**
+ * Round type glyph on the item's deep colour (overview colour-circles).
+ * Icon is white; used on overview cards and anywhere else with a circle.
+ */
+export function HealItemTypeCircle({
+  item,
+  size,
+  iconSize,
+}: {
+  item: HealItem;
+  size: number;
+  iconSize?: number;
+}) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center rounded-full text-white"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: healItemColorDeep(item.colorId),
+      }}
+      aria-hidden
+    >
+      <HealTypeIcon
+        type={item.type}
+        size={iconSize ?? Math.round(size * 0.42)}
+      />
+    </span>
+  );
+}
+
 export const HEAL_PAGE =
-  "mx-auto w-full min-w-0 max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pb-10";
+  "mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-4 pb-28 pt-6 sm:px-6 sm:pb-10";
 
 export const HEAL_PRIMARY =
   "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold accent-fill-gradient disabled:cursor-not-allowed disabled:opacity-40";
@@ -55,23 +87,17 @@ export function HealAvatar({
   size: number;
 }) {
   const photo = healPhotoUrl(store, item);
-  return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full"
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
-        color: "#C8A46A",
-      }}
-    >
-      {photo ? (
+  if (photo) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full"
+        style={{ width: size, height: size }}
+      >
         <img src={photo} alt="" className="h-full w-full object-cover" />
-      ) : (
-        <HealTypeIcon type={item.type} size={Math.round(size * 0.42)} />
-      )}
-    </span>
-  );
+      </span>
+    );
+  }
+  return <HealItemTypeCircle item={item} size={size} />;
 }
 
 export function HealSparkline({ scores }: { scores: number[] }) {

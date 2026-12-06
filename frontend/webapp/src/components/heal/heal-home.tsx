@@ -3,7 +3,6 @@ import { Heart, Mic } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useRouter, useSearchParams } from "@/lib/spa-nav";
 import { DictationMicButton } from "@/components/dictation-mic-button";
-import { appendSpokenText } from "@/hooks/use-whisper-dictation";
 import { healTypeLabel } from "@/lib/heal-copy";
 import { healItemHref } from "@/lib/entity-href";
 import { SelectChevron } from "@/components/select-chevron";
@@ -30,14 +29,13 @@ import {
   HEAL_PAGE,
   HEAL_PRIMARY,
   HealOverlay,
-  HealTypeIcon,
+  HealItemTypeCircle,
   useHealStore,
 } from "@/components/heal/heal-bits";
 import { HealRestingOverviewCard } from "@/components/heal/heal-let-it-rest";
 import { HealSupportFooter } from "@/components/heal/heal-support-footer";
 import { MeditateGuidesGrid } from "@/components/meditate-guide-cards";
 import { useGuides, type Guide } from "@/content/guides";
-import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
 /* Was: OverviewSection around guides — double card with MeditateGuidesGrid
@@ -45,7 +43,7 @@ import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
    eyebrow + All pill + list card only. */
 
 const HOW_IT_WORKS = [
-  { title: "Name it", body: "Find the thought behind it." },
+  { title: "Name it", body: "Find what you tell yourself about it." },
   { title: "Exercises", body: "Short guided practices." },
   { title: "See it change", body: "Track how it shifts over weeks." },
 ] as const;
@@ -114,8 +112,9 @@ export function HealHome() {
                 What&apos;s weighing on you?
               </h2>
               <p className="max-w-xl text-pretty text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px] md:leading-[1.55]">
-                Work through a break-up, a loss, or a thought that keeps coming
-                back.
+                {/* Was: "Work through a break-up, a loss, or a thought that keeps coming back." */}
+                For the things you carry: a regret, a loss, a break-up, or a
+                pattern you keep falling into.
               </p>
               {/* Mobile: Start only. Desktop: one-line field + Start. */}
               <form
@@ -485,9 +484,7 @@ function CarryCard({ item }: { item: HealItem }) {
           <SelectChevron direction="right" />
         </span>
         <span className="mt-2.5 flex items-center gap-3">
-          <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full accent-fill-gradient text-foreground">
-            <HealTypeIcon type={item.type} size={17} />
-          </span>
+          <HealItemTypeCircle item={item} size={40} iconSize={17} />
           <span className="min-w-0 flex-1">
             <span className="block font-display text-[20px] leading-tight text-foreground">
               {item.title}
@@ -504,7 +501,9 @@ function CarryCard({ item }: { item: HealItem }) {
         ) : feelings.length ? (
           <span className="mt-3 block">
             <span className="block text-[13px] text-muted">
-              The feelings to find again
+              {item.type === "pattern"
+                ? "How you'd like to meet it"
+                : "The feelings to find again"}
             </span>
             <span className="mt-2 flex flex-wrap gap-1.5">
               {feelings.map((quality) => (
@@ -601,7 +600,8 @@ function DescribeDialog({
           <span className="absolute bottom-2 right-2">
             <DictationMicButton
               variant="inset"
-              onTranscript={(spoken) => setText((current) => appendSpokenText(current, spoken))}
+              value={text}
+              onChange={setText}
             />
           </span>
         </div>
@@ -648,15 +648,7 @@ export function HealRested() {
               key={item.id}
               className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
             >
-              <span
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
-                  color: HEAL_SETUP_GOLD,
-                }}
-              >
-                <HealTypeIcon type={item.type} size={15} />
-              </span>
+              <HealItemTypeCircle item={item} size={36} iconSize={15} />
               <div className="min-w-0 flex-1">
                 <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                   {healTypeLabel(item.type)}
@@ -703,15 +695,7 @@ export function HealRested() {
               key={item.id}
               className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
             >
-              <span
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: "color-mix(in srgb, #C8A46A 18%, white)",
-                  color: HEAL_SETUP_GOLD,
-                }}
-              >
-                <HealTypeIcon type={item.type} size={15} />
-              </span>
+              <HealItemTypeCircle item={item} size={36} iconSize={15} />
               <div className="min-w-0 flex-1">
                 <span className="block text-[11px] font-semibold uppercase tracking-[1.2px] text-accent-strong">
                   {healTypeLabel(item.type)}

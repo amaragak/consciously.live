@@ -71,9 +71,11 @@ import { HealAvatar, useHealStore } from "@/components/heal/heal-bits";
 import { healTypeLabel } from "@/lib/heal-copy";
 import {
   healCreateAttachment,
-  healShapeOpeningLine,
+  // Was: healShapeOpeningLine (consciously-heal-sliders-create-meditation → streamed open).
+  // healShapeOpeningLine,
   rememberHealMeditationLink,
 } from "@/lib/heal-meditation-links";
+import { healItemColorDeep } from "@/lib/heal-item-colors";
 import { findEntityByPathSlug } from "@/lib/entity-href";
 import { currentView, loadHealStore } from "@/lib/heal-store";
 import {
@@ -730,19 +732,13 @@ export function CreateOneFlow({
                 .join("\n"),
             }
           : base;
+        /* Was: seed chat with healShapeOpeningLine canned opener.
+           Now: attach Heal + stream the first message (sliders-create-meditation). */
         const next: CreateOneFlowState = {
           ...stateRef.current,
           prompt: attachment.title,
           heal: attachment,
-          chat: [
-            {
-              role: "assistant",
-              text: healShapeOpeningLine(attachment.title, {
-                sensitive: item.sensitive === true,
-                kind: item.type,
-              }),
-            },
-          ],
+          chat: [],
         };
         stateRef.current = next;
         setState(next);
@@ -1279,16 +1275,8 @@ export function CreateOneFlow({
   function openShapeCoach(s: CreateOneFlowState) {
     const hasAssistant = s.chat.some((m) => m.role === "assistant");
     if (hasAssistant) return;
-    if (s.heal) {
-      const text = healShapeOpeningLine(s.heal.title, {
-        sensitive: s.heal.sensitive === true,
-      });
-      setState((prev) => ({
-        ...prev,
-        chat: [...prev.chat, { role: "assistant", text }],
-      }));
-      return;
-    }
+    /* Was: if (s.heal) seed healShapeOpeningLine without streaming
+       (consciously-heal-sliders-create-meditation → stream like other opens). */
     // Always stream the first Shape turn — never seed a hardcoded assistant line.
     const lean = Boolean(shapeCachedContextRef.current);
     const content = buildShapeOpenUserContent({
@@ -1643,27 +1631,19 @@ export function CreateOneFlow({
       setState((prev) => ({
         ...prev,
         heal: att,
-        chat:
-          alreadyTalking || step !== "shape"
-            ? prev.chat
-            : [
-                ...prev.chat,
-                {
-                  role: "assistant",
-                  text: healShapeOpeningLine(att.title, {
-                    sensitive: item.sensitive === true,
-                    kind: item.type,
-                  }),
-                },
-              ],
+        // Was: seed healShapeOpeningLine when chat empty (sliders-create-meditation → stream via openShapeCoach / nudge).
+        chat: prev.chat,
       }));
       if (alreadyTalking) {
         contextKind = "heal";
         contextLabel = att.title;
         contextDetail = null;
         contextNote = item.sensitive
-          ? `Heal item "${att.title}" was just attached (carrying-it / sensitive). Do not quote their private writing. Plain words only — no metaphors or vague phrases like "move anywhere" or "sit with how it feels". Ask one plain question about what the meditation should help with, with two or three concrete options. Never suggest moving on, letting go, or replacing what was lost.`
-          : `Heal item "${att.title}" was just attached. Do not quote their private writing. If you have not already asked, ask whether they want to sit with the feeling, move towards their good-day view, or both.`;
+          ? `Heal item "${att.title}" was just attached (carrying-it / sensitive). Do not quote their private writing. Plain words only. Ask one plain question about what the meditation should help with. Never suggest moving on, letting go, or replacing what was lost. No preset sit-with-it / good-day chips.`
+          : `Heal item "${att.title}" was just attached. Do not quote their private writing. Ask one short question about what this meditation should help with — no preset sit-with-it / good-day options.`;
+      } else if (step === "shape") {
+        // Empty Shape chat — stream the Heal-aware opener.
+        window.setTimeout(() => onEnterShapeStepRef.current?.(), 0);
       }
     }
     setPicker(null);
@@ -2221,7 +2201,21 @@ export function CreateOneFlow({
       ) : null}
       {opts?.includeHeal !== false && state.heal ? (
         <ContextToken
-          name={`Heal · ${state.heal.title}`}
+          visual={
+            <span
+              className="block size-full rounded-md"
+              style={{
+                backgroundColor: healItemColorDeep(state.heal.colorId),
+              }}
+              aria-hidden
+            />
+          }
+          name={
+            state.heal.title.length > 28
+              ? `${state.heal.title.slice(0, 27).trimEnd()}…`
+              : state.heal.title
+          }
+          kindLabel="Heal"
           onRemove={
             removable
               ? () => {
@@ -2499,9 +2493,12 @@ export function CreateOneFlow({
   if (state.goal) {
     briefKindTags.push({ key: "goal", label: "Goal", picker: "goal" });
   }
+  /* Was: plain "Heal" kind tag in the brief row
+     (consciously-heal-sliders-create-meditation → ContextToken chip instead).
   if (state.heal) {
     briefKindTags.push({ key: "heal", label: "Heal", picker: "heal" });
   }
+  */
 
   type AddedBriefRow = {
     key: string;
@@ -2684,6 +2681,37 @@ export function CreateOneFlow({
       </div>
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto">
+          {state.heal ? (
+            <ContextToken
+              visual={
+                <span
+                  className="block size-full rounded-md"
+                  style={{
+                    backgroundColor: healItemColorDeep(state.heal.colorId),
+                  }}
+                  aria-hidden
+                />
+              }
+              name={
+                state.heal.title.length > 28
+                  ? `${state.heal.title.slice(0, 27).trimEnd()}…`
+                  : state.heal.title
+              }
+              kindLabel="Heal"
+              onRemove={
+                briefLocked
+                  ? undefined
+                  : () => {
+                      const title = state.heal!.title;
+                      removeShapeAttachment({
+                        contextKind: "heal",
+                        label: title,
+                        apply: (p) => ({ ...p, heal: null }),
+                      });
+                    }
+              }
+            />
+          ) : null}
           {briefKindTags.map((t) =>
             briefLocked ? (
               <span
@@ -2874,30 +2902,17 @@ export function CreateOneFlow({
     );
   });
 
+  /* Was: Sit with it / Move towards good-day / Both suggestion chips
+     (consciously-heal-sliders-create-meditation — answer in the composer).
   const shapeHealFocusChips =
     state.heal &&
     !state.heal.focus &&
     state.chat.at(-1)?.role === "assistant" &&
     state.chat.at(-1)?.text.includes("good-day view") ? (
-      <div className="flex flex-wrap gap-2 px-1 pb-1">
-        {(
-          [
-            ["Sit with it", "sit_with_it"],
-            ["Move towards my good-day view", "move_towards"],
-            ["Both", "both"],
-          ] as const
-        ).map(([label]) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => sendShapeMessage(label)}
-            className="cursor-pointer rounded-full border border-border px-3 py-1.5 text-[13px] font-semibold"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className="flex flex-wrap gap-2 px-1 pb-1">…</div>
     ) : null;
+  */
+  const shapeHealFocusChips = null;
 
   const shapeComposer = (
     <StreamingChatComposer
@@ -3163,13 +3178,9 @@ export function CreateOneFlow({
                     <div className="flex items-center gap-2">
                       <DictationMicButton
                         variant="composer"
-                        onTranscript={(t) =>
-                          setState((p) => ({
-                            ...p,
-                            prompt: p.prompt.trim()
-                              ? `${p.prompt.trim()} ${t}`
-                              : t,
-                          }))
+                        value={state.prompt}
+                        onChange={(prompt) =>
+                          setState((p) => ({ ...p, prompt }))
                         }
                       />
                       <button

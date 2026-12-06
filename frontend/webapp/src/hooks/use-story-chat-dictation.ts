@@ -1,34 +1,44 @@
 /**
- * Story chat dictation: live streaming partials with MediaRecorder+Whisper
- * fallback. Never duplicates committed text.
+ * Story chat dictation: live streaming partials into the shared strip UI.
  *
- * Level source: shared dictation-level meter. Native uses VoiceNote (one
- * AVAudioEngine tap → speech + level events). Capgo was abandoned here
- * because it owned the mic without emitting levels, which froze the waveform
- * while text still streamed.
+ * Native (consciously-dictation-use-plugin): @capgo/capacitor-speech-recognition
+ * owns the mic (partialResults + audioLevel). No second recorder, no Whisper.
+ *
+ * Web: browser SpeechRecognition + optional getUserMedia levels only.
+ *
+ * Was: VoiceNote single-capture SFSpeech + MediaRecorder/Whisper fallback
+ * (commented below — do not delete).
  */
 
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isNativeApp } from "@/lib/native/native-bridge";
 import { polishTranscript } from "@/lib/journal-on-device-speech";
+/* Was: Whisper-on-stop fallback (consciously-dictation-use-plugin — commented out).
 import { transcribeJournalAudio } from "@/lib/medimade-api";
+*/
 import {
   attachMediaStreamLevelTap,
   createDictationLevelMeter,
   type DictationLevelMode,
 } from "@/lib/dictation-level";
 import {
-  applyDictationHypothesis,
   commitDictationTail,
   displayDictationTranscript,
   emptyDictationTranscript,
   type DictationTranscriptState,
 } from "@/lib/dictation-transcript";
 import {
+  canUseCapgoSpeech,
+  startCapgoSpeechSession,
+  type CapgoSpeechSession,
+} from "@/lib/capgo-speech-dictation";
+/* Was: custom VoiceNote recognition (consciously-dictation-use-plugin — superseded).
+import {
   startVoiceNoteSession,
   type VoiceNoteSession,
 } from "@/lib/voice-note";
+*/
 
 type BrowserSpeechRecognition = {
   continuous: boolean;
@@ -56,30 +66,6 @@ function language(): string {
   );
 }
 
-function pickRecorderMime(): string {
-  if (typeof MediaRecorder === "undefined") return "";
-  const candidates = [
-    "audio/webm;codecs=opus",
-    "audio/webm",
-    "audio/mp4",
-    "audio/ogg;codecs=opus",
-  ];
-  return candidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
-}
-
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const s = typeof r.result === "string" ? r.result : "";
-      const i = s.indexOf(",");
-      resolve(i === -1 ? s : s.slice(i + 1));
-    };
-    r.onerror = () => reject(r.error ?? new Error("Could not read recording"));
-    r.readAsDataURL(blob);
-  });
-}
-
 function joinParts(base: string, spoken: string): string {
   const a = base.trimEnd();
   const b = spoken.trim();
@@ -88,6 +74,13 @@ function joinParts(base: string, spoken: string): string {
   if (/\s$/.test(base)) return `${base}${b}`;
   return `${a} ${b}`;
 }
+
+const MIC_DENIED =
+  "Couldn't use the microphone. Allow microphone access for Consciously in Settings, then try again.";
+const SILENCE_HINT = "Didn't catch anything. Try again.";
+/** True pause with no voice / partials before auto-stop — not max length. */
+const SILENCE_MS = 30_000;
+const VOICE_LEVEL_FLOOR = 0.06;
 
 export type StoryChatDictationApi = {
   recording: boolean;
@@ -98,7 +91,13 @@ export type StoryChatDictationApi = {
   seconds: number;
   /** Live field text while recording (base + committed + interim). */
   liveText: string;
-  /** Soft hint inside the composer (not a red error). */
+  /** Text already in the field when recording started. */
+  baseText: string;
+  /** Confirmed words after the base (normal colour). */
+  lockedSpoken: string;
+  /** Interim hypothesis still settling (muted colour). */
+  interimSpoken: string;
+  /** Soft hint / error under the field (not a toast). */
   hint: string | null;
   start: (baseText: string) => Promise<void>;
   /** Discard this recording; restores base text. */
@@ -119,20 +118,28 @@ export function useStoryChatDictation(): StoryChatDictationApi {
   const [levelMode, setLevelMode] = useState<DictationLevelMode>("live");
   const [seconds, setSeconds] = useState(0);
   const [liveText, setLiveText] = useState("");
+  const [baseText, setBaseText] = useState("");
+  const [lockedSpoken, setLockedSpoken] = useState("");
+  const [interimSpoken, setInterimSpoken] = useState("");
   const [hint, setHint] = useState<string | null>(null);
 
   const baseRef = useRef("");
-  /** locked + current-segment tail — never wipe locked on segment restart. */
   const transcriptRef = useRef<DictationTranscriptState>(emptyDictationTranscript());
-  const modeRef = useRef<"live" | "fallback" | null>(null);
+  const modeRef = useRef<"live" | null>(null);
   const activeRef = useRef(false);
+  const lastSpeechAtRef = useRef(0);
+  const silenceTimerRef = useRef<number | null>(null);
+  const stopRef = useRef<(() => Promise<string>) | null>(null);
   const recRef = useRef<BrowserSpeechRecognition | null>(null);
-  const mediaRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<BlobPart[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const webLevelDetachRef = useRef<(() => void) | null>(null);
   const secondsTimerRef = useRef<number | null>(null);
+  const capgoRef = useRef<CapgoSpeechSession | null>(null);
+  /* Was: VoiceNote session ref.
   const voiceNoteRef = useRef<VoiceNoteSession | null>(null);
+  const mediaRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  */
   const restartingRef = useRef(false);
   const meterRef = useRef(
     createDictationLevelMeter({
@@ -150,8 +157,14 @@ export function useStoryChatDictation(): StoryChatDictationApi {
   }, []);
 
   const publishLive = useCallback(() => {
-    const spoken = displayDictationTranscript(transcriptRef.current);
+    const t = transcriptRef.current;
+    const spoken = displayDictationTranscript(t);
+    setLockedSpoken(t.locked.trim());
+    setInterimSpoken(t.tail.trim());
     setLiveText(joinParts(baseRef.current, spoken));
+    if (spoken.trim()) {
+      lastSpeechAtRef.current = Date.now();
+    }
   }, []);
 
   const stopWebLevelTap = useCallback(() => {
@@ -159,18 +172,33 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     webLevelDetachRef.current = null;
   }, []);
 
-  const releaseStream = useCallback(() => {
-    stopWebLevelTap();
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    meterRef.current.disarm();
-  }, [stopWebLevelTap]);
-
   const clearTimers = useCallback(() => {
     if (secondsTimerRef.current != null) {
       window.clearInterval(secondsTimerRef.current);
       secondsTimerRef.current = null;
     }
+    if (silenceTimerRef.current != null) {
+      window.clearInterval(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  const micErrorMessage = useCallback((e: unknown) => {
+    const name =
+      e && typeof e === "object" && "name" in e
+        ? String((e as { name?: string }).name)
+        : "";
+    const msg = e instanceof Error ? e.message : "";
+    if (
+      name === "NotAllowedError" ||
+      name === "PermissionDeniedError" ||
+      /permission|denied|not allowed|access|microphone|speech/i.test(msg)
+    ) {
+      return msg && /Settings|microphone|speech|Dictation/i.test(msg)
+        ? msg
+        : MIC_DENIED;
+    }
+    return msg || MIC_DENIED;
   }, []);
 
   const stopBrowserSpeech = useCallback(() => {
@@ -191,68 +219,30 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     }
   }, []);
 
-  const stopVoiceNote = useCallback(async (keep: boolean) => {
-    const session = voiceNoteRef.current;
-    voiceNoteRef.current = null;
-    if (!session) return null as Awaited<
-      ReturnType<VoiceNoteSession["stop"]>
-    > | null;
-    if (keep) {
-      try {
-        return await session.stop();
-      } catch {
-        return null;
-      }
-    }
+  const stopCapgo = useCallback(async () => {
+    const session = capgoRef.current;
+    capgoRef.current = null;
+    if (!session) return;
     try {
-      await session.cancel();
+      await session.stop();
     } catch {
       /* */
     }
-    return null;
   }, []);
-
-  const stopMedia = useCallback(async () => {
-    const rec = mediaRef.current;
-    mediaRef.current = null;
-    if (!rec || rec.state === "inactive") {
-      releaseStream();
-      return null as Blob | null;
-    }
-    const blob = await new Promise<Blob | null>((resolve) => {
-      rec.onstop = () => {
-        const parts = chunksRef.current;
-        chunksRef.current = [];
-        releaseStream();
-        if (!parts.length) resolve(null);
-        else
-          resolve(
-            new Blob(parts, {
-              type: (parts[0] as Blob).type || "audio/webm",
-            }),
-          );
-      };
-      try {
-        rec.stop();
-      } catch {
-        releaseStream();
-        resolve(null);
-      }
-    });
-    return blob;
-  }, [releaseStream]);
 
   const teardownRecording = useCallback(async () => {
     activeRef.current = false;
     clearTimers();
     stopBrowserSpeech();
-    await stopVoiceNote(false);
-    await stopMedia();
+    await stopCapgo();
+    stopWebLevelTap();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
     meterRef.current.disarm();
     modeRef.current = null;
     setRecording(false);
     setSeconds(0);
-  }, [clearTimers, stopBrowserSpeech, stopVoiceNote, stopMedia]);
+  }, [clearTimers, stopBrowserSpeech, stopCapgo, stopWebLevelTap]);
 
   useEffect(() => {
     return () => {
@@ -260,80 +250,128 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     };
   }, [teardownRecording]);
 
-  const startBrowserLive = useCallback((onHypothesis: (text: string) => void) => {
-    const w = window as unknown as {
-      SpeechRecognition?: new () => BrowserSpeechRecognition;
-      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
-    };
-    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SR) return false;
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = language();
-    let finalAcc = "";
-    let danglingInterim = "";
-    const publish = () => {
-      onHypothesis(`${finalAcc} ${danglingInterim}`.trim());
-    };
-    const commitDangling = () => {
-      // Chrome ends between sentences while the last utterance is still interim.
-      if (!danglingInterim.trim()) return;
-      finalAcc = `${finalAcc} ${danglingInterim}`.trim();
-      danglingInterim = "";
-      publish();
-    };
-    rec.onresult = (ev) => {
-      let interim = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const r = ev.results[i];
-        const piece = (r?.[0]?.transcript ?? "").trim();
-        if (!piece) continue;
-        if (r?.isFinal) finalAcc = `${finalAcc} ${piece}`.trim();
-        else interim = `${interim} ${piece}`.trim();
-      }
-      danglingInterim = interim;
-      publish();
-    };
-    rec.onerror = () => {
-      /* keep going; fallback if empty on stop */
-    };
-    rec.onend = () => {
-      if (!activeRef.current || restartingRef.current) return;
-      if (modeRef.current !== "live") return;
-      commitDangling();
-      // Freeze everything heard so far before the engine opens a new segment.
-      transcriptRef.current = commitDictationTail(transcriptRef.current);
-      onHypothesis(displayDictationTranscript(transcriptRef.current));
-      restartingRef.current = true;
-      try {
-        rec.start();
-      } catch {
-        /* */
-      }
-      restartingRef.current = false;
-    };
-    recRef.current = rec;
-    rec.start();
-    return true;
-  }, []);
+  const startBrowserLive = useCallback(
+    (onLockedInterim: (locked: string, interim: string) => void) => {
+      const w = window as unknown as {
+        SpeechRecognition?: new () => BrowserSpeechRecognition;
+        webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+      };
+      const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+      if (!SR) return false;
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = language();
+      let finalAcc = "";
+      let danglingInterim = "";
+      const publish = () => {
+        onLockedInterim(finalAcc.trim(), danglingInterim.trim());
+      };
+      const commitDangling = () => {
+        if (!danglingInterim.trim()) return;
+        finalAcc = `${finalAcc} ${danglingInterim}`.trim();
+        danglingInterim = "";
+        publish();
+      };
+      rec.onresult = (ev) => {
+        let interim = "";
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          const piece = (r?.[0]?.transcript ?? "").trim();
+          if (!piece) continue;
+          if (r?.isFinal) finalAcc = `${finalAcc} ${piece}`.trim();
+          else interim = `${interim} ${piece}`.trim();
+        }
+        danglingInterim = interim;
+        publish();
+      };
+      rec.onerror = () => {
+        /* keep going */
+      };
+      rec.onend = () => {
+        if (!activeRef.current || restartingRef.current) return;
+        if (modeRef.current !== "live") return;
+        commitDangling();
+        restartingRef.current = true;
+        try {
+          rec.start();
+        } catch {
+          /* */
+        }
+        restartingRef.current = false;
+      };
+      recRef.current = rec;
+      rec.start();
+      return true;
+    },
+    [],
+  );
 
   /**
-   * Native: VoiceNote owns one mic tap → partials + level events.
-   * Do not open a second getUserMedia stream while this runs.
+   * Native: Capgo owns the mic → partials + audioLevel (no second input).
    */
   const startNativeLive = useCallback(
-    async (onHypothesis: (text: string) => void) => {
+    async (
+      onLockedInterim: (locked: string, interim: string) => void,
+    ) => {
+      if (!canUseCapgoSpeech()) return false;
+      try {
+        meterRef.current.arm();
+        const session = await startCapgoSpeechSession({
+          language: language(),
+          onPartial: (partial) => {
+            onLockedInterim(partial.committed, partial.interim);
+            // Animate bars from partials when audioLevel is sparse.
+            if (partial.text.trim()) {
+              lastSpeechAtRef.current = Date.now();
+              meterRef.current.push(0.45 + Math.random() * 0.35);
+            }
+          },
+          onLevel: (n) => {
+            meterRef.current.push(n);
+            if (n >= VOICE_LEVEL_FLOOR) {
+              lastSpeechAtRef.current = Date.now();
+            }
+          },
+          onError: (message) => {
+            if (/permission|denied|microphone|speech/i.test(message)) {
+              setHint(micErrorMessage(new Error(message)));
+            }
+          },
+        });
+        capgoRef.current = session;
+        return true;
+      } catch (e) {
+        meterRef.current.disarm();
+        setHint(micErrorMessage(e));
+        return false;
+      }
+    },
+    [micErrorMessage],
+  );
+
+  /* Was: VoiceNote native live (consciously-dictation-use-plugin — superseded by Capgo).
+  const startNativeLiveVoiceNote = useCallback(
+    async (onLockedInterim: (locked: string, interim: string) => void) => {
       if (!isNativeApp() || !Capacitor.isNativePlatform()) return false;
       try {
         meterRef.current.arm();
         const session = await startVoiceNoteSession({
           language: language(),
-          onPartial: (text) => {
-            onHypothesis((text || "").trim());
+          onPartial: (partial) => {
+            const committed = (partial.committed || "").trim();
+            const interim = (partial.interim || "").trim();
+            if (committed || interim) {
+              onLockedInterim(committed, interim);
+              return;
+            }
+            onLockedInterim("", (partial.text || "").trim());
           },
           onLevel: (n) => {
             meterRef.current.push(n);
+            if (n >= VOICE_LEVEL_FLOOR) {
+              lastSpeechAtRef.current = Date.now();
+            }
           },
         });
         voiceNoteRef.current = session;
@@ -345,95 +383,102 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     },
     [],
   );
+  */
 
-  const startFallbackRecorder = useCallback(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    streamRef.current = stream;
-    chunksRef.current = [];
-    const mime = pickRecorderMime();
-    const rec = mime
-      ? new MediaRecorder(stream, { mimeType: mime })
-      : new MediaRecorder(stream);
-    mediaRef.current = rec;
-    rec.ondataavailable = (ev) => {
-      if (ev.data.size > 0) chunksRef.current.push(ev.data);
-    };
-    rec.start(200);
-    meterRef.current.arm();
-    stopWebLevelTap();
-    webLevelDetachRef.current = attachMediaStreamLevelTap(stream, (n) =>
-      meterRef.current.push(n),
-    );
-    modeRef.current = "fallback";
-  }, [stopWebLevelTap]);
+  /* Was: MediaRecorder → Whisper after stop (consciously-dictation-use-plugin — commented out).
+  const startFallbackRecorder = useCallback(async () => { ... }, []);
+  */
+
+  const pushLevelAndNoteVoice = useCallback((n: number) => {
+    meterRef.current.push(n);
+    if (n >= VOICE_LEVEL_FLOOR) {
+      lastSpeechAtRef.current = Date.now();
+    }
+  }, []);
 
   const start = useCallback(
-    async (baseText: string) => {
+    async (nextBase: string) => {
       if (recording || busy || activeRef.current) return;
       setHint(null);
-      baseRef.current = baseText;
+      baseRef.current = nextBase;
       transcriptRef.current = emptyDictationTranscript();
-      setLiveText(baseText);
+      setBaseText(nextBase);
+      setLockedSpoken("");
+      setInterimSpoken("");
+      setLiveText(nextBase);
       setSeconds(0);
+      lastSpeechAtRef.current = Date.now();
       secondsTimerRef.current = window.setInterval(
         () => setSeconds((s) => s + 1),
         1000,
       );
+      silenceTimerRef.current = window.setInterval(() => {
+        if (!activeRef.current) return;
+        if (Date.now() - lastSpeechAtRef.current < SILENCE_MS) return;
+        clearTimers();
+        void (async () => {
+          const text = (await stopRef.current?.()) ?? baseRef.current;
+          if (!text.trim() || text.trim() === baseRef.current.trim()) {
+            setHint(SILENCE_HINT);
+          }
+        })();
+      }, 500);
 
-      const onHypothesis = (text: string) => {
-        transcriptRef.current = applyDictationHypothesis(
-          transcriptRef.current,
-          text,
-        );
+      const onLockedInterim = (locked: string, interim: string) => {
+        transcriptRef.current = {
+          locked: (locked || "").trim(),
+          tail: (interim || "").trim(),
+        };
         publishLive();
       };
 
       try {
         if (isNativeApp() && Capacitor.isNativePlatform()) {
-          const ok = await startNativeLive(onHypothesis);
+          const ok = await startNativeLive(onLockedInterim);
           if (ok) {
             modeRef.current = "live";
             activeRef.current = true;
             setRecording(true);
             return;
           }
-        } else {
-          const ok = startBrowserLive(onHypothesis);
-          if (ok) {
-            modeRef.current = "live";
-            activeRef.current = true;
-            setRecording(true);
-            // One web mic stream for waveform; Web Speech runs alongside.
-            meterRef.current.arm();
-            try {
-              const stream = await navigator.mediaDevices.getUserMedia({
-                audio: true,
-              });
-              streamRef.current = stream;
-              stopWebLevelTap();
-              webLevelDetachRef.current = attachMediaStreamLevelTap(
-                stream,
-                (n) => meterRef.current.push(n),
-              );
-            } catch {
-              /* pulse fallback from armed meter */
-            }
-            return;
-          }
+          activeRef.current = false;
+          clearTimers();
+          setRecording(false);
+          return;
         }
-        await startFallbackRecorder();
-        activeRef.current = true;
-        setRecording(true);
-        setHint("Transcribing…");
+
+        const ok = startBrowserLive(onLockedInterim);
+        if (ok) {
+          modeRef.current = "live";
+          activeRef.current = true;
+          setRecording(true);
+          meterRef.current.arm();
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+            });
+            streamRef.current = stream;
+            stopWebLevelTap();
+            webLevelDetachRef.current = attachMediaStreamLevelTap(
+              stream,
+              pushLevelAndNoteVoice,
+            );
+          } catch {
+            /* pulse from partials / armed meter */
+          }
+          return;
+        }
+
+        activeRef.current = false;
+        clearTimers();
+        setHint("Dictation isn’t available in this browser.");
+        setRecording(false);
+        /* Was: await startFallbackRecorder(); … Whisper path. */
       } catch (e) {
         activeRef.current = false;
         clearTimers();
         meterRef.current.disarm();
-        setHint(
-          e instanceof Error
-            ? e.message
-            : "Could not access the microphone. Check Settings.",
-        );
+        setHint(micErrorMessage(e));
         setRecording(false);
       }
     },
@@ -443,9 +488,10 @@ export function useStoryChatDictation(): StoryChatDictationApi {
       publishLive,
       startBrowserLive,
       startNativeLive,
-      startFallbackRecorder,
+      pushLevelAndNoteVoice,
       stopWebLevelTap,
       clearTimers,
+      micErrorMessage,
     ],
   );
 
@@ -454,6 +500,8 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     await teardownRecording();
     transcriptRef.current = emptyDictationTranscript();
     setLiveText(base);
+    setLockedSpoken("");
+    setInterimSpoken("");
     setHint(null);
     setBusy(false);
     return base;
@@ -462,7 +510,7 @@ export function useStoryChatDictation(): StoryChatDictationApi {
   const finalizeLive = useCallback(() => {
     transcriptRef.current = commitDictationTail(transcriptRef.current);
     const spoken = displayDictationTranscript(transcriptRef.current);
-    const finalText = joinParts(baseRef.current, spoken);
+    const finalText = joinParts(baseRef.current, polishTranscript(spoken));
     transcriptRef.current = emptyDictationTranscript();
     return finalText;
   }, []);
@@ -470,85 +518,39 @@ export function useStoryChatDictation(): StoryChatDictationApi {
   const stop = useCallback(async () => {
     if (!recording && !busy) return liveText;
     setBusy(true);
-    const mode = modeRef.current;
+    setHint("Finishing…");
     try {
-      if (mode === "live") {
-        const hadVoiceNote = Boolean(voiceNoteRef.current);
-        // Always stop VoiceNote (not cancel) so the last segment is committed
-        // into the native transcript before we tear down.
-        const stopped = hadVoiceNote ? await stopVoiceNote(true) : null;
-        const fromPartials = finalizeLive();
-        stopBrowserSpeech();
-        stopWebLevelTap();
-        streamRef.current?.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        meterRef.current.disarm();
-        clearTimers();
-        activeRef.current = false;
-        modeRef.current = null;
-        setRecording(false);
-        setSeconds(0);
-
-        const fromNative = (stopped?.transcript || "").trim();
-        const nativeJoined = fromNative
-          ? joinParts(baseRef.current, polishTranscript(fromNative))
-          : "";
-        // Keep whichever transcript is longer — partials can win mid-stream,
-        // native stop commits the final segment after silence.
-        const text =
-          nativeJoined.length > fromPartials.length
-            ? nativeJoined
-            : fromPartials || nativeJoined;
-        setLiveText(text);
-        if (!text.trim() || text.trim() === baseRef.current.trim()) {
-          setHint("No speech detected");
-          window.setTimeout(() => setHint(null), 2200);
-        } else {
-          setHint(null);
-        }
-        return text;
-      }
-      // Fallback whisper
-      setHint("Transcribing…");
-      setLiveText(baseRef.current);
-      const blob = await stopMedia();
-      clearTimers();
+      await stopCapgo();
+      const text = finalizeLive();
       stopBrowserSpeech();
-      await stopVoiceNote(false);
+      stopWebLevelTap();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      meterRef.current.disarm();
+      clearTimers();
       activeRef.current = false;
       modeRef.current = null;
       setRecording(false);
       setSeconds(0);
-      if (!blob || blob.size < 256) {
-        setHint("No speech detected");
-        window.setTimeout(() => setHint(null), 2200);
-        setLiveText(baseRef.current);
-        return baseRef.current;
+
+      setLiveText(text);
+      setLockedSpoken("");
+      setInterimSpoken("");
+      if (!text.trim() || text.trim() === baseRef.current.trim()) {
+        setHint(SILENCE_HINT);
+      } else {
+        setHint(null);
       }
-      const audioBase64 = await blobToBase64(blob);
-      const { text, deferred } = await transcribeJournalAudio({
-        audioBase64,
-        mimeType: blob.type || "audio/webm",
-        durationSec: seconds,
-        feature: "story-chat-dictation",
-      });
-      if (deferred) {
-        setHint("Voice allowance used up for this month.");
-        return baseRef.current;
-      }
-      const spoken = polishTranscript(text || "");
-      if (!spoken) {
-        setHint("No speech detected");
-        window.setTimeout(() => setHint(null), 2200);
-        setLiveText(baseRef.current);
-        return baseRef.current;
-      }
-      const finalText = joinParts(baseRef.current, spoken);
-      setLiveText(finalText);
-      setHint(null);
-      return finalText;
+      return text;
+
+      /* Was: VoiceNote final + Whisper-on-empty (consciously-dictation-use-plugin).
+      const hadVoiceNote = Boolean(voiceNoteRef.current);
+      const stopped = hadVoiceNote ? await stopVoiceNote(true) : null;
+      ...
+      await transcribeJournalAudio(...);
+      */
     } catch (e) {
-      setHint(e instanceof Error ? e.message : "Transcription failed");
+      setHint(micErrorMessage(e));
       return baseRef.current;
     } finally {
       setBusy(false);
@@ -558,13 +560,14 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     busy,
     liveText,
     finalizeLive,
-    stopVoiceNote,
+    stopCapgo,
     stopBrowserSpeech,
     stopWebLevelTap,
     clearTimers,
-    stopMedia,
-    seconds,
+    micErrorMessage,
   ]);
+
+  stopRef.current = stop;
 
   const stopAndSend = useCallback(async () => {
     const text = await stop();
@@ -581,6 +584,9 @@ export function useStoryChatDictation(): StoryChatDictationApi {
     levelMode,
     seconds,
     liveText,
+    baseText,
+    lockedSpoken,
+    interimSpoken,
     hint,
     start,
     cancel,

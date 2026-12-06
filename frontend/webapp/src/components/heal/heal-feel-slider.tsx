@@ -9,13 +9,18 @@ import {
 } from "@/lib/heal-deeper";
 import {
   checkInLabelsForHealType,
+  checkInLabelsForItem,
   checkInLabelsForKind,
   CARRYING_CHECKIN_LABELS,
   HEAL_SETUP_GOLD,
   type HealSetupKind,
 } from "@/lib/heal-setup-kinds";
-import type { HealType } from "@/lib/heal-store";
-import { useCallback, useRef } from "react";
+import {
+  moodSliderHeadHollow,
+  type HealItem,
+  type HealType,
+} from "@/lib/heal-store";
+import { useCallback, useRef, useState } from "react";
 
 const GOLD = HEAL_SETUP_GOLD;
 const TRACK_DIM = "rgb(243 237 226 / 0.22)";
@@ -35,11 +40,13 @@ function indexFromClientX(
 export function HealMoodHoldSlider({
   score,
   setDateLabel,
+  lastSetAt,
   showStillRight,
   onCommit,
   onConfirmStillRight,
   healType,
   setupKind,
+  item,
   sensitive = false,
   dark = true,
   question,
@@ -47,11 +54,18 @@ export function HealMoodHoldSlider({
   score: number | null;
   /** "Set today" / "Set 28 Nov" — omit before first value. */
   setDateLabel?: string | null;
+  /** ISO of last slider set — hollow head after 3 days (simplify-checkins). */
+  lastSetAt?: string | null;
   showStillRight?: boolean;
   onCommit: (score: number) => void;
   onConfirmStillRight?: () => void;
   healType?: HealType;
   setupKind?: HealSetupKind;
+  /** Prefer item so custom slider ends apply (consciously-heal-edit-checkins). */
+  item?: Pick<
+    HealItem,
+    "type" | "sensitive" | "checkInLeft" | "checkInRight" | "checkInMids"
+  >;
   sensitive?: boolean;
   dark?: boolean;
   question?: string;
@@ -59,11 +73,13 @@ export function HealMoodHoldSlider({
   // showStillRight / onConfirmStillRight kept for call-site compat; UI removed.
   void showStillRight;
   void onConfirmStillRight;
-  const labels = sensitive
-    ? CARRYING_CHECKIN_LABELS
-    : healType != null
-      ? checkInLabelsForHealType(healType)
-      : checkInLabelsForKind(setupKind ?? "other");
+  const labels = item
+    ? checkInLabelsForItem(item)
+    : sensitive
+      ? CARRYING_CHECKIN_LABELS
+      : healType != null
+        ? checkInLabelsForHealType(healType)
+        : checkInLabelsForKind(setupKind ?? "other");
   const q =
     question ??
     (sensitive
@@ -74,6 +90,11 @@ export function HealMoodHoldSlider({
   const index = hasValue ? scoreToContinuumIndex(score) : 2;
   const mute = dark ? "text-[rgb(243_237_226_/_0.5)]" : "text-muted";
   const trackRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const showBubble = dragging || hoverIndex != null;
+  const bubbleIndex = dragging ? index : (hoverIndex ?? index);
+  const bubbleLabel = labels.values[bubbleIndex] ?? "";
 
   const commitFromX = useCallback(
     (clientX: number) => {
@@ -88,11 +109,14 @@ export function HealMoodHoldSlider({
 
   const fillPct = hasValue ? (index / 4) * 100 : 0;
   const thumbPct = hasValue ? (index / 4) * 100 : 50;
+  const hollowHead =
+    hasValue && moodSliderHeadHollow(lastSetAt ?? null);
+  const bubblePct = (bubbleIndex / 4) * 100;
 
   return (
-    <div>
+    <div className="min-w-0 w-full max-w-full">
       {q || setDateLabel ? (
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex min-w-0 items-baseline justify-between gap-2">
           {q ? (
             <p
               className={`min-w-0 flex-1 text-[13px] leading-snug ${
@@ -105,7 +129,9 @@ export function HealMoodHoldSlider({
             <span />
           )}
           {setDateLabel ? (
-            <p className={`shrink-0 text-[12px] ${mute}`}>{setDateLabel}</p>
+            <p className={`max-w-[40%] shrink-0 truncate text-[12px] ${mute}`}>
+              {setDateLabel}
+            </p>
           ) : null}
         </div>
       ) : null}
@@ -120,17 +146,29 @@ export function HealMoodHoldSlider({
         aria-valuenow={hasValue ? continuumIndexToScore(index) : undefined}
         aria-valuetext={
           hasValue
-            ? String(continuumIndexToScore(index))
+            ? labels.values[index] ?? String(continuumIndexToScore(index))
             : "Not set yet"
         }
-        className="relative mt-4 h-7 w-full cursor-pointer touch-none select-none outline-none"
+        className="relative mt-4 h-7 w-full max-w-full cursor-pointer touch-none select-none outline-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
+          setDragging(true);
           commitFromX(e.clientX);
         }}
         onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-          commitFromX(e.clientX);
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            commitFromX(e.clientX);
+            return;
+          }
+          /* Desktop hover bubble over a position. */
+          if (e.pointerType === "mouse") {
+            setHoverIndex(indexFromClientX(e.clientX, e.currentTarget));
+          }
+        }}
+        onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+        onPointerLeave={() => {
+          if (!dragging) setHoverIndex(null);
         }}
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
@@ -148,6 +186,14 @@ export function HealMoodHoldSlider({
           }
         }}
       >
+        {showBubble && bubbleLabel ? (
+          <span
+            className="pointer-events-none absolute bottom-[calc(100%+8px)] z-10 max-w-[min(100%,11rem)] -translate-x-1/2 truncate rounded-full border border-border bg-card px-2.5 py-1 text-center text-[11px] font-semibold leading-tight text-foreground shadow-[0_2px_10px_rgb(15_27_45_/_0.12)]"
+            style={{ left: `${bubblePct}%` }}
+          >
+            {bubbleLabel}
+          </span>
+        ) : null}
         {/* Thin quiet track */}
         <div
           className="pointer-events-none absolute left-0 right-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full"
@@ -189,23 +235,33 @@ export function HealMoodHoldSlider({
             );
           })}
         </div>
-        {/* Thumb */}
+        {/* Thumb — hollow after 3 days (simplify-checkins); track fill stays. */}
         <span
           className="pointer-events-none absolute top-1/2 size-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
             left: `${thumbPct}%`,
-            backgroundColor: hasValue ? GOLD : THUMB_EMPTY,
-            boxShadow: hasValue
-              ? "0 1px 4px rgb(0 0 0 / 0.35)"
-              : "0 1px 3px rgb(0 0 0 / 0.2)",
+            backgroundColor:
+              hasValue && !hollowHead ? GOLD : THUMB_EMPTY,
+            boxShadow:
+              hasValue && !hollowHead
+                ? "0 1px 4px rgb(0 0 0 / 0.35)"
+                : "0 1px 3px rgb(0 0 0 / 0.2)",
+            border:
+              hollowHead && hasValue
+                ? `1.5px solid ${GOLD}`
+                : undefined,
           }}
           aria-hidden
         />
       </div>
 
-      <div className={`mt-1 flex justify-between gap-3 text-[11px] ${mute}`}>
-        <span className="max-w-[45%]">{labels.left}</span>
-        <span className="max-w-[45%] text-right">{labels.right}</span>
+      <div
+        className={`mt-1 flex min-w-0 justify-between gap-3 text-[11px] ${mute}`}
+      >
+        <span className="min-w-0 max-w-[45%] truncate">{labels.left}</span>
+        <span className="min-w-0 max-w-[45%] truncate text-right">
+          {labels.right}
+        </span>
       </div>
       {/* Was: "Still right?" / Yes after 14 days (mood-slider).
           Removed — value holds with no confirmation (no-stale-journal-links-v2). */}

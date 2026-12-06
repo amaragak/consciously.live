@@ -110,7 +110,9 @@ export function HealPracticeChatView({
 
   const title =
     practiceId === "find_thought"
-      ? "Find the thought behind it"
+      ? "Find what you tell yourself about it"
+      : practiceId === "then_and_now" && item.type === "pattern"
+        ? "Before it starts"
       : def?.name ?? "Practice";
 
   useEffect(() => {
@@ -249,7 +251,7 @@ export function HealPracticeChatView({
       setEnd({
         practiceId,
         resultText: parsed.thought,
-        resultLabel: "The thought behind it",
+        resultLabel: "What you tell yourself about it",
         checkinBefore,
       });
       setMessages(history);
@@ -324,7 +326,9 @@ export function HealPracticeChatView({
         </p>
         <h1 className="mt-2 font-display text-[28px] leading-tight">
           {practiceId === "then_and_now"
-            ? "Here's what you'd say to yourself back then:"
+            ? item.type === "pattern"
+              ? "Here's what you'd tell yourself just before it kicks off:"
+              : "Here's what you'd say to yourself back then:"
             : practiceId === "friend"
               ? "Here's what you'd tell them:"
               : "How you see it now"}
@@ -545,15 +549,24 @@ function fallbackOpening(
   }
   if (practiceId === "then_and_now") {
     if (stepIndex === 0) {
-      return "Who were you back then? What was going on?";
+      return item.type === "pattern"
+        ? "Just before it starts, what's usually going on for you?"
+        : "Who were you back then? What was going on?";
     }
     if (stepIndex === 1) {
       const who = item.thoughtBehind?.whoYouWereThen?.trim();
+      if (item.type === "pattern") {
+        return who
+          ? `You said just before it starts: “${who}”. What do you most need to remember in that moment?`
+          : "What do you most need to remember in that moment?";
+      }
       return who
         ? `You said back then: “${who}”. What did you believe at the time, about yourself or what you had to do?`
         : "What did you believe at the time, about yourself or what you had to do?";
     }
-    return "What would you say to that version of you now?";
+    return item.type === "pattern"
+      ? "What would you say to yourself just before it kicks off?"
+      : "What would you say to that version of you now?";
   }
   if (practiceId === "question_thought" && thought) {
     return `You said it feels like “${thought}”. Does that feel true right now?`;

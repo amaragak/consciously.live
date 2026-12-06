@@ -7,7 +7,11 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { isoFromDayOffset, shiftAnchorYesterday } from "./guest-fixture-shift";
 import {
+  applyGuestHealCheckins,
+  applyGuestHealFindingAgain,
   applyGuestHealSeedAdditions,
+  loadGuestHealCheckins,
+  loadGuestHealFindingAgain,
   loadGuestHealSeedAdditions,
 } from "./guest-heal-seed-merge";
 
@@ -58,6 +62,8 @@ export type GuestHealSeedFile = {
     kind: string;
     when_label?: string;
     created_days_ago: number;
+    /** Life-area colour id (consciously-heal-item-colours-v2). */
+    color?: string;
     sensitive?: boolean;
     what_you_said?: string;
     thought?: string;
@@ -72,6 +78,8 @@ export type GuestHealSeedFile = {
     mood?: {
       question?: string;
       ends?: string[];
+      /** Continuum mids (positions 2–4). */
+      mids?: string[];
       events?: MoodEvent[];
     };
     feelings_to_find_again?: FeelingSeed[];
@@ -199,10 +207,14 @@ function resolveGuestDataFile(name: string): string {
 
 export function loadGuestHealSeedFile(): GuestHealSeedFile {
   const path = resolveGuestDataFile("guest-heal-seed.json");
-  const base = JSON.parse(readFileSync(path, "utf8")) as GuestHealSeedFile;
+  let base = JSON.parse(readFileSync(path, "utf8")) as GuestHealSeedFile;
   const additions = loadGuestHealSeedAdditions();
-  if (!additions) return base;
-  return applyGuestHealSeedAdditions(base, additions);
+  if (additions) base = applyGuestHealSeedAdditions(base, additions);
+  const checkins = loadGuestHealCheckins();
+  if (checkins) base = applyGuestHealCheckins(base, checkins);
+  const findingAgain = loadGuestHealFindingAgain();
+  if (findingAgain) base = applyGuestHealFindingAgain(base, findingAgain);
+  return base;
 }
 
 export function convertGuestHealSeed(
@@ -222,6 +234,7 @@ export function convertGuestHealSeed(
   const qualityCheckins: Record<string, unknown>[] = [];
   const qualityStateHistory: Record<string, unknown>[] = [];
   const smallWins: Record<string, unknown>[] = [];
+  const findingEntries: Record<string, unknown>[] = [];
   const healTitleToId = new Map<string, string>();
 
   for (const h of seed.heal_items ?? []) {
@@ -353,9 +366,84 @@ export function convertGuestHealSeed(
           text: step.text,
           at: doneAt,
           fromActionId: actionId,
+          fromFindingId: actionId,
           createdAt: doneAt,
         });
+      } else {
+        // Open next step → To try finding entry (consciously-heal-finding-again).
+        findingEntries.push({
+          id: actionId,
+          itemId: h.id,
+          text: step.text,
+          textOwn: null,
+          summary: null,
+          status: "to_try",
+          when: whenRaw.includes("week") ? "this_week" : "this_month",
+          destination: step.destination
+            ? {
+                kind: step.destination.life_area ? "life_area" : "heal_only",
+                lifeAreaId: step.destination.life_area || null,
+                trackerItemId: null,
+                _seedLifeArea: step.destination.life_area || null,
+              }
+            : null,
+          trackerItemId: null,
+          trackerParentId: null,
+          createdAt,
+          doneAt: null,
+          sortOrder: ai,
+          pendingCheckIn: false,
+          feelingIds: [] as string[],
+        });
       }
+    }
+
+    // Places → finding entries (status + feelingIds from check-ins).
+    for (const [ii, idea] of (sensitive ? [] : fillItIdeas).entries()) {
+      const ideaId = String(idea.id);
+      const qcs = qualityCheckins.filter(
+        (row) =>
+          (row as { ideaId?: string }).ideaId === ideaId &&
+          (row as { itemId?: string }).itemId === h.id,
+      );
+      let status: "to_try" | "worked" | "didnt_work" = "to_try";
+      if (idea.kind === "to_try" && !qcs.length) {
+        status = "to_try";
+      } else if (!qcs.length) {
+        status = "worked";
+      } else {
+        const anyPositive = qcs.some((row) =>
+          Object.values(
+            (row as { answers?: Record<string, string> }).answers ?? {},
+          ).some((a) => a === "yes" || a === "a_bit"),
+        );
+        status = anyPositive ? "worked" : "didnt_work";
+      }
+      const feelingIds = new Set<string>();
+      for (const row of qcs) {
+        for (const [qid, a] of Object.entries(
+          (row as { answers?: Record<string, string> }).answers ?? {},
+        )) {
+          if (a === "yes" || a === "a_bit") feelingIds.add(qid);
+        }
+      }
+      findingEntries.push({
+        id: ideaId,
+        itemId: h.id,
+        text: idea.text,
+        textOwn: idea.textOwn,
+        summary: idea.summary,
+        status,
+        when: "this_week",
+        destination: null,
+        trackerItemId: null,
+        trackerParentId: null,
+        createdAt: idea.createdAt,
+        doneAt: status === "to_try" ? null : idea.createdAt,
+        sortOrder: 100 + ii,
+        pendingCheckIn: false,
+        feelingIds: [...feelingIds],
+      });
     }
 
     let thenAndNowText: string | null = null;
@@ -529,6 +617,20 @@ export function convertGuestHealSeed(
         : null;
     const thoughtText = (h.thought || "").trim();
     const happenedText = (h.what_you_said || "").trim();
+    const ends = h.mood?.ends ?? [];
+    const checkInLeft =
+      typeof ends[0] === "string" && ends[0].trim() ? ends[0].trim() : null;
+    const checkInRight =
+      typeof ends[1] === "string" && ends[1].trim() ? ends[1].trim() : null;
+    const rawMids = (h.mood?.mids ?? [])
+      .map((m) => (typeof m === "string" ? m.trim() : ""))
+      .filter(Boolean);
+    const checkInMids: [string, string, string] | null =
+      rawMids.length >= 3
+        ? [rawMids[0]!, rawMids[1]!, rawMids[2]!]
+        : checkInLeft && checkInRight
+          ? ["Still often", "Mixed", "Less often"]
+          : null;
 
     healItems.push({
       id: h.id,
@@ -611,6 +713,23 @@ export function convertGuestHealSeed(
           }
         : null,
       hardDayLetterNotNowAt: null,
+      checkInLeft,
+      checkInRight,
+      checkInMids,
+      colorId: (() => {
+        const c = (h.color ?? "").trim().toLowerCase();
+        const ok = [
+          "mist",
+          "lavender",
+          "teal",
+          "blush",
+          "clay",
+          "butter",
+          "stone",
+          "sage",
+        ] as const;
+        return (ok as readonly string[]).includes(c) ? c : "mist";
+      })(),
     });
   }
 
@@ -633,6 +752,7 @@ export function convertGuestHealSeed(
       exercises: [],
       actions,
       smallWins,
+      findingEntries,
       photos: {},
       shareWithChat: false,
       shareWithInsights: false,

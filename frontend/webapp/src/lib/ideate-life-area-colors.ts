@@ -30,6 +30,16 @@ export type LifeAreaColorToken = {
   deep: string;
   /** Paisley / pattern tint (deeper than card, low opacity). */
   pattern: string;
+  /**
+   * Flat dark hero fills (Heal item heroes — no paisley).
+   * Sampled from each colour’s `paisley-dark` tile tone, lifted slightly
+   * so the hue still reads without the pattern (consciously-heal-item-hero-flat).
+   */
+  heroDark: string;
+  /** ~60% stop — a little lighter than heroDark. */
+  heroDarkMid: string;
+  /** Right edge — lighter again, still clearly dark. */
+  heroDarkLift: string;
 };
 
 /** Card fills: nudged lighter than the v2 pack (deep + pattern unchanged). */
@@ -42,6 +52,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#EBF1F7",
     deep: "#3D5A73",
     pattern: "#9BB0C4",
+    heroDark: "#232B3B",
+    heroDarkMid: "#2A3345",
+    heroDarkLift: "#333C51",
   },
   sage: {
     id: "sage",
@@ -51,6 +64,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#ECF3ED",
     deep: "#3F5C45",
     pattern: "#9BB4A0",
+    heroDark: "#223A21",
+    heroDarkMid: "#2A4528",
+    heroDarkLift: "#325130",
   },
   blush: {
     id: "blush",
@@ -60,6 +76,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#F6EEF0",
     deep: "#6B454C",
     pattern: "#C4A0A6",
+    heroDark: "#442923",
+    heroDarkMid: "#50302A",
+    heroDarkLift: "#5C3932",
   },
   lavender: {
     id: "lavender",
@@ -69,6 +88,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#F1EDF6",
     deep: "#5A4A72",
     pattern: "#B0A3C4",
+    heroDark: "#352B43",
+    heroDarkMid: "#3E334D",
+    heroDarkLift: "#483C58",
   },
   clay: {
     id: "clay",
@@ -78,6 +100,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#F6EEE6",
     deep: "#6B4E3A",
     pattern: "#C4A890",
+    heroDark: "#442A1F",
+    heroDarkMid: "#503225",
+    heroDarkLift: "#5D3B2C",
   },
   teal: {
     id: "teal",
@@ -87,6 +112,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#E8F2F0",
     deep: "#3A5F5A",
     pattern: "#92B4AE",
+    heroDark: "#1A3B39",
+    heroDarkMid: "#204745",
+    heroDarkLift: "#275452",
   },
   butter: {
     id: "butter",
@@ -96,6 +124,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#F7F3E6",
     deep: "#6B5C32",
     pattern: "#C4B888",
+    heroDark: "#3C3419",
+    heroDarkMid: "#483E1F",
+    heroDarkLift: "#564A25",
   },
   stone: {
     id: "stone",
@@ -105,6 +136,9 @@ export const LIFE_AREA_COLORS: Record<LifeAreaColorId, LifeAreaColorToken> = {
     lightLift: "#F0EDE9",
     deep: "#5A554E",
     pattern: "#B0AAA2",
+    heroDark: "#35332A",
+    heroDarkMid: "#3F3C32",
+    heroDarkLift: "#4B473B",
   },
 };
 
@@ -143,6 +177,17 @@ export function lifeAreaCardGradient(
 ): string {
   const c = lifeAreaColorToken(id);
   return `linear-gradient(90deg, ${c.lightDeep} 0%, ${c.light} 55%, ${c.lightLift} 100%)`;
+}
+
+/**
+ * Flat dark Heal item hero gradient (no paisley).
+ * Same horizontal treatment as light cards: left → ~60% mid → right lift.
+ */
+export function lifeAreaHeroFlatGradient(
+  id: LifeAreaColorId | string | null | undefined,
+): string {
+  const c = lifeAreaColorToken(id);
+  return `linear-gradient(90deg, ${c.heroDark} 0%, ${c.heroDarkMid} 60%, ${c.heroDarkLift} 100%)`;
 }
 
 export function lifeAreaCardBackground(creationIndex: number): string {

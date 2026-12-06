@@ -19,7 +19,33 @@ const PENDING_LAUNCH_KEY = "mm-assistant-chat-pending-launch";
 
 export type AssistantChatOpenDetail =
   | { kind: "default" }
-  | { kind: "life_area_ideate"; lifeAreaId: string; seed?: string };
+  | { kind: "life_area_ideate"; lifeAreaId: string; seed?: string }
+  | { kind: "heal_talk"; healItemId: string };
+
+function parsePendingLaunch(raw: string): AssistantChatOpenDetail | null {
+  try {
+    const parsed = JSON.parse(raw) as AssistantChatOpenDetail;
+    if (!parsed || typeof parsed !== "object" || !("kind" in parsed)) {
+      return null;
+    }
+    if (parsed.kind === "life_area_ideate") {
+      if (typeof parsed.lifeAreaId !== "string" || !parsed.lifeAreaId.trim()) {
+        return null;
+      }
+      return parsed;
+    }
+    if (parsed.kind === "heal_talk") {
+      if (typeof parsed.healItemId !== "string" || !parsed.healItemId.trim()) {
+        return null;
+      }
+      return parsed;
+    }
+    if (parsed.kind === "default") return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export function stashAssistantChatPendingLaunch(
   detail: AssistantChatOpenDetail,
@@ -31,16 +57,23 @@ export function stashAssistantChatPendingLaunch(
   }
 }
 
+/** Peek without consuming — so /chat entry can defer to a pending launch. */
+export function peekAssistantChatPendingLaunch(): AssistantChatOpenDetail | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_LAUNCH_KEY);
+    if (!raw) return null;
+    return parsePendingLaunch(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function consumeAssistantChatPendingLaunch(): AssistantChatOpenDetail | null {
   try {
     const raw = sessionStorage.getItem(PENDING_LAUNCH_KEY);
     if (!raw) return null;
     sessionStorage.removeItem(PENDING_LAUNCH_KEY);
-    const parsed = JSON.parse(raw) as AssistantChatOpenDetail;
-    if (!parsed || typeof parsed !== "object" || !("kind" in parsed)) {
-      return null;
-    }
-    return parsed;
+    return parsePendingLaunch(raw);
   } catch {
     return null;
   }

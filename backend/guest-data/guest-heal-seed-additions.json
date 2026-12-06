@@ -1,425 +1,435 @@
 {
- "_about": "Additions to the guest Heal seed for Sam (guest@consciously.live). All dates are days_ago relative to seeding time, as in the existing seed. Existing journal entries are referenced by days_ago + title (title \"\" = untitled).",
- "journal_links": {
-  "heal-jamie": {
-   "linked": "Every entry currently tagged Me and Jamie stays attached.",
-   "might_be_related": [],
-   "_why": "No might-be-related entries: shows the card with one group only, no divider."
-  },
-  "heal-notgood": {
-   "linked": "Every entry currently tagged Not good enough stays attached.",
-   "might_be_related": [
-    {
-     "days_ago": 22,
-     "title": "Marlow Goods"
+  "_about": "Additions to the guest Heal seed for Sam (guest@consciously.live). All dates are days_ago relative to seeding time, as in the existing seed. Existing journal entries are referenced by days_ago + title (title \"\" = untitled).",
+  "journal_links": {
+    "heal-jamie": {
+      "linked": "Every entry currently tagged Me and Jamie stays attached.",
+      "might_be_related": [],
+      "_why": "No might-be-related entries: shows the card with one group only, no divider."
     },
-    {
-     "days_ago": 8,
-     "title": "First sales"
+    "heal-notgood": {
+      "linked": "Every entry currently tagged Not good enough stays attached.",
+      "might_be_related": [
+        {
+          "days_ago": 22,
+          "title": "Marlow Goods"
+        },
+        {
+          "days_ago": 8,
+          "title": "First sales"
+        }
+      ]
+    },
+    "heal-dad": {
+      "linked": "Every entry currently tagged Losing Dad stays attached.",
+      "might_be_related": [
+        {
+          "days_ago": 92,
+          "title": "Dan’s wedding"
+        }
+      ]
     }
-   ]
   },
-  "heal-dad": {
-   "linked": "Every entry currently tagged Losing Dad stays attached.",
-   "might_be_related": [
-    {
-     "days_ago": 92,
-     "title": "Dan’s wedding"
+  "next_steps": {
+    "heal-jamie": {
+      "default_destination": {
+        "life_area": "Relationships"
+      },
+      "steps": [
+        {
+          "text": "Go back to the café on Market Street",
+          "when": "This month",
+          "done_days_ago": null
+        },
+        {
+          "text": "Have friends over for dinner",
+          "when": "This month",
+          "done_days_ago": 34
+        },
+        {
+          "text": "Go climbing on my own once",
+          "when": "This week",
+          "done_days_ago": null,
+          "destination": {
+            "life_area": "Health"
+          }
+        }
+      ]
+    },
+    "heal-notgood": {
+      "default_destination": {
+        "life_area": "Successful Business",
+        "tracker_item": "Launch the retail range"
+      },
+      "steps": [
+        {
+          "text": "Put prices on the website",
+          "when": "This week",
+          "done_days_ago": null
+        },
+        {
+          "text": "Send the pitch to Marlow Goods",
+          "when": "This week",
+          "done_days_ago": 30
+        },
+        {
+          "text": "Sort the VAT question",
+          "when": "This month",
+          "done_days_ago": 18,
+          "destination": {
+            "life_area": "Successful Business",
+            "tracker_item": "Money and admin"
+          }
+        }
+      ]
     }
-   ]
-  }
- },
- "next_steps": {
-  "heal-jamie": {
-   "default_destination": {
-    "life_area": "Relationships"
-   },
-   "steps": [
+  },
+  "hard_day_letters": {
+    "heal-dad": {
+      "written_by": "user",
+      "written_days_ago": 25,
+      "text": "If you’re reading this, it’s one of the heavy days. That’s allowed.\n\nYou still pick up the phone to tell him things. That isn’t a mistake. It’s love with nowhere to go.\n\nGet his toolbox out. Ring Dan. Make something with your hands, the way he showed you.\n\nIt won’t always feel like this. It hasn’t always felt like this."
+    },
+    "heal-notgood": {
+      "written_by": "ai",
+      "written_days_ago": 40,
+      "text": "Sam, if today the voice is saying you’re only playing at this, here’s what has actually happened.\n\nHearth & Co cleared a shelf for your range. You sent the pitch even though your face went hot. You delivered the order in person and saw your mugs on their shelf.\n\nFeeling like a fraud doesn’t mean you are one. Plenty of proper makers feel it too. They keep making, and so do you."
+    },
+    "heal-jamie": null
+  },
+  "new_items": [
     {
-     "text": "Go back to the café on Market Street",
-     "when": "This month",
-     "done_days_ago": null
+      "id": "heal-priya",
+      "title": "Falling out with Priya",
+      "kind": "Regret",
+      "when_label": "Last year",
+      "created_days_ago": 175,
+      "sensitive": false,
+      "status": "resting",
+      "rested_days_ago": 9,
+      "line_to_keep": "Telling her it still bothered me was the bravest thing I did this year.",
+      "what_you_said": "Last year I said something cruel about Priya’s new job when I was stressed, and we didn’t speak for two months. We’re fine now but I can’t let it go. I keep thinking I’m the kind of person who ruins the good things.",
+      "thought": "I ruin the good things.",
+      "mood": {
+        "question": "How do you feel about this today?",
+        "ends": [
+          "I ruin the good things",
+          "I can trust myself with people I love"
+        ],
+        "events": [
+          {
+            "days_ago": 175,
+            "value": 1,
+            "type": "changed"
+          },
+          {
+            "days_ago": 150,
+            "value": 2,
+            "type": "changed"
+          },
+          {
+            "days_ago": 140,
+            "value": 2,
+            "type": "changed",
+            "note": "Told her it still bothered me"
+          },
+          {
+            "days_ago": 110,
+            "value": 3,
+            "type": "changed"
+          },
+          {
+            "days_ago": 85,
+            "value": 3,
+            "type": "confirmed"
+          },
+          {
+            "days_ago": 58,
+            "value": 4,
+            "type": "changed",
+            "note": "Peak District weekend"
+          },
+          {
+            "days_ago": 30,
+            "value": 4,
+            "type": "confirmed"
+          },
+          {
+            "days_ago": 14,
+            "value": 5,
+            "type": "changed",
+            "note": "Laughed about it together"
+          }
+        ],
+        "mids": [
+          "I still replay what I said",
+          "Some days I believe we're okay",
+          "I mostly forgive myself for it"
+        ]
+      },
+      "feelings_to_find_again": [
+        {
+          "name": "Being a good friend",
+          "state": "Back",
+          "history": [
+            {
+              "state": "Not yet",
+              "days_ago": 175
+            },
+            {
+              "state": "Coming back",
+              "days_ago": 110
+            },
+            {
+              "state": "Back",
+              "days_ago": 58
+            }
+          ]
+        },
+        {
+          "name": "Trust between us",
+          "state": "Back",
+          "history": [
+            {
+              "state": "Not yet",
+              "days_ago": 175
+            },
+            {
+              "state": "Coming back",
+              "days_ago": 140
+            },
+            {
+              "state": "Back",
+              "days_ago": 30
+            }
+          ]
+        }
+      ],
+      "found_again_in": [
+        {
+          "text": "Climbing with Priya",
+          "kind": "have",
+          "checkins": [
+            {
+              "days_ago": 58,
+              "answers": {
+                "Being a good friend": "Yes",
+                "Trust between us": "Yes"
+              },
+              "note": "Two days of climbing and talking. Easy again."
+            }
+          ]
+        }
+      ],
+      "next_steps": {
+        "default_destination": {
+          "life_area": "Relationships",
+          "tracker_item": "Climbing with Priya every other week"
+        },
+        "steps": [
+          {
+            "text": "Tell Priya it still bothers me",
+            "when": "This month",
+            "done_days_ago": 140
+          },
+          {
+            "text": "Plan a climbing weekend together",
+            "when": "This month",
+            "done_days_ago": 62
+          }
+        ]
+      },
+      "talk_it_through": [
+        {
+          "days_ago": 40,
+          "messages": [
+            {
+              "role": "user",
+              "text": "I think I’m someone who messed up once, not someone who ruins things."
+            },
+            {
+              "role": "assistant",
+              "text": "That’s a real shift from where you started. What changed it?"
+            }
+          ]
+        }
+      ],
+      "new_journal_entries": [
+        {
+          "days_ago": 140,
+          "time": "21:30",
+          "mood": "Nervous",
+          "title": "Told her",
+          "body": "Told Priya it still bothers me, what I said last year. She said she’d forgotten most of it, which made me laugh and nearly cry at the same time.",
+          "life_areas": [
+            "Relationships"
+          ],
+          "heal": [
+            "Falling out with Priya"
+          ]
+        },
+        {
+          "days_ago": 57,
+          "time": "20:10",
+          "mood": "Happy",
+          "title": "Peak District",
+          "body": "Weekend climbing with Priya. Talked the whole drive back. It felt like before, maybe better, because we’ve been through something.",
+          "life_areas": [
+            "Relationships",
+            "Health"
+          ],
+          "heal": [
+            "Falling out with Priya"
+          ]
+        },
+        {
+          "days_ago": 14,
+          "time": "22:00",
+          "mood": "Light",
+          "title": "Laughing about it",
+          "body": "Priya did an impression of me last year, stressed and snapping. We both laughed. It’s a story now, not a wound.",
+          "life_areas": [
+            "Relationships"
+          ],
+          "heal": [
+            "Falling out with Priya"
+          ]
+        }
+      ],
+      "_shows": "Letting it rest with full How far you’ve come (setup words vs 14-day entry, chart 1 to 5, both feelings Back, 2 next steps done), line to keep, resting item page."
     },
     {
-     "text": "Have friends over for dinner",
-     "when": "This month",
-     "done_days_ago": 34
-    },
-    {
-     "text": "Go climbing on my own once",
-     "when": "This week",
-     "done_days_ago": null,
-     "destination": {
-      "life_area": "Health"
-     }
+      "id": "heal-kiln",
+      "title": "The ruined kiln load",
+      "kind": "Regret",
+      "when_label": "Last year",
+      "created_days_ago": 140,
+      "sensitive": false,
+      "status": "resting",
+      "rested_days_ago": 70,
+      "line_to_keep": null,
+      "what_you_said": "I rushed a firing before last year’s Christmas fair and lost the whole load. Every big order makes me think I’ll do it again.",
+      "thought": "I’ll mess up the big ones.",
+      "mood": {
+        "question": "How do you feel about this today?",
+        "ends": [
+          "One mistake means I'm not cut out for this",
+          "I can mess up and still keep going"
+        ],
+        "events": [
+          {
+            "days_ago": 140,
+            "value": 2,
+            "type": "changed"
+          },
+          {
+            "days_ago": 100,
+            "value": 3,
+            "type": "changed",
+            "note": "New firing schedule works"
+          },
+          {
+            "days_ago": 75,
+            "value": 3,
+            "type": "confirmed"
+          }
+        ],
+        "mids": [
+          "I dread opening the kiln",
+          "Some loads I trust myself again",
+          "I mostly treat a bad load as part of making"
+        ]
+      },
+      "feelings_to_find_again": [
+        {
+          "name": "Trusting my process",
+          "state": "Coming back",
+          "history": [
+            {
+              "state": "Not yet",
+              "days_ago": 140
+            },
+            {
+              "state": "Coming back",
+              "days_ago": 100
+            }
+          ]
+        }
+      ],
+      "found_again_in": [],
+      "next_steps": {
+        "default_destination": {
+          "life_area": "Successful Business"
+        },
+        "steps": []
+      },
+      "theme_matches_since_resting": [
+        {
+          "days_ago": 29,
+          "title": "Big order, big worry"
+        },
+        {
+          "days_ago": 26,
+          "title": "Making"
+        }
+      ],
+      "_shows": "Not enough data for How far you’ve come (only one change), so letting it rest would skip that screen. On the overview its Resting row shows “Came up again lately”, from the two recent theme-matched entries (not attached)."
     }
-   ]
-  },
-  "heal-notgood": {
-   "default_destination": {
-    "life_area": "Successful Business",
-    "tracker_item": "Launch the retail range"
-   },
-   "steps": [
-    {
-     "text": "Put prices on the website",
-     "when": "This week",
-     "done_days_ago": null
-    },
-    {
-     "text": "Send the pitch to Marlow Goods",
-     "when": "This week",
-     "done_days_ago": 30
-    },
-    {
-     "text": "Sort the VAT question",
-     "when": "This month",
-     "done_days_ago": 18,
-     "destination": {
-      "life_area": "Successful Business",
-      "tracker_item": "Money and admin"
-     }
-    }
-   ]
-  }
- },
- "hard_day_letters": {
-  "heal-dad": {
-   "written_by": "user",
-   "written_days_ago": 25,
-   "text": "If you’re reading this, it’s one of the heavy days. That’s allowed.\n\nYou still pick up the phone to tell him things. That isn’t a mistake. It’s love with nowhere to go.\n\nGet his toolbox out. Ring Dan. Make something with your hands, the way he showed you.\n\nIt won’t always feel like this. It hasn’t always felt like this."
-  },
-  "heal-notgood": {
-   "written_by": "ai",
-   "written_days_ago": 40,
-   "text": "Sam, if today the voice is saying you’re only playing at this, here’s what has actually happened.\n\nHearth & Co cleared a shelf for your range. You sent the pitch even though your face went hot. You delivered the order in person and saw your mugs on their shelf.\n\nFeeling like a fraud doesn’t mean you are one. Plenty of proper makers feel it too. They keep making, and so do you."
-  },
-  "heal-jamie": null
- },
- "new_items": [
-  {
-   "id": "heal-priya",
-   "title": "Falling out with Priya",
-   "kind": "Regret",
-   "when_label": "Last year",
-   "created_days_ago": 175,
-   "sensitive": false,
-   "status": "resting",
-   "rested_days_ago": 9,
-   "line_to_keep": "Telling her it still bothered me was the bravest thing I did this year.",
-   "what_you_said": "Last year I said something cruel about Priya’s new job when I was stressed, and we didn’t speak for two months. We’re fine now but I can’t let it go. I keep thinking I’m the kind of person who ruins the good things.",
-   "thought": "I ruin the good things.",
-   "mood": {
-    "question": "How do you feel about this today?",
-    "ends": [
-     "Can’t forgive myself",
-     "Understand why"
+  ],
+  "small_wins": {
+    "_about": "User-added wins only. Wins from ticked next steps are created automatically from next_steps (done_days_ago), as the feature does in the app; don’t duplicate them here.",
+    "heal-jamie": [
+      {
+        "text": "Took the jumper to the charity shop",
+        "days_ago": 1
+      },
+      {
+        "text": "Said yes when Priya asked me climbing",
+        "days_ago": 21
+      },
+      {
+        "text": "Cooked a proper meal just for me",
+        "days_ago": 26
+      }
     ],
-    "events": [
-     {
-      "days_ago": 175,
-      "value": 1,
-      "type": "changed"
-     },
-     {
-      "days_ago": 150,
-      "value": 2,
-      "type": "changed"
-     },
-     {
-      "days_ago": 140,
-      "value": 2,
-      "type": "changed",
-      "note": "Told her it still bothered me"
-     },
-     {
-      "days_ago": 110,
-      "value": 3,
-      "type": "changed"
-     },
-     {
-      "days_ago": 85,
-      "value": 3,
-      "type": "confirmed"
-     },
-     {
-      "days_ago": 58,
-      "value": 4,
-      "type": "changed",
-      "note": "Peak District weekend"
-     },
-     {
-      "days_ago": 30,
-      "value": 4,
-      "type": "confirmed"
-     },
-     {
-      "days_ago": 14,
-      "value": 5,
-      "type": "changed",
-      "note": "Laughed about it together"
-     }
-    ]
-   },
-   "feelings_to_find_again": [
-    {
-     "name": "Being a good friend",
-     "state": "Back",
-     "history": [
+    "heal-notgood": [
       {
-       "state": "Not yet",
-       "days_ago": 175
+        "text": "Posted the mugs on Instagram without rewriting it ten times",
+        "days_ago": 14
       },
       {
-       "state": "Coming back",
-       "days_ago": 110
+        "text": "Delivered the order in person",
+        "days_ago": 15
       },
       {
-       "state": "Back",
-       "days_ago": 58
+        "text": "Told Hearth & Co my real price",
+        "days_ago": 31
       }
-     ]
-    },
-    {
-     "name": "Trust between us",
-     "state": "Back",
-     "history": [
-      {
-       "state": "Not yet",
-       "days_ago": 175
-      },
-      {
-       "state": "Coming back",
-       "days_ago": 140
-      },
-      {
-       "state": "Back",
-       "days_ago": 30
-      }
-     ]
-    }
-   ],
-   "found_again_in": [
-    {
-     "text": "Climbing with Priya",
-     "kind": "have",
-     "checkins": [
-      {
-       "days_ago": 58,
-       "answers": {
-        "Being a good friend": "Yes",
-        "Trust between us": "Yes"
-       },
-       "note": "Two days of climbing and talking. Easy again."
-      }
-     ]
-    }
-   ],
-   "next_steps": {
-    "default_destination": {
-     "life_area": "Relationships",
-     "tracker_item": "Climbing with Priya every other week"
-    },
-    "steps": [
-     {
-      "text": "Tell Priya it still bothers me",
-      "when": "This month",
-      "done_days_ago": 140
-     },
-     {
-      "text": "Plan a climbing weekend together",
-      "when": "This month",
-      "done_days_ago": 62
-     }
-    ]
-   },
-   "talk_it_through": [
-    {
-     "days_ago": 40,
-     "messages": [
-      {
-       "role": "user",
-       "text": "I think I’m someone who messed up once, not someone who ruins things."
-      },
-      {
-       "role": "assistant",
-       "text": "That’s a real shift from where you started. What changed it?"
-      }
-     ]
-    }
-   ],
-   "new_journal_entries": [
-    {
-     "days_ago": 140,
-     "time": "21:30",
-     "mood": "Nervous",
-     "title": "Told her",
-     "body": "Told Priya it still bothers me, what I said last year. She said she’d forgotten most of it, which made me laugh and nearly cry at the same time.",
-     "life_areas": [
-      "Relationships"
-     ],
-     "heal": [
-      "Falling out with Priya"
-     ]
-    },
-    {
-     "days_ago": 57,
-     "time": "20:10",
-     "mood": "Happy",
-     "title": "Peak District",
-     "body": "Weekend climbing with Priya. Talked the whole drive back. It felt like before, maybe better, because we’ve been through something.",
-     "life_areas": [
-      "Relationships",
-      "Health"
-     ],
-     "heal": [
-      "Falling out with Priya"
-     ]
-    },
-    {
-     "days_ago": 14,
-     "time": "22:00",
-     "mood": "Light",
-     "title": "Laughing about it",
-     "body": "Priya did an impression of me last year, stressed and snapping. We both laughed. It’s a story now, not a wound.",
-     "life_areas": [
-      "Relationships"
-     ],
-     "heal": [
-      "Falling out with Priya"
-     ]
-    }
-   ],
-   "_shows": "Letting it rest with full How far you’ve come (setup words vs 14-day entry, chart 1 to 5, both feelings Back, 2 next steps done), line to keep, resting item page."
-  },
-  {
-   "id": "heal-kiln",
-   "title": "The ruined kiln load",
-   "kind": "Regret",
-   "when_label": "Last year",
-   "created_days_ago": 140,
-   "sensitive": false,
-   "status": "resting",
-   "rested_days_ago": 70,
-   "line_to_keep": null,
-   "what_you_said": "I rushed a firing before last year’s Christmas fair and lost the whole load. Every big order makes me think I’ll do it again.",
-   "thought": "I’ll mess up the big ones.",
-   "mood": {
-    "question": "How do you feel about this today?",
-    "ends": [
-     "Can’t forgive myself",
-     "Understand why"
     ],
-    "events": [
-     {
-      "days_ago": 140,
-      "value": 2,
-      "type": "changed"
-     },
-     {
-      "days_ago": 100,
-      "value": 3,
-      "type": "changed",
-      "note": "New firing schedule works"
-     },
-     {
-      "days_ago": 75,
-      "value": 3,
-      "type": "confirmed"
-     }
-    ]
-   },
-   "feelings_to_find_again": [
-    {
-     "name": "Trusting my process",
-     "state": "Coming back",
-     "history": [
+    "heal-dad": [
       {
-       "state": "Not yet",
-       "days_ago": 140
+        "text": "Rang Dan on Dad’s birthday",
+        "days_ago": 150
       },
       {
-       "state": "Coming back",
-       "days_ago": 100
+        "text": "Stayed at Dan’s wedding to the end",
+        "days_ago": 92
+      },
+      {
+        "text": "Fixed the kiln shelf with his toolbox",
+        "days_ago": 18
       }
-     ]
-    }
-   ],
-   "found_again_in": [],
-   "next_steps": {
-    "default_destination": {
-     "life_area": "Successful Business"
-    },
-    "steps": []
-   },
-   "theme_matches_since_resting": [
-    {
-     "days_ago": 29,
-     "title": "Big order, big worry"
-    },
-    {
-     "days_ago": 26,
-     "title": "Making"
-    }
-   ],
-   "_shows": "Not enough data for How far you’ve come (only one change), so letting it rest would skip that screen. On the overview its Resting row shows “Came up again lately”, from the two recent theme-matched entries (not attached)."
+    ],
+    "heal-priya": [
+      {
+        "text": "Laughed about it with her",
+        "days_ago": 14
+      }
+    ],
+    "heal-kiln": [
+      {
+        "text": "Fired the Hearth & Co order without rushing it",
+        "days_ago": 27
+      }
+    ]
   }
- ],
- "small_wins": {
-  "_about": "User-added wins only. Wins from ticked next steps are created automatically from next_steps (done_days_ago), as the feature does in the app; don’t duplicate them here.",
-  "heal-jamie": [
-   {
-    "text": "Took the jumper to the charity shop",
-    "days_ago": 1
-   },
-   {
-    "text": "Said yes when Priya asked me climbing",
-    "days_ago": 21
-   },
-   {
-    "text": "Cooked a proper meal just for me",
-    "days_ago": 26
-   }
-  ],
-  "heal-notgood": [
-   {
-    "text": "Posted the mugs on Instagram without rewriting it ten times",
-    "days_ago": 14
-   },
-   {
-    "text": "Delivered the order in person",
-    "days_ago": 15
-   },
-   {
-    "text": "Told Hearth & Co my real price",
-    "days_ago": 31
-   }
-  ],
-  "heal-dad": [
-   {
-    "text": "Rang Dan on Dad’s birthday",
-    "days_ago": 150
-   },
-   {
-    "text": "Stayed at Dan’s wedding to the end",
-    "days_ago": 92
-   },
-   {
-    "text": "Fixed the kiln shelf with his toolbox",
-    "days_ago": 18
-   }
-  ],
-  "heal-priya": [
-   {
-    "text": "Laughed about it with her",
-    "days_ago": 14
-   }
-  ],
-  "heal-kiln": [
-   {
-    "text": "Fired the Hearth & Co order without rushing it",
-    "days_ago": 27
-   }
-  ]
- }
 }

@@ -179,10 +179,20 @@ export type HealFindThoughtCard = {
   whatItMeant: string;
   /** Named feeling qualities (regret / loss). */
   qualities: string[];
-  /** First finding-again idea (regret / loss). */
+  /** First finding-again idea (regret / loss) — compat; prefer workedFindings. */
   fillItIdea: string;
+  /**
+   * Places already in their life that give the feelings (Worked entries).
+   * (consciously-heal-test-fixes)
+   */
+  workedFindings?: Array<{ text: string; feelings: string[] }>;
   /** Approximate when it happened. */
   roughlyWhen: string;
+  /** Pattern custom mood ends (consciously-heal-edit-checkins). */
+  sliderLeft?: string;
+  sliderRight?: string;
+  /** Mid continuum labels for positions 2–4 when ends are custom. */
+  sliderMids?: [string, string, string];
   /** Carrying-it (sensitive) page. */
   sensitive?: boolean;
   /** assault | abuse | loss | illness when sensitive. */
@@ -322,7 +332,34 @@ function parseFindThoughtCard(raw: unknown): HealFindThoughtCard | null {
           .slice(0, 4)
       : [],
     fillItIdea: str("fillItIdea"),
+    workedFindings: Array.isArray(o.workedFindings)
+      ? o.workedFindings
+          .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
+          .map((row) => ({
+            text: typeof row.text === "string" ? row.text.trim() : "",
+            feelings: Array.isArray(row.feelings)
+              ? row.feelings
+                  .filter((f): f is string => typeof f === "string")
+                  .map((f) => f.trim())
+                  .filter(Boolean)
+              : [],
+          }))
+          .filter((row) => row.text)
+          .slice(0, 8)
+      : undefined,
     roughlyWhen: str("roughlyWhen"),
+    sliderLeft: str("sliderLeft") || undefined,
+    sliderRight: str("sliderRight") || undefined,
+    sliderMids: (() => {
+      const raw = o.sliderMids;
+      if (!Array.isArray(raw) || raw.length < 3) return undefined;
+      const mids = raw
+        .slice(0, 3)
+        .map((x) => (typeof x === "string" ? x.trim() : ""))
+        .filter(Boolean);
+      if (mids.length !== 3) return undefined;
+      return [mids[0]!, mids[1]!, mids[2]!] as [string, string, string];
+    })(),
     sensitive: o.sensitive === true,
     carryingKind: str("carryingKind"),
   };
@@ -432,6 +469,102 @@ const HEAL_TYPES = new Set([
   "illness",
   "other",
 ]);
+
+/** Form answers → confirm card (consciously-heal-setup-choice-form). */
+export async function healSetupForm(input: {
+  whatHappened: string;
+  thought: string;
+  whenChip: string | null;
+  feelings: string[];
+  places: string[];
+  sensitiveChip: "no" | "yes" | "unsure";
+}): Promise<{
+  card: HealFindThoughtCard;
+  cardOwn: HealFindThoughtCard | null;
+  inferredKind: string | null;
+  pageSensitivity: HealPageSensitivity | null;
+  sensitive: boolean;
+  carryingKind: string | null;
+} | null> {
+  const data = await postHeal("/heal/ai", {
+    action: "setup-form",
+    ...input,
+  });
+  if (!data) return null;
+  const card = parseFindThoughtCard(data.card);
+  if (!card) {
+    /* Form always has thought — allow name+thought even if parse is strict. */
+    const raw = data.card;
+    if (!raw || typeof raw !== "object") return null;
+    const fallback = parseFindThoughtCard({
+      ...(raw as object),
+      thought:
+        typeof (raw as { thought?: unknown }).thought === "string"
+          ? (raw as { thought: string }).thought
+          : input.thought,
+      name:
+        typeof (raw as { name?: unknown }).name === "string" &&
+        (raw as { name: string }).name.trim()
+          ? (raw as { name: string }).name
+          : input.thought.slice(0, 80),
+    });
+    if (!fallback) return null;
+    const pageRaw =
+      typeof data.pageSensitivity === "string"
+        ? data.pageSensitivity.trim().toLowerCase()
+        : "";
+    const pageSensitivity: HealPageSensitivity | null =
+      pageRaw === "sensitive" ||
+      pageRaw === "not_sensitive" ||
+      pageRaw === "unsure"
+        ? pageRaw
+        : null;
+    return {
+      card: fallback,
+      cardOwn: parseFindThoughtCard(data.cardOwn) ?? fallback,
+      inferredKind:
+        typeof data.inferredKind === "string"
+          ? data.inferredKind.trim() || null
+          : null,
+      pageSensitivity,
+      sensitive:
+        pageSensitivity === "sensitive" ||
+        data.sensitive === true ||
+        fallback.sensitive === true,
+      carryingKind:
+        typeof data.carryingKind === "string"
+          ? data.carryingKind.trim() || null
+          : null,
+    };
+  }
+  const pageRaw =
+    typeof data.pageSensitivity === "string"
+      ? data.pageSensitivity.trim().toLowerCase()
+      : "";
+  const pageSensitivity: HealPageSensitivity | null =
+    pageRaw === "sensitive" ||
+    pageRaw === "not_sensitive" ||
+    pageRaw === "unsure"
+      ? pageRaw
+      : null;
+  return {
+    card,
+    cardOwn: parseFindThoughtCard(data.cardOwn) ?? card,
+    inferredKind:
+      typeof data.inferredKind === "string"
+        ? data.inferredKind.trim() || null
+        : null,
+    pageSensitivity,
+    sensitive:
+      pageSensitivity === "sensitive" ||
+      data.sensitive === true ||
+      card.sensitive === true,
+    carryingKind:
+      typeof data.carryingKind === "string"
+        ? data.carryingKind.trim() || null
+        : null,
+  };
+}
 
 export async function healSetup(input: {
   title: string;

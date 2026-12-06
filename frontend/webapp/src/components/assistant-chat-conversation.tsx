@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { AssistantChatActionResults } from "@/components/assistant-chat-action-results";
+import { AssistantChatHealChip } from "@/components/assistant-chat-heal-chip";
 import {
   AssistantChatSourceChips,
   AssistantChatSuggestionCard,
@@ -20,7 +21,11 @@ import {
   coachSuggestionTypeById,
   type CoachSuggestionTypeId,
 } from "@/lib/assistant-chat-coach-suggestions";
-import type { AssistantChatUiMessage } from "@/lib/assistant-chat-storage";
+import {
+  isAssistantChatSessionOpenCue,
+  type AssistantChatThreadMode,
+  type AssistantChatUiMessage,
+} from "@/lib/assistant-chat-storage";
 import type { ChatSuggestion } from "@/lib/assistant-chat-suggest";
 
 const EMPTY_HINT =
@@ -79,6 +84,9 @@ type Props = {
     messageIndex: number,
     suggestion: ChatSuggestion,
   ) => void;
+  /** Heal talk-it-through attachment (consciously-heal-talk-it-through-chat). */
+  mode?: AssistantChatThreadMode;
+  onClearHealAttachment?: () => void;
 };
 
 export function AssistantChatConversation({
@@ -99,6 +107,8 @@ export function AssistantChatConversation({
   emptyHint = EMPTY_HINT,
   onSuggestionSend,
   onUpdateSuggestion,
+  mode,
+  onClearHealAttachment,
 }: Props) {
   /**
    * Full Chat matches Story / Shape (modern): user bubbles only, assistant plain.
@@ -108,7 +118,16 @@ export function AssistantChatConversation({
   const showTyping =
     (opening && messages.length === 0) ||
     (busy && messages[messages.length - 1]?.role === "user");
-  const showEmptyChrome = !opening && messages.length === 0 && !error;
+  const healTalkId =
+    mode?.type === "heal_talk" ? mode.healItemId : null;
+  const hasRealUserMessage = messages.some(
+    (m) =>
+      m.role === "user" &&
+      m.text.trim() &&
+      !isAssistantChatSessionOpenCue(m.text),
+  );
+  const showEmptyChrome =
+    !opening && messages.length === 0 && !error && !healTalkId;
   const [showNew, setShowNew] = useState(false);
   const [selectedType, setSelectedType] = useState<CoachSuggestionTypeId | null>(
     null,
@@ -180,6 +199,28 @@ export function AssistantChatConversation({
       <div className="min-h-full flex-1" aria-hidden />
     ) : undefined;
 
+  const removableHealChip =
+    healTalkId && !hasRealUserMessage ? (
+      <div className="mb-2 flex justify-start">
+        <AssistantChatHealChip
+          healItemId={healTalkId}
+          removable
+          onRemove={onClearHealAttachment}
+        />
+      </div>
+    ) : null;
+
+  const pinnedHealChip =
+    healTalkId && hasRealUserMessage ? (
+      <div
+        className={`shrink-0 border-b border-border/50 bg-[color:var(--chat-panel-bg)]/90 py-2 backdrop-blur-[2px] ${
+          compact ? "px-3" : "px-4 sm:px-5"
+        }`}
+      >
+        <AssistantChatHealChip healItemId={healTalkId} asLink />
+      </div>
+    ) : null;
+
   return (
     <ChatThread
       className="relative z-[1] overflow-hidden bg-transparent"
@@ -188,6 +229,7 @@ export function AssistantChatConversation({
       classicBubbles={classicBubbles}
       showEmpty={Boolean(empty)}
       empty={empty}
+      header={pinnedHealChip}
       scrollRef={scrollRef}
       messagesEndRef={messagesEndRef}
       scrollClassName={compact ? "px-3" : "px-4 sm:px-5"}
@@ -241,6 +283,7 @@ export function AssistantChatConversation({
       }}
       aboveComposer={
         <>
+          {removableHealChip}
           {showEmptyChrome && selectedMeta && onSuggestionSend ? (
             <div className="mb-2.5 flex max-h-[min(42vh,22rem)] flex-col gap-2">
               <div className="flex justify-center">

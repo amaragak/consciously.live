@@ -21,9 +21,18 @@ export type VoiceNoteSession = {
   cancel: () => Promise<void>;
 };
 
+export type VoiceNotePartial = {
+  /** Full hypothesis (committed + interim). */
+  text: string;
+  /** Confirmed words so far. */
+  committed: string;
+  /** Current interim hypothesis (replaced each update). */
+  interim: string;
+};
+
 export type VoiceNoteStartOpts = {
   language?: string;
-  onPartial?: (text: string) => void;
+  onPartial?: (partial: VoiceNotePartial) => void;
   onLevel?: (level: number) => void;
 };
 
@@ -64,7 +73,14 @@ export async function startVoiceNoteSession(
   if (opts.onPartial) {
     handles.push(
       await VoiceNote.addListener("partial", (e) => {
-        opts.onPartial?.(e.text || "");
+        const text = (e.text || "").trim();
+        const committed = (e.committed ?? "").trim();
+        const interim = (e.interim ?? "").trim();
+        opts.onPartial?.({
+          text: text || [committed, interim].filter(Boolean).join(" "),
+          committed,
+          interim: interim || (!committed ? text : ""),
+        });
       }),
     );
   }

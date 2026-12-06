@@ -1,6 +1,7 @@
 /**
  * Merge guest-heal-seed-additions.json into the base guest Heal seed
  * (consciously-heal-small-wins-seed).
+ * Place check-in history: guest-heal-checkins.json (consciously-guest-heal-checkins).
  */
 
 import { readFileSync } from "fs";
@@ -264,5 +265,150 @@ export function applyGuestHealSeedAdditions(
   seed.heal_items = items;
   (seed as GuestHealSeedFile & { _theme_patches?: typeof themePatches })._theme_patches =
     themePatches;
+  return seed;
+}
+
+type PlaceCheckinSeed = {
+  days_ago: number;
+  answers: Record<string, string>;
+  note?: string | null;
+};
+
+type PlaceSeed = {
+  text: string;
+  kind: "have" | "try" | string;
+  checkins?: PlaceCheckinSeed[];
+};
+
+type GuestHealCheckinsFile = Record<
+  string,
+  { found_again_in?: PlaceSeed[]; _expect?: string } | string | undefined
+>;
+
+export function loadGuestHealCheckins(): GuestHealCheckinsFile | null {
+  try {
+    const path = resolveGuestDataFile("guest-heal-checkins.json");
+    return JSON.parse(readFileSync(path, "utf8")) as GuestHealCheckinsFile;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replace / add place check-ins from guest-heal-checkins.json.
+ * Feeling states are left alone (mismatch on Me and Jamie is deliberate).
+ */
+export function applyGuestHealCheckins(
+  seed: GuestHealSeedFile,
+  checkinsFile: GuestHealCheckinsFile,
+): GuestHealSeedFile {
+  const items = [...(seed.heal_items ?? [])];
+  const byId = new Map(items.map((h) => [h.id, h] as const));
+
+  for (const [itemId, block] of Object.entries(checkinsFile)) {
+    if (itemId.startsWith("_") || !block || typeof block !== "object") continue;
+    const item = byId.get(itemId) as
+      | (GuestHealSeedFile["heal_items"][number] & {
+          found_again_in?: PlaceSeed[];
+        })
+      | undefined;
+    if (!item) continue;
+    const overlay = Array.isArray(block.found_again_in)
+      ? block.found_again_in
+      : [];
+    if (!overlay.length) continue;
+
+    const existing = [...(item.found_again_in ?? [])];
+    const byText = new Map(
+      existing.map((p) => [p.text.trim().toLowerCase(), p] as const),
+    );
+
+    for (const place of overlay) {
+      const key = place.text.trim().toLowerCase();
+      if (!key) continue;
+      const next: PlaceSeed = {
+        text: place.text,
+        kind: place.kind === "try" ? "try" : "have",
+        checkins: Array.isArray(place.checkins) ? place.checkins : [],
+      };
+      const prev = byText.get(key);
+      if (prev) {
+        const idx = existing.indexOf(prev);
+        if (idx >= 0) existing[idx] = next;
+        byText.set(key, next);
+      } else {
+        existing.push(next);
+        byText.set(key, next);
+      }
+    }
+
+    item.found_again_in = existing;
+  }
+
+  seed.heal_items = items;
+  return seed;
+}
+
+type FindingAgainAdd = {
+  text: string;
+  status?: string;
+  done_days_ago?: number;
+  checkins?: PlaceCheckinSeed[];
+};
+
+type GuestHealFindingAgainFile = Record<
+  string,
+  { add_entries?: FindingAgainAdd[]; _about?: string } | string | undefined
+>;
+
+export function loadGuestHealFindingAgain(): GuestHealFindingAgainFile | null {
+  try {
+    const path = resolveGuestDataFile("guest-heal-finding-again.json");
+    return JSON.parse(readFileSync(path, "utf8")) as GuestHealFindingAgainFile;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Append Didn't work / extra finding entries onto found_again_in
+ * (consciously-heal-finding-again).
+ */
+export function applyGuestHealFindingAgain(
+  seed: GuestHealSeedFile,
+  file: GuestHealFindingAgainFile,
+): GuestHealSeedFile {
+  const items = [...(seed.heal_items ?? [])];
+  const byId = new Map(items.map((h) => [h.id, h] as const));
+
+  for (const [itemId, block] of Object.entries(file)) {
+    if (itemId.startsWith("_") || !block || typeof block !== "object") continue;
+    const item = byId.get(itemId) as
+      | (GuestHealSeedFile["heal_items"][number] & {
+          found_again_in?: PlaceSeed[];
+        })
+      | undefined;
+    if (!item) continue;
+    const adds = Array.isArray(block.add_entries) ? block.add_entries : [];
+    if (!adds.length) continue;
+    const existing = [...(item.found_again_in ?? [])];
+    for (const row of adds) {
+      const text = (row.text || "").trim();
+      if (!text) continue;
+      if (
+        existing.some((p) => p.text.trim().toLowerCase() === text.toLowerCase())
+      ) {
+        continue;
+      }
+      existing.push({
+        text,
+        kind: "have",
+        checkins: Array.isArray(row.checkins) ? row.checkins : [],
+      });
+    }
+    item.found_again_in = existing;
+  }
+
+  seed.heal_items = items;
   return seed;
 }

@@ -265,6 +265,8 @@ export function guestFixtureContentVersion(): string {
     "guest-heal-seed.json",
     "guest-heal-seed-additions.json",
     "guest-heal-journal-links.json",
+    "guest-heal-checkins.json",
+    "guest-heal-finding-again.json",
   ]) {
     try {
       h.update(name);

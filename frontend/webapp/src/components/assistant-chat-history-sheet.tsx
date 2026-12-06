@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
+import { AssistantChatHealChip } from "@/components/assistant-chat-heal-chip";
 import { PrimaryCreateButton } from "@/components/primary-create-button";
 import {
   ASSISTANT_CHAT_HISTORY_OPEN_EVENT,
@@ -177,6 +178,13 @@ export function AssistantChatHistorySheet({
                         {formatAssistantChatThreadDate(t.updatedAt)}
                       </time>
                     </span>
+                    {t.mode?.type === "heal_talk" ? (
+                      <span className="mt-1">
+                        <AssistantChatHealChip
+                          healItemId={t.mode.healItemId}
+                        />
+                      </span>
+                    ) : null}
                     <span className="line-clamp-1 text-[12px] text-muted">
                       {threadPreview(t) || "No messages yet"}
                     </span>

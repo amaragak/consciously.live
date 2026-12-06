@@ -52,7 +52,7 @@ export const HEAL_GUIDED_PRACTICES: HealPracticeDef[] = [
     mode: "chat",
     minutes: 10,
     statusHint: "What you'd say to the you back then · about 10 min",
-    kinds: ["regret"],
+    kinds: ["regret", "pattern"],
   },
   {
     id: "question_thought",
@@ -422,7 +422,7 @@ export function buildHealChangeSnapshot(
   let thoughtBit = "";
   if (lastThoughtChange?.at) {
     const when = formatHealDate(lastThoughtChange.at);
-    if (when) thoughtBit = ` The thought behind it changed on ${when}`;
+    if (when) thoughtBit = ` What you tell yourself about it changed on ${when}`;
   }
 
   const base =

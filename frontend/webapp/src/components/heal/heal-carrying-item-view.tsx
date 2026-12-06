@@ -29,8 +29,16 @@ import {
   HealHardDayLetterIcon,
   HealHardDayOfferCard,
 } from "@/components/heal/heal-hard-day-letter";
-import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
+// Was: HealHeroDetailsPill (consciously-heal-hero-colour-edit → colour + Edit).
+// import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
+import { HealHeroColourEditButtons } from "@/components/heal/heal-hero-colour-edit";
+import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 import { HealSmallWinsCard } from "@/components/heal/heal-small-wins-card";
+import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 // Was: HealInsightsPage (consciously-heal-chart-inline-lost-hero).
 // Was: HealWhatYouSaidPage (consciously-heal-details-slider → Details).
 import { itemEyebrow } from "@/lib/heal-deeper";
@@ -120,10 +128,14 @@ export function HealCarryingItemView({
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
       <section
-        className="relative overflow-hidden rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-        style={{ backgroundColor: "#1E232E" }}
+        className="relative overflow-visible rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
+        style={{
+          backgroundColor: healItemHeroBase(item.colorId),
+          backgroundImage: healItemHeroGradient(item.colorId),
+        }}
       >
-        <div className="navy-paisley-plate" aria-hidden />
+        {/* Was: navy-paisley-plate + healItemPaisleyUrl
+            (consciously-heal-item-hero-flat → flat colour gradient). */}
         <div className="relative">
           <div className="flex items-center justify-between gap-2">
             <p
@@ -132,8 +144,14 @@ export function HealCarryingItemView({
             >
               {itemEyebrow(item)}
             </p>
-            {/* Was: plain "Details" text link (consciously-heal-let-it-rest → pill). */}
-            <HealHeroDetailsPill onClick={onOpenDetails} />
+            {/* Was: HealHeroDetailsPill (consciously-heal-hero-colour-edit). */}
+            <HealHeroColourEditButtons
+              item={item}
+              onEdit={onOpenDetails}
+              onColorChange={(colorId: LifeAreaColorId) =>
+                onStore(patchHealItem(loadHealStore(), item.id, { colorId }))
+              }
+            />
             {/* Was: Settings → HealCarryingSettingsSheet */}
           </div>
           <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
@@ -168,11 +186,13 @@ export function HealCarryingItemView({
             <HealMoodHoldSlider
               score={score}
               setDateLabel={setDate}
+              lastSetAt={lastChangeAt}
               showStillRight={stillRight}
               onCommit={saveFeel}
               onConfirmStillRight={() =>
                 onStore(confirmHealMood(loadHealStore(), item.id))
               }
+              item={item}
               sensitive
               dark
             />

@@ -36,9 +36,51 @@ function joinSpoken(a: string, b: string): string {
   return `${x} ${y}`;
 }
 
+function spokenWords(s: string): string[] {
+  return s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}'\s]+/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** Longest common subsequence length over words — catches SFSpeech rewrites. */
+function wordLcsLen(a: string[], b: string[]): number {
+  const m = a.length;
+  const n = b.length;
+  if (!m || !n) return 0;
+  let prev = new Array<number>(n + 1).fill(0);
+  let cur = new Array<number>(n + 1).fill(0);
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      cur[j] =
+        a[i - 1] === b[j - 1]
+          ? prev[j - 1] + 1
+          : Math.max(prev[j], cur[j - 1]);
+    }
+    const swap = prev;
+    prev = cur;
+    cur = swap;
+    cur.fill(0);
+  }
+  return prev[n];
+}
+
+function looksLikeRevision(prev: string, incoming: string): boolean {
+  const pa = spokenWords(prev);
+  const pb = spokenWords(incoming);
+  const min = Math.min(pa.length, pb.length);
+  if (min < 2) return false;
+  const lcs = wordLcsLen(pa, pb);
+  return lcs >= 2 && lcs >= Math.ceil(min * 0.5);
+}
+
 /**
  * Apply a full live hypothesis from the recogniser (VoiceNote sends
  * committed+segment joined; Web Speech can send the same shape).
+ *
+ * SFSpeech often rewrites early words ("gonna" → "going to"). That must
+ * replace the running utterance — not append a second copy.
  */
 export function applyDictationHypothesis(
   state: DictationTranscriptState,
@@ -49,6 +91,7 @@ export function applyDictationHypothesis(
 
   const locked = state.locked.trim();
   const tail = state.tail.trim();
+  const prev = displayDictationTranscript(state);
 
   // Healthy stream: incoming still includes everything we've locked.
   if (locked && b.startsWith(locked)) {
@@ -66,6 +109,11 @@ export function applyDictationHypothesis(
       locked,
       tail: b.length >= tail.length ? b : tail,
     };
+  }
+
+  // Revision of the running utterance (shared words, wording changed).
+  if (prev && looksLikeRevision(prev, b)) {
+    return { locked: "", tail: b };
   }
 
   // Empty locked: whole utterance is the tail until a break.

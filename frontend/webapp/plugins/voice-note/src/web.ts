@@ -182,8 +182,14 @@ export class VoiceNoteWeb extends WebPlugin implements VoiceNotePlugin {
       let finalAcc = "";
       let danglingInterim = "";
       const publish = () => {
-        this.transcript = `${finalAcc} ${danglingInterim}`.trim();
-        void this.notifyListeners("partial", { text: this.transcript });
+        const committed = finalAcc.trim();
+        const interim = danglingInterim.trim();
+        this.transcript = [committed, interim].filter(Boolean).join(" ");
+        void this.notifyListeners("partial", {
+          text: this.transcript,
+          committed,
+          interim,
+        });
       };
       rec.onresult = (ev) => {
         let interim = "";

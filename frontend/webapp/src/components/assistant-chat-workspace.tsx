@@ -13,7 +13,11 @@ import {
   scheduleAssistantChatCloudPush,
   wasAssistantChatStorePulledThisSession,
 } from "@/lib/assistant-chat-cloud";
-import { consumeAssistantChatPendingLaunch } from "@/lib/assistant-chat-launch";
+import {
+  consumeAssistantChatPendingLaunch,
+  peekAssistantChatPendingLaunch,
+} from "@/lib/assistant-chat-launch";
+import { AssistantChatHealChip } from "@/components/assistant-chat-heal-chip";
 import { AssistantChatHistorySheet } from "@/components/assistant-chat-history-sheet";
 import {
   ASSISTANT_CHAT_STORE_CHANGED,
@@ -107,14 +111,34 @@ export function AssistantChatWorkspace() {
     setStoreThreads(loadAssistantChatStore().threads);
   }, []);
 
+  const newHandledRef = useRef(false);
+
   useEffect(() => {
     if (!chat.hydrated) return;
     const pending = consumeAssistantChatPendingLaunch();
     if (!pending) return;
+    // Block the /chat “today’s chat” entry effect from racing a launched thread.
+    newHandledRef.current = true;
     if (pending.kind === "life_area_ideate") {
-      void chat.startLifeAreaIdeate(pending.lifeAreaId);
+      void chat.startLifeAreaIdeate(pending.lifeAreaId).then((id) => {
+        if (!id) return;
+        const ensured = ensureChatThreadUrlSlug(loadAssistantChatStore(), id);
+        saveAssistantChatStore(ensured);
+        const thread = ensured.threads.find((t) => t.id === id);
+        if (thread) navigate(chatThreadHref(thread), { replace: true });
+      });
+      return;
     }
-  }, [chat.hydrated, chat.startLifeAreaIdeate]);
+    if (pending.kind === "heal_talk") {
+      void chat.startHealTalk(pending.healItemId).then((id) => {
+        if (!id) return;
+        const ensured = ensureChatThreadUrlSlug(loadAssistantChatStore(), id);
+        saveAssistantChatStore(ensured);
+        const thread = ensured.threads.find((t) => t.id === id);
+        if (thread) navigate(chatThreadHref(thread), { replace: true });
+      });
+    }
+  }, [chat.hydrated, chat.startLifeAreaIdeate, chat.startHealTalk, navigate]);
 
   useEffect(() => {
     clearLegacyAssistantChatKeys();
@@ -174,8 +198,6 @@ export function AssistantChatWorkspace() {
     return () => window.removeEventListener("medimade-session-changed", sync);
   }, [refreshSidebar]);
 
-  const newHandledRef = useRef(false);
-
   // Landing on /chat → today's chat if any, else a new chat. Never the list page.
   // ?new=1 forces a fresh thread.
   useEffect(() => {
@@ -185,6 +207,8 @@ export function AssistantChatWorkspace() {
       return;
     }
     if (pathname !== "/chat" && pathname !== "/chat/") return;
+    // Pending launch (Heal talk / life-area) owns this entry — don't open today's chat.
+    if (peekAssistantChatPendingLaunch()) return;
     if (newHandledRef.current) return;
     newHandledRef.current = true;
     let cancelled = false;
@@ -477,6 +501,13 @@ export function AssistantChatWorkspace() {
                                     <span className="line-clamp-2 text-sm font-semibold">
                                       {t.title}
                                     </span>
+                                    {t.mode?.type === "heal_talk" ? (
+                                      <span className="mt-1.5 block">
+                                        <AssistantChatHealChip
+                                          healItemId={t.mode.healItemId}
+                                        />
+                                      </span>
+                                    ) : null}
                                     <span className="mt-0.5 line-clamp-2 text-xs text-muted">
                                       {threadPreview(t)}
                                     </span>
@@ -548,6 +579,8 @@ export function AssistantChatWorkspace() {
               onSend={(text) => void chat.send(text)}
               onSuggestionSend={(prompt) => void chat.send(prompt)}
               onUpdateSuggestion={chat.updateSuggestion}
+              mode={chat.mode}
+              onClearHealAttachment={chat.clearThreadMode}
             />
           </section>
 

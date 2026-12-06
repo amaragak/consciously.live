@@ -10,6 +10,7 @@ export type HealSetupKind =
   | "regret"
   | "breakup"
   | "loss"
+  | "pattern"
   | "self_doubt"
   | "worry"
   /** Kindless — not offered as a chip; AI leaves kind empty. Was: "other". */
@@ -86,6 +87,23 @@ const BY_KIND: Record<HealSetupKind, HealSetupPieceDef[]> = {
     },
     // whatYouDidntKnow — commented out of setup; Then and now practice asks it.
   ],
+  pattern: [
+    {
+      key: "whatHappened",
+      label: "What keeps happening",
+      ask: "What keeps happening, in your words? If they didn't say how often, ask roughly how often it happens.",
+    },
+    {
+      key: "whenItHits",
+      label: "What it sets off",
+      ask: "What does it set off in you — the feeling, where you feel it in your body, and what you tell yourself about it?",
+    },
+    {
+      key: "whatItMeant",
+      label: "How you'd like to meet it",
+      ask: "How would you like to meet it instead? Suggest two or three short qualities, like Calm, Curious, or Able to let it go, and let them edit them.",
+    },
+  ],
   breakup: [
     ...CORE,
     {
@@ -129,6 +147,7 @@ export const HEAL_SETUP_KIND_CHIPS: HealSetupKind[] = [
   "regret",
   "breakup",
   "loss",
+  "pattern",
   "self_doubt",
   "worry",
 ];
@@ -141,6 +160,13 @@ export function setupKindFromChip(label: string): HealSetupKind {
   const t = label.trim().toLowerCase();
   if (t.includes("break")) return "breakup";
   if (t.includes("loss") || t.includes("grief")) return "loss";
+  if (
+    t.includes("pattern") ||
+    t.includes("keep happening") ||
+    t.includes("same thing")
+  ) {
+    return "pattern";
+  }
   if (t.includes("doubt") || t.includes("belief") || t.includes("enough"))
     return "self_doubt";
   if (t.includes("worry") || t.includes("money") || t.includes("anxious"))
@@ -159,6 +185,8 @@ export function setupKindFromHealType(type: HealType): HealSetupKind {
     case "grief":
     case "loss":
       return "loss";
+    case "pattern":
+      return "pattern";
     case "self_doubt":
     case "belief":
     case "pattern":
@@ -200,6 +228,8 @@ export function healTypeFromSetupKind(kind: HealSetupKind): HealType {
       return "heartbreak";
     case "loss":
       return "grief";
+    case "pattern":
+      return "pattern";
     case "self_doubt":
       return "self_doubt";
     case "worry":
@@ -218,6 +248,8 @@ export function setupKindLabel(kind: HealSetupKind): string {
       return "Break-up";
     case "loss":
       return "Loss";
+    case "pattern":
+      return "Pattern";
     case "self_doubt":
       return "Self-doubt";
     case "worry":
@@ -260,6 +292,18 @@ export function checkInLabelsForKind(kind: HealSetupKind): {
           "Mixed",
           "Mostly at peace",
           "At peace with it",
+        ],
+      };
+    case "pattern":
+      return {
+        left: "Happening a lot",
+        right: "Hardly happening",
+        values: [
+          "Happening a lot",
+          "Still happening often",
+          "Mixed",
+          "Less often",
+          "Hardly happening",
         ],
       };
     case "breakup":
@@ -338,16 +382,66 @@ export function checkInLabelsForHealType(type: HealType): {
   return checkInLabelsForKind(setupKindFromHealType(type));
 }
 
+/** Build full continuum labels from custom slider ends (+ optional mids). */
+export function checkInLabelsFromEnds(
+  left: string,
+  right: string,
+  mids?: [string, string, string] | null,
+): {
+  left: string;
+  right: string;
+  values: [string, string, string, string, string];
+} {
+  const L = left.trim() || "Struggling with it";
+  const R = right.trim() || "At peace with it";
+  const mid =
+    mids && mids.every((m) => m.trim())
+      ? ([mids[0].trim(), mids[1].trim(), mids[2].trim()] as [
+          string,
+          string,
+          string,
+        ])
+      : (["Still often", "Mixed", "Less often"] as [
+          string,
+          string,
+          string,
+        ]);
+  return {
+    left: L,
+    right: R,
+    values: [L, mid[0], mid[1], mid[2], R],
+  };
+}
+
 /** Carrying-it items always use the heavy/hold ends, whatever the kind. */
 export function checkInLabelsForItem(item: {
   type: HealType;
   sensitive?: boolean;
+  checkInLeft?: string | null;
+  checkInRight?: string | null;
+  checkInMids?: [string, string, string] | null;
 }): {
   left: string;
   right: string;
   values: [string, string, string, string, string];
 } {
   if (item.sensitive) return CARRYING_CHECKIN_LABELS;
+  const customL = item.checkInLeft?.trim();
+  const customR = item.checkInRight?.trim();
+  const mids = item.checkInMids ?? null;
+  if (customL || customR || mids) {
+    const base = checkInLabelsForHealType(item.type);
+    return checkInLabelsFromEnds(
+      customL || base.left,
+      customR || base.right,
+      mids ??
+        ([base.values[1], base.values[2], base.values[3]] as [
+          string,
+          string,
+          string,
+        ]),
+    );
+  }
   return checkInLabelsForHealType(item.type);
 }
 

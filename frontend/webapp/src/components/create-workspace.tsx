@@ -73,7 +73,6 @@ import { ChatPanelShell } from "@/components/chat-panel-shell";
 import { CommunityCategoryGrid } from "@/components/community-category-grid";
 import {
   DictationMicButton,
-  appendSpokenText,
 } from "@/components/dictation-mic-button";
 import {
   type MedimadeChatTurn,
@@ -610,10 +609,9 @@ function StyleIntakeField({
           />
           <DictationMicButton
             variant="inset"
-            onTranscript={(spoken) => {
-              const current = textareaRef.current?.value ?? value;
-              onChange(appendSpokenText(current, spoken));
-              textareaRef.current?.focus();
+            value={value}
+            onChange={(next) => {
+              onChange(next);
               requestAnimationFrame(() => syncTextareaHeight());
             }}
           />
@@ -6100,10 +6098,10 @@ export function CreateWorkspace({
               />
               <DictationMicButton
                 disabled={chatControlsDisabled || chatLoading || scriptLoading}
-                onTranscript={(spoken) => {
+                value={input}
+                onChange={(next) => {
                   stopIntroForComposer();
-                  setComposerInput(appendSpokenText(inputDraftRef.current || input, spoken));
-                  chatInputRef.current?.focus();
+                  setComposerInput(next);
                 }}
               />
               <button

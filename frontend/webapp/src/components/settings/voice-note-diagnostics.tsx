@@ -46,7 +46,7 @@ export function VoiceNoteDiagnosticsPanel() {
     try {
       await refreshAvail();
       const session = await startVoiceNoteSession({
-        onPartial: setPartial,
+        onPartial: (p) => setPartial(p.text || ""),
         onLevel: setLevel,
       });
       sessionRef.current = session;

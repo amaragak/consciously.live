@@ -8,6 +8,12 @@ import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import {
+  ensureHealItemColors,
+  nextHealItemColorId,
+  normalizeHealItemColorId,
+} from "@/lib/heal-item-colors";
+import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 import { contentTitleSlug, uniquifySlug } from "@/lib/readable-url";
 
 export type HealType =
@@ -162,7 +168,39 @@ export type HealSmallWin = {
   at: string;
   /** Set when the win came from ticking a next step. */
   fromActionId: string | null;
+  /**
+   * Set when the win came from completing a Finding entry
+   * (consciously-heal-finding-again).
+   */
+  fromFindingId: string | null;
   createdAt: string;
+};
+
+/** Unified “Finding the feelings again” entry (consciously-heal-finding-again). */
+export type HealFindingStatus = "to_try" | "worked" | "didnt_work";
+
+export type HealFindingEntry = {
+  id: string;
+  itemId: string;
+  text: string;
+  textOwn: string | null;
+  summary: string | null;
+  status: HealFindingStatus;
+  when: HealNextStepWhen;
+  destination: HealNextStepDestination | null;
+  trackerItemId: string | null;
+  trackerParentId: string | null;
+  createdAt: string;
+  doneAt: string | null;
+  sortOrder: number;
+  /**
+   * After ticking: show "Did it help?" (to_try) or "Which feelings?"
+   * (worked) inline — never a pop-up (consciously-heal-simplify-checkins).
+   * Was: feelings Yes/A bit/No check-in panel.
+   */
+  pendingCheckIn: boolean;
+  /** Quality ids this thing gives (set on Worked / when adding). */
+  feelingIds: string[];
 };
 
 export type HealLens = "kind" | "forgive" | "accept" | "gave";
@@ -360,7 +398,7 @@ export type HealItem = {
   write15Days: string[];
   /** Linked journal theme key (canonical). Drives change-card journal bars. */
   journalThemeKey: string | null;
-  /** Thought behind it — filled by find-thought chat. */
+  /** What you tell yourself about it — filled by find-thought / setup chat. */
   thoughtBehind: HealThoughtBehind | null;
   /** Setup chat transcript (Name-it / Update). */
   setupMessages: HealSetupMessage[];
@@ -410,6 +448,27 @@ export type HealItem = {
    * Optional line kept while resting (consciously-heal-let-it-rest).
    */
   restLine: string | null;
+  /**
+   * Custom mood slider ends (consciously-heal-edit-checkins).
+   * Null = use kind defaults from checkInLabelsForItem.
+   */
+  checkInLeft: string | null;
+  checkInRight: string | null;
+  /**
+   * Mid continuum labels (positions 2–4). Null = derive from kind / ends.
+   * (consciously-heal-test-fixes)
+   */
+  checkInMids: [string, string, string] | null;
+  /**
+   * True when the user edited slider labels in Details (skip one-shot regenerate).
+   * (consciously-heal-sliders-create-meditation)
+   */
+  checkInLabelsEditedByUser?: boolean;
+  /**
+   * Life-area colour preset for this item’s hero paisley
+   * (consciously-heal-item-colours-v2). Null until ensure/create assigns.
+   */
+  colorId: LifeAreaColorId | null;
 };
 
 export type HealEntry = {
@@ -467,7 +526,7 @@ export type HealStoreV1 = {
   checkins: HealCheckin[];
   /** Mood confirmations (Still right? → Yes). */
   moodConfirms: HealMoodConfirm[];
-  /** Per-quality check-ins after trying a fill-it idea. */
+  /** Per-quality check-ins after trying a fill-it idea / finding entry. */
   qualityCheckins: HealQualityCheckin[];
   /** User-set feeling states with dates (heal-item-page-v5). */
   qualityStateHistory: HealQualityStateChange[];
@@ -476,6 +535,11 @@ export type HealStoreV1 = {
   practiceRuns: HealPracticeRun[];
   /** Small wins (consciously-heal-small-wins-seed). */
   smallWins: HealSmallWin[];
+  /**
+   * Unified Finding the feelings again list
+   * (consciously-heal-finding-again). Replaces places + open next steps.
+   */
+  findingEntries: HealFindingEntry[];
   photos: Record<string, string>;
   shareWithChat: boolean;
   shareWithInsights: boolean;
@@ -502,6 +566,7 @@ function emptyStore(): HealStoreV1 {
     practiceDrafts: [],
     practiceRuns: [],
     smallWins: [],
+    findingEntries: [],
     photos: {},
     shareWithChat: false,
     shareWithInsights: false,
@@ -852,7 +917,31 @@ function normalizeItem(x: unknown): HealItem | null {
         : null,
     restLine: typeof o.restLine === "string" ? o.restLine : null,
     supportSexual: o.supportSexual === true ? true : undefined,
+    checkInLeft:
+      typeof o.checkInLeft === "string" && o.checkInLeft.trim()
+        ? o.checkInLeft.trim()
+        : null,
+    checkInRight:
+      typeof o.checkInRight === "string" && o.checkInRight.trim()
+        ? o.checkInRight.trim()
+        : null,
+    checkInMids: normalizeCheckInMids(o.checkInMids),
+    checkInLabelsEditedByUser:
+      o.checkInLabelsEditedByUser === true ? true : undefined,
+    colorId: normalizeHealItemColorId(o.colorId),
   };
+}
+
+function normalizeCheckInMids(
+  raw: unknown,
+): [string, string, string] | null {
+  if (!Array.isArray(raw) || raw.length < 3) return null;
+  const mids = raw
+    .slice(0, 3)
+    .map((x) => (typeof x === "string" ? x.trim() : ""))
+    .filter(Boolean);
+  if (mids.length !== 3) return null;
+  return [mids[0]!, mids[1]!, mids[2]!];
 }
 
 /** Short card line from full finding text — drops caveats (heal-item-page-v5). */
@@ -1156,7 +1245,51 @@ function normalizeSmallWin(x: unknown): HealSmallWin | null {
     text: o.text.trim(),
     at,
     fromActionId: typeof o.fromActionId === "string" ? o.fromActionId : null,
+    fromFindingId:
+      typeof o.fromFindingId === "string"
+        ? o.fromFindingId
+        : typeof o.fromActionId === "string"
+          ? o.fromActionId
+          : null,
     createdAt: typeof o.createdAt === "string" ? o.createdAt : at,
+  };
+}
+
+function normalizeFindingEntry(x: unknown): HealFindingEntry | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (
+    typeof o.id !== "string" ||
+    typeof o.itemId !== "string" ||
+    typeof o.text !== "string"
+  ) {
+    return null;
+  }
+  const statusRaw = typeof o.status === "string" ? o.status : "to_try";
+  const status: HealFindingStatus =
+    statusRaw === "worked" || statusRaw === "didnt_work" ? statusRaw : "to_try";
+  return {
+    id: o.id,
+    itemId: o.itemId,
+    text: o.text,
+    textOwn: typeof o.textOwn === "string" ? o.textOwn : null,
+    summary: typeof o.summary === "string" ? o.summary : null,
+    status,
+    when: o.when === "this_month" ? "this_month" : "this_week",
+    destination: normalizeDestination(o.destination),
+    trackerItemId: typeof o.trackerItemId === "string" ? o.trackerItemId : null,
+    trackerParentId:
+      typeof o.trackerParentId === "string" ? o.trackerParentId : null,
+    createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+    doneAt: typeof o.doneAt === "string" ? o.doneAt : null,
+    sortOrder:
+      typeof o.sortOrder === "number" && Number.isFinite(o.sortOrder)
+        ? o.sortOrder
+        : 0,
+    pendingCheckIn: o.pendingCheckIn === true,
+    feelingIds: Array.isArray(o.feelingIds)
+      ? o.feelingIds.filter((id): id is string => typeof id === "string")
+      : [],
   };
 }
 
@@ -1318,7 +1451,134 @@ function flattenDestToLifeArea(
   return { kind: "heal_only", lifeAreaId: null, trackerItemId: null };
 }
 
-function migrateHealStore(store: HealStoreV1): HealStoreV1 {
+function deriveFindingStatusFromCheckins(
+  store: HealStoreV1,
+  itemId: string,
+  ideaId: string,
+): HealFindingStatus {
+  const rows = qualityCheckinsForItem(store, itemId).filter(
+    (r) => r.ideaId === ideaId,
+  );
+  if (!rows.length) return "to_try";
+  const anyPositive = rows.some((r) =>
+    Object.values(r.answers).some((a) => a === "yes" || a === "a_bit"),
+  );
+  return anyPositive ? "worked" : "didnt_work";
+}
+
+/** One-time: places + open next steps → findingEntries (consciously-heal-finding-again). */
+function migrateFindingsFromLegacy(store: HealStoreV1): HealStoreV1 {
+  if ((store.findingEntries ?? []).length) return store;
+  const findingEntries: HealFindingEntry[] = [];
+  let smallWins = [...(store.smallWins ?? [])];
+  let sortBase = 0;
+
+  for (const item of store.items) {
+    for (const idea of item.fillItIdeas ?? []) {
+      const hasCheckins = qualityCheckinsForItem(store, item.id).some(
+        (r) => r.ideaId === idea.id,
+      );
+      let status: HealFindingStatus;
+      if (idea.kind === "to_try" && !hasCheckins) status = "to_try";
+      else if (!hasCheckins && idea.kind === "already") {
+        // Place without answers — treat as worked shell (has been in life).
+        status = "worked";
+      } else status = deriveFindingStatusFromCheckins(store, item.id, idea.id);
+      findingEntries.push({
+        id: idea.id,
+        itemId: item.id,
+        text: idea.text,
+        textOwn: idea.textOwn,
+        summary: idea.summary,
+        status,
+        when: "this_week",
+        destination: null,
+        trackerItemId: null,
+        trackerParentId: null,
+        createdAt: idea.createdAt,
+        doneAt: status === "to_try" ? null : idea.createdAt,
+        sortOrder: sortBase++,
+        pendingCheckIn: false,
+        feelingIds: [],
+      });
+    }
+
+    for (const action of store.actions.filter((a) => a.itemId === item.id)) {
+      if (!action.done) {
+        findingEntries.push({
+          id: action.id,
+          itemId: item.id,
+          text: action.text,
+          textOwn: action.textOwn,
+          summary: null,
+          status: "to_try",
+          when: action.when,
+          destination: action.destination,
+          trackerItemId: action.trackerItemId,
+          trackerParentId: action.trackerParentId,
+          createdAt: action.createdAt,
+          doneAt: null,
+          sortOrder: action.sortOrder,
+          pendingCheckIn: false,
+          feelingIds: [],
+        });
+        continue;
+      }
+      // Ticked next step with no finding check-in → small win only.
+      const hasQc = qualityCheckinsForItem(store, item.id).some(
+        (r) => r.ideaId === action.id,
+      );
+      if (hasQc) {
+        const status = deriveFindingStatusFromCheckins(
+          store,
+          item.id,
+          action.id,
+        );
+        findingEntries.push({
+          id: action.id,
+          itemId: item.id,
+          text: action.text,
+          textOwn: action.textOwn,
+          summary: null,
+          status,
+          when: action.when,
+          destination: action.destination,
+          trackerItemId: action.trackerItemId,
+          trackerParentId: action.trackerParentId,
+          createdAt: action.createdAt,
+          doneAt: action.doneAt,
+          sortOrder: action.sortOrder,
+          pendingCheckIn: false,
+          feelingIds: [],
+        });
+      } else {
+        const already = smallWins.some(
+          (w) =>
+            w.fromActionId === action.id || w.fromFindingId === action.id,
+        );
+        if (!already) {
+          const at = action.doneAt || action.createdAt;
+          smallWins.push({
+            id: newHealId("win"),
+            itemId: item.id,
+            text: (action.textOwn?.trim() || action.text).trim(),
+            at,
+            fromActionId: action.id,
+            fromFindingId: action.id,
+            createdAt: at,
+          });
+        }
+      }
+    }
+  }
+
+  return { ...store, findingEntries, smallWins };
+}
+
+function migrateHealStore(
+  store: HealStoreV1,
+  opts?: { migrateFindings?: boolean },
+): HealStoreV1 {
   let updates = [...store.updates];
   let views = [...store.views];
   const items = store.items.map((item) => {
@@ -1445,7 +1705,7 @@ function migrateHealStore(store: HealStoreV1): HealStoreV1 {
       trackerParentId: null,
     };
   });
-  return {
+  let next: HealStoreV1 = {
     ...store,
     items,
     actions,
@@ -1455,7 +1715,134 @@ function migrateHealStore(store: HealStoreV1): HealStoreV1 {
     qualityStateHistory,
     practiceDrafts: store.practiceDrafts ?? [],
     moodConfirms: store.moodConfirms ?? [],
+    findingEntries: store.findingEntries ?? [],
+    smallWins: (store.smallWins ?? []).map((w) => ({
+      ...w,
+      fromFindingId: w.fromFindingId ?? w.fromActionId ?? null,
+    })),
   };
+  if (opts?.migrateFindings) {
+    next = migrateFindingsFromLegacy(next);
+  }
+  next = backfillFindingFeelingsFromCheckins(next);
+  const colored = ensureHealItemColors(next.items);
+  if (colored !== next.items) {
+    next = { ...next, items: colored };
+  }
+  next = migrateConcreteSliderLabels(next);
+  return next;
+}
+
+/**
+ * One-shot: rewrite known abstract / old seed slider labels to concrete
+ * first-person feelings. Skips items the user edited in Details.
+ * (consciously-heal-sliders-create-meditation)
+ */
+function migrateConcreteSliderLabels(store: HealStoreV1): HealStoreV1 {
+  const byOldEnds: Record<
+    string,
+    { left: string; right: string; mids: [string, string, string] }
+  > = {
+    "Still hurts a lot||Moved on": {
+      left: "I'll never have love like that again",
+      right: "Ready to find that kind of love again",
+      mids: [
+        "I miss them most of the day",
+        "Some days I'm fine without them",
+        "I can picture loving someone again",
+      ],
+    },
+    "Doubting myself||Trusting myself": {
+      left: "I'm just playing at being a maker",
+      right: "I trust what I make is enough",
+      mids: [
+        "I second-guess every price and pitch",
+        "Some days I believe my work",
+        "I mostly trust myself to show up",
+      ],
+    },
+    "Overwhelmed by it||It has less hold on me": {
+      left: "The loss still knocks me flat",
+      right: "I can carry him without falling apart",
+      mids: [
+        "I still reach for the phone for him",
+        "Waves come, then I can breathe",
+        "Most days it has less hold on me",
+      ],
+    },
+    "Can't forgive myself||Understand why": {
+      left: "I ruin the good things",
+      right: "I can trust myself with people I love",
+      mids: [
+        "I still replay what I said",
+        "Some days I believe we're okay",
+        "I mostly forgive myself for it",
+      ],
+    },
+    "Can’t forgive myself||Understand why": {
+      left: "I ruin the good things",
+      right: "I can trust myself with people I love",
+      mids: [
+        "I still replay what I said",
+        "Some days I believe we're okay",
+        "I mostly forgive myself for it",
+      ],
+    },
+  };
+
+  let changed = false;
+  const items = store.items.map((item) => {
+    if (item.checkInLabelsEditedByUser) return item;
+    const left = item.checkInLeft?.trim() || "";
+    const right = item.checkInRight?.trim() || "";
+    if (!left || !right) return item;
+    const hit = byOldEnds[`${left}||${right}`];
+    if (!hit) return item;
+    if (
+      item.checkInLeft === hit.left &&
+      item.checkInRight === hit.right &&
+      item.checkInMids?.[0] === hit.mids[0] &&
+      item.checkInMids?.[1] === hit.mids[1] &&
+      item.checkInMids?.[2] === hit.mids[2]
+    ) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      checkInLeft: hit.left,
+      checkInRight: hit.right,
+      checkInMids: hit.mids,
+    };
+  });
+  return changed ? { ...store, items } : store;
+}
+
+/**
+ * From stored per-thing check-ins, set feelingIds to any Yes / A bit
+ * (consciously-heal-simplify-checkins). Only fills empty feelingIds.
+ */
+function backfillFindingFeelingsFromCheckins(store: HealStoreV1): HealStoreV1 {
+  const entries = store.findingEntries ?? [];
+  if (!entries.length) return store;
+  let changed = false;
+  const next = entries.map((e) => {
+    if ((e.feelingIds ?? []).length) return e;
+    const rows = qualityCheckinsForItem(store, e.itemId).filter(
+      (r) => r.ideaId === e.id,
+    );
+    if (!rows.length) return e;
+    const ids = new Set<string>();
+    for (const row of rows) {
+      for (const [qid, a] of Object.entries(row.answers)) {
+        if (a === "yes" || a === "a_bit") ids.add(qid);
+      }
+    }
+    if (!ids.size) return e;
+    changed = true;
+    return { ...e, feelingIds: [...ids] };
+  });
+  return changed ? { ...store, findingEntries: next } : store;
 }
 
 export function loadHealStore(): HealStoreV1 {
@@ -1538,11 +1925,32 @@ export function loadHealStore(): HealStoreV1 {
             .map(normalizeSmallWin)
             .filter((row): row is HealSmallWin => row != null && !!row.text)
         : [],
+      findingEntries: Array.isArray(parsed.findingEntries)
+        ? parsed.findingEntries
+            .map(normalizeFindingEntry)
+            .filter((row): row is HealFindingEntry => row != null)
+        : [],
       photos,
       shareWithChat: parsed.shareWithChat === true,
       shareWithInsights: parsed.shareWithInsights === true,
     };
-    return migrateHealStore(loaded);
+    const needsFindingMigrate = !Array.isArray(parsed.findingEntries);
+    const migrated = migrateHealStore(loaded, {
+      migrateFindings: needsFindingMigrate,
+    });
+    // Persist one-off colour assignment (consciously-heal-item-colour-order).
+    if (
+      migrated.items.some(
+        (item, i) => item.colorId !== loaded.items[i]?.colorId,
+      )
+    ) {
+      try {
+        writeAccountLocalStorage(LS_KEY, JSON.stringify(migrated));
+      } catch {
+        /* ignore */
+      }
+    }
+    return migrated;
   } catch {
     return emptyStore();
   }
@@ -1661,6 +2069,8 @@ export function createHealItem(
     journalThemeKey?: string | null;
     /** Carrying-it page (Chat Set it up). */
     sensitive?: boolean;
+    /** Hero colour (consciously-heal-item-colours-v2). */
+    colorId?: LifeAreaColorId | null;
   },
 ): HealStoreV1 {
   const createdAt = nowIso();
@@ -1733,6 +2143,12 @@ export function createHealItem(
       : null,
     hardDayLetterNotNowAt: null,
     restLine: null,
+    checkInLeft: null,
+    checkInRight: null,
+    checkInMids: null,
+    colorId:
+      normalizeHealItemColorId(input.colorId) ??
+      nextHealItemColorId(store.items),
   };
   return { ...store, photos, items: [item, ...store.items] };
 }
@@ -1771,6 +2187,34 @@ export function addHealLostFeeling(
   };
   return patchHealItem(store, itemId, {
     lostFeelings: [...(item.lostFeelings ?? []), row],
+  });
+}
+
+export function patchHealLostFeeling(
+  store: HealStoreV1,
+  itemId: string,
+  lostId: string,
+  text: string,
+): HealStoreV1 {
+  const item = healItemById(store, itemId);
+  const tidy = text.trim();
+  if (!item || !tidy) return store;
+  return patchHealItem(store, itemId, {
+    lostFeelings: (item.lostFeelings ?? []).map((row) =>
+      row.id === lostId ? { ...row, text: tidy } : row,
+    ),
+  });
+}
+
+export function removeHealLostFeeling(
+  store: HealStoreV1,
+  itemId: string,
+  lostId: string,
+): HealStoreV1 {
+  const item = healItemById(store, itemId);
+  if (!item) return store;
+  return patchHealItem(store, itemId, {
+    lostFeelings: (item.lostFeelings ?? []).filter((row) => row.id !== lostId),
   });
 }
 
@@ -2020,6 +2464,100 @@ export function setHealQualityFeelingState(
   return {
     ...store,
     qualityStateHistory: [row, ...(store.qualityStateHistory ?? [])],
+  };
+}
+
+/** Check-ins that answered a given feeling (consciously-heal-edit-checkins). */
+export function qualityCheckinCount(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+): number {
+  return qualityCheckinsForItem(store, itemId).filter(
+    (row) => row.answers[qualityId] != null,
+  ).length;
+}
+
+export function addHealQuality(
+  store: HealStoreV1,
+  itemId: string,
+  label: string,
+): HealStoreV1 {
+  const item = healItemById(store, itemId);
+  const tidy = label.trim();
+  if (!item || !tidy) return store;
+  if (item.qualities.length >= 8) return store;
+  const quality: HealQuality = {
+    id: newHealId("qual"),
+    label: tidy,
+    labelOwn: null,
+  };
+  return setHealItemQualities(store, itemId, [...item.qualities, quality]);
+}
+
+export function renameHealQuality(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+  label: string,
+  mode: "same" | "fresh",
+): HealStoreV1 {
+  const item = healItemById(store, itemId);
+  const tidy = label.trim();
+  if (!item || !tidy) return store;
+  let next = patchHealItem(store, itemId, {
+    qualities: item.qualities.map((q) =>
+      q.id === qualityId
+        ? {
+            ...q,
+            label: tidy,
+            labelOwn: item.useOwnWords ? tidy : null,
+          }
+        : q,
+    ),
+  });
+  if (mode === "fresh") {
+    next = clearHealQualityCheckins(next, itemId, qualityId);
+  }
+  return next;
+}
+
+export function removeHealQuality(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+): HealStoreV1 {
+  const item = healItemById(store, itemId);
+  if (!item) return store;
+  let next = patchHealItem(store, itemId, {
+    qualities: item.qualities.filter((q) => q.id !== qualityId),
+  });
+  next = clearHealQualityCheckins(next, itemId, qualityId);
+  next = {
+    ...next,
+    qualityStateHistory: (next.qualityStateHistory ?? []).filter(
+      (row) => !(row.itemId === itemId && row.qualityId === qualityId),
+    ),
+  };
+  return next;
+}
+
+/** Drop check-in answers for one feeling; leave other feelings' answers. */
+export function clearHealQualityCheckins(
+  store: HealStoreV1,
+  itemId: string,
+  qualityId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    qualityCheckins: (store.qualityCheckins ?? [])
+      .map((row) => {
+        if (row.itemId !== itemId || row.answers[qualityId] == null) return row;
+        const answers = { ...row.answers };
+        delete answers[qualityId];
+        return { ...row, answers };
+      })
+      .filter((row) => Object.keys(row.answers).length > 0 || row.note?.trim()),
   };
 }
 
@@ -2979,6 +3517,324 @@ export function smallWinsForItem(
     .sort((a, b) => b.at.localeCompare(a.at) || b.createdAt.localeCompare(a.createdAt));
 }
 
+export function smallWinsThisMonth(
+  store: HealStoreV1,
+  itemId: string,
+  now = new Date(),
+): HealSmallWin[] {
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  return smallWinsForItem(store, itemId).filter((w) => {
+    const d = new Date(w.at);
+    return d.getFullYear() === y && d.getMonth() === m;
+  });
+}
+
+export function findingEntriesForItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealFindingEntry[] {
+  return (store.findingEntries ?? [])
+    .filter((e) => e.itemId === itemId)
+    .slice()
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt));
+}
+
+export function findingEntryById(
+  store: HealStoreV1,
+  entryId: string,
+): HealFindingEntry | null {
+  return (store.findingEntries ?? []).find((e) => e.id === entryId) ?? null;
+}
+
+export function findingDisplayText(
+  entry: HealFindingEntry,
+  useOwnWords: boolean,
+): string {
+  if (useOwnWords && entry.textOwn?.trim()) return entry.textOwn.trim();
+  return entry.summary?.trim() || entry.text;
+}
+
+export function addHealFindingEntry(
+  store: HealStoreV1,
+  itemId: string,
+  input: {
+    text: string;
+    when?: HealNextStepWhen;
+    destination?: HealNextStepDestination | null;
+    status?: HealFindingStatus;
+    feelingIds?: string[];
+    createdAt?: string;
+  },
+): HealStoreV1 {
+  const tidy = input.text.trim();
+  if (!tidy) return store;
+  const siblings = findingEntriesForItem(store, itemId);
+  const status = input.status ?? "to_try";
+  const at = input.createdAt?.trim() || nowIso();
+  const entry: HealFindingEntry = {
+    id: newHealId("find"),
+    itemId,
+    text: tidy,
+    textOwn: null,
+    summary: null,
+    status,
+    when: input.when ?? "this_week",
+    destination: input.destination ?? null,
+    trackerItemId: null,
+    trackerParentId: null,
+    createdAt: at,
+    doneAt: status === "to_try" ? null : at,
+    sortOrder: siblings.length
+      ? Math.max(...siblings.map((s) => s.sortOrder)) + 1
+      : 0,
+    pendingCheckIn: false,
+    feelingIds: input.feelingIds?.filter(Boolean) ?? [],
+  };
+  return {
+    ...store,
+    findingEntries: [...(store.findingEntries ?? []), entry],
+  };
+}
+
+export function patchHealFindingEntry(
+  store: HealStoreV1,
+  entryId: string,
+  patch: Partial<
+    Pick<
+      HealFindingEntry,
+      | "text"
+      | "textOwn"
+      | "summary"
+      | "status"
+      | "when"
+      | "destination"
+      | "trackerItemId"
+      | "trackerParentId"
+      | "doneAt"
+      | "pendingCheckIn"
+      | "sortOrder"
+      | "feelingIds"
+    >
+  >,
+): HealStoreV1 {
+  return {
+    ...store,
+    findingEntries: (store.findingEntries ?? []).map((e) =>
+      e.id === entryId ? { ...e, ...patch } : e,
+    ),
+  };
+}
+
+export function deleteHealFindingEntry(
+  store: HealStoreV1,
+  entryId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    findingEntries: (store.findingEntries ?? []).filter((e) => e.id !== entryId),
+    qualityCheckins: (store.qualityCheckins ?? []).filter(
+      (r) => r.ideaId !== entryId,
+    ),
+    smallWins: (store.smallWins ?? []).filter(
+      (w) => w.fromFindingId !== entryId && w.fromActionId !== entryId,
+    ),
+  };
+}
+
+function upsertSmallWinFromFinding(
+  store: HealStoreV1,
+  entryId: string,
+  at: string,
+): HealStoreV1 {
+  const entry = findingEntryById(store, entryId);
+  if (!entry) return store;
+  const text = (entry.textOwn?.trim() || entry.text).trim();
+  if (!text) return store;
+  const existing = (store.smallWins ?? []).find(
+    (w) => w.fromFindingId === entryId || w.fromActionId === entryId,
+  );
+  if (existing) {
+    return {
+      ...store,
+      smallWins: (store.smallWins ?? []).map((w) =>
+        w.id === existing.id ? { ...w, text, at, fromFindingId: entryId } : w,
+      ),
+    };
+  }
+  const win: HealSmallWin = {
+    id: newHealId("win"),
+    itemId: entry.itemId,
+    text,
+    at,
+    fromActionId: null,
+    fromFindingId: entryId,
+    createdAt: nowIso(),
+  };
+  return { ...store, smallWins: [...(store.smallWins ?? []), win] };
+}
+
+/**
+ * Tick a To try entry. Leaves pendingCheckIn for "Did it help?"
+ * (consciously-heal-simplify-checkins). Counts as a small win.
+ */
+export function tickHealFindingEntry(
+  store: HealStoreV1,
+  entryId: string,
+): HealStoreV1 {
+  const entry = findingEntryById(store, entryId);
+  if (!entry || entry.status !== "to_try") return store;
+  const at = nowIso();
+  let next = patchHealFindingEntry(store, entryId, {
+    pendingCheckIn: true,
+    doneAt: at,
+  });
+  next = upsertSmallWinFromFinding(next, entryId, at);
+  return next;
+}
+
+/**
+ * Yes / No after ticking (consciously-heal-simplify-checkins).
+ * Yes → Worked + keep pending for feelings chips.
+ * No → Didn't work.
+ */
+export function answerHealFindingHelped(
+  store: HealStoreV1,
+  entryId: string,
+  helped: boolean,
+): HealStoreV1 {
+  const entry = findingEntryById(store, entryId);
+  if (!entry) return store;
+  const at = entry.doneAt || nowIso();
+  let next = patchHealFindingEntry(store, entryId, {
+    status: helped ? "worked" : "didnt_work",
+    pendingCheckIn: helped,
+    doneAt: at,
+  });
+  next = upsertSmallWinFromFinding(next, entryId, at);
+  return next;
+}
+
+/** Save which feelings a Worked entry gives; clear pending. */
+export function saveHealFindingFeelings(
+  store: HealStoreV1,
+  entryId: string,
+  feelingIds: string[],
+): HealStoreV1 {
+  return patchHealFindingEntry(store, entryId, {
+    feelingIds: feelingIds.filter(Boolean),
+    pendingCheckIn: false,
+  });
+}
+
+/** Skip feelings chips after Yes — keep Worked, clear pending. */
+export function skipHealFindingFeelings(
+  store: HealStoreV1,
+  entryId: string,
+): HealStoreV1 {
+  return patchHealFindingEntry(store, entryId, { pendingCheckIn: false });
+}
+
+/** @deprecated simplify-checkins — removed from UI; kept for older call sites. */
+export function skipHealFindingCheckIn(
+  store: HealStoreV1,
+  entryId: string,
+): HealStoreV1 {
+  /* Was: remove the entry after Skip on the feelings check-in panel. */
+  return skipHealFindingFeelings(store, entryId);
+}
+
+/** @deprecated simplify-checkins — use answerHealFindingHelped + saveHealFindingFeelings. */
+export function completeHealFindingCheckIn(
+  store: HealStoreV1,
+  entryId: string,
+  answers: Record<string, HealQualityAnswer>,
+  note?: string | null,
+): HealStoreV1 {
+  const entry = findingEntryById(store, entryId);
+  if (!entry) return store;
+  const anyPositive = Object.values(answers).some(
+    (a) => a === "yes" || a === "a_bit",
+  );
+  const feelingIds = Object.entries(answers)
+    .filter(([, a]) => a === "yes" || a === "a_bit")
+    .map(([id]) => id);
+  const at = entry.doneAt || nowIso();
+  /* Was: also write a qualityCheckin row. Keep writing for data continuity. */
+  let next = addHealQualityCheckin(store, {
+    itemId: entry.itemId,
+    ideaId: entryId,
+    answers,
+    note,
+  });
+  next = patchHealFindingEntry(next, entryId, {
+    status: anyPositive ? "worked" : "didnt_work",
+    pendingCheckIn: false,
+    doneAt: at,
+    feelingIds: anyPositive ? feelingIds : entry.feelingIds,
+  });
+  next = upsertSmallWinFromFinding(next, entryId, at);
+  return next;
+}
+
+/** Labels for feelings this entry gives (feelingIds, else legacy check-in). */
+export function findingBroughtBackLabels(
+  store: HealStoreV1,
+  item: HealItem,
+  entryId: string,
+): { labels: string[]; at: string | null } {
+  const entry = findingEntryById(store, entryId);
+  if (entry?.feelingIds?.length) {
+    const labels = item.qualities
+      .filter((q) => entry.feelingIds.includes(q.id))
+      .map((q) => qualityLabel(item, q));
+    return { labels, at: entry.doneAt || entry.createdAt };
+  }
+  /* Was: only from latest quality check-in Yes/A bit. */
+  const row = qualityCheckinsForItem(store, item.id).find(
+    (r) => r.ideaId === entryId,
+  );
+  if (!row) return { labels: [], at: entry?.doneAt ?? null };
+  const labels = item.qualities
+    .filter((q) => {
+      const a = row.answers[q.id];
+      return a === "yes" || a === "a_bit";
+    })
+    .map((q) => qualityLabel(item, q));
+  return { labels, at: row.createdAt };
+}
+
+/** True when the mood slider head should look unfilled (>3 days since set). */
+export function moodSliderHeadHollow(
+  lastSetAt: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!lastSetAt) return true;
+  const t = Date.parse(lastSetAt);
+  if (!Number.isFinite(t)) return true;
+  return now - t > 3 * 86400000;
+}
+
+/**
+ * Caption under compact mood: "Set …" for 3 days, then "No change since …"
+ * (consciously-heal-simplify-checkins).
+ */
+export function moodHoldCaption(
+  iso: string | null | undefined,
+  now = new Date(),
+): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  if (now.getTime() - t > 3 * 86400000) {
+    const d = new Date(iso);
+    const day = d.getDate();
+    const month = d.toLocaleDateString(undefined, { month: "short" });
+    return `No change since ${day} ${month}`;
+  }
+  return moodSetDateLabel(iso, now);
+}
+
 export function addHealSmallWin(
   store: HealStoreV1,
   itemId: string,
@@ -2991,6 +3847,7 @@ export function addHealSmallWin(
     text: text.trim(),
     at,
     fromActionId: null,
+    fromFindingId: null,
     createdAt: nowIso(),
   };
   return {
@@ -3067,6 +3924,7 @@ function upsertSmallWinFromAction(
     text,
     at,
     fromActionId: actionId,
+    fromFindingId: actionId,
     createdAt: nowIso(),
   };
   return { ...store, smallWins: [...(store.smallWins ?? []), win] };

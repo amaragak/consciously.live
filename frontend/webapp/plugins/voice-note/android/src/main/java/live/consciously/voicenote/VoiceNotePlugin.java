@@ -250,11 +250,15 @@ public class VoiceNotePlugin extends Plugin {
     }
 
     private void emitPartial() {
-        String live = committed.length() == 0
-            ? partial
-            : (partial.isEmpty() ? committed.toString() : committed + " " + partial);
+        String committedText = committed.toString().trim();
+        String interimText = partial == null ? "" : partial.trim();
+        String live = committedText.isEmpty()
+            ? interimText
+            : (interimText.isEmpty() ? committedText : committedText + " " + interimText);
         JSObject ev = new JSObject();
         ev.put("text", live);
+        ev.put("committed", committedText);
+        ev.put("interim", interimText);
         notifyListeners("partial", ev);
     }
 

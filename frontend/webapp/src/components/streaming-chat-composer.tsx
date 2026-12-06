@@ -1,9 +1,11 @@
 /**
  * Shared Story / Shape / Chat composer: auto-grow field, live VoiceNote
- * dictation (waveform + ✕ / ■ / ↑), send.
+ * dictation (strip + streaming words), send.
  *
  * `variant="card"` — tall rounded card (Story / Shape / Chat default).
  * `variant="pill"` — one white pill: field + mic + send on one row.
+ *
+ * Recording strip shared with Heal setup form (consciously-heal-form-dictation).
  */
 
 import {
@@ -14,8 +16,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ArrowUp, Mic, Square, X } from "lucide-react";
-import { DictationWaveform } from "@/components/dictation-waveform";
+import { AlertCircle, ArrowUp, Mic } from "lucide-react";
+import { DictationRecordingStrip } from "@/components/dictation-recording-strip";
 import { useStoryChatDictation } from "@/hooks/use-story-chat-dictation";
 
 const CARD =
@@ -23,12 +25,6 @@ const CARD =
 /** Fixed radius — `rounded-full` balloons into stadium ends as the field grows. */
 const PILL =
   "rounded-[22px] border border-border bg-card shadow-[0_4px_18px_rgb(0_0_0_/_0.08)]";
-
-function formatClock(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 export type StreamingChatComposerProps = {
   value: string;
@@ -52,6 +48,36 @@ export type StreamingChatComposerProps = {
   /** `card` = tall field + actions below. `pill` = one-row field + mic + send. */
   variant?: "card" | "pill";
 };
+
+function StreamingText({
+  dict,
+  placeholder,
+}: {
+  dict: ReturnType<typeof useStoryChatDictation>;
+  placeholder?: string;
+}) {
+  return (
+    <div
+      className="min-h-[24px] w-full whitespace-pre-wrap break-words text-[15px] leading-relaxed"
+      aria-live="polite"
+    >
+      {dict.baseText ? (
+        <span className="text-foreground">{dict.baseText}</span>
+      ) : null}
+      {dict.baseText && dict.lockedSpoken ? " " : null}
+      {dict.lockedSpoken ? (
+        <span className="text-foreground">{dict.lockedSpoken}</span>
+      ) : null}
+      {(dict.baseText || dict.lockedSpoken) && dict.interimSpoken ? " " : null}
+      {dict.interimSpoken ? (
+        <span className="text-muted">{dict.interimSpoken}</span>
+      ) : null}
+      {!dict.baseText && !dict.lockedSpoken && !dict.interimSpoken ? (
+        <span className="text-muted">{placeholder ?? "Listening…"}</span>
+      ) : null}
+    </div>
+  );
+}
 
 export function StreamingChatComposer({
   value,
@@ -81,11 +107,8 @@ export function StreamingChatComposer({
     [inputRef],
   );
 
-  const fieldValue =
-    dict.recording || dict.busy ? dict.liveText : value;
-  const showTranscribing =
-    dict.busy && dict.hint === "Transcribing…" && !dict.liveText.trim();
-  const locked = dict.recording || dict.busy;
+  const live = dict.recording || dict.busy;
+  const fieldValue = live ? dict.liveText : value;
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -97,59 +120,66 @@ export function StreamingChatComposer({
   }, [dict.recording, dict.busy]);
 
   useEffect(() => {
-    if (dict.recording) onChangeRef.current(dict.liveText);
-  }, [dict.recording, dict.liveText]);
+    if (dict.recording || dict.busy) onChangeRef.current(dict.liveText);
+  }, [dict.recording, dict.busy, dict.liveText]);
 
   useLayoutEffect(() => {
     const el = localInputRef.current;
-    if (!el) return;
+    if (!el || live) return;
     el.style.height = "auto";
     const min = pill ? 24 : 40;
     const max = pill ? 72 : 144;
     el.style.height = `${Math.min(max, Math.max(min, el.scrollHeight))}px`;
-  }, [fieldValue, showTranscribing, locked, pill]);
+  }, [fieldValue, live, pill]);
 
   const startMic = async () => {
     if (busy || disabled || dict.busy) return;
+    localInputRef.current?.blur();
     await dict.start(value);
-  };
-
-  const onCancelDictation = async () => {
-    const restored = await dict.cancel();
-    onChange(restored);
   };
 
   const onStopDictation = async () => {
     const text = await dict.stop();
     onChange(text);
-  };
-
-  const onSendDictation = async () => {
-    const text = await dict.stopAndSend();
-    if (!text?.trim()) return;
-    onChange("");
-    onSend(text);
+    queueMicrotask(() => {
+      const el = localInputRef.current;
+      if (!el) return;
+      el.focus();
+      const n = el.value.length;
+      el.setSelectionRange(n, n);
+    });
   };
 
   const sendTyped = () => {
     const t = value.trim();
-    if (!t || busy || disabled || locked) return;
+    if (!t || busy || disabled || live) return;
     onChange("");
     onSend(t);
   };
 
+  const dictError =
+    dict.hint &&
+    (/microphone|Couldn't|Settings|catch anything/i.test(dict.hint)
+      ? dict.hint
+      : null);
   const statusLine =
-    status || dict.hint ? (
+    status || dictError || (dict.hint && !live ? dict.hint : null) ? (
       <p
-        className={`px-2 text-xs ${
-          statusTone === "danger" ||
-          (dict.hint && /fail|error|Could|No speech/i.test(dict.hint))
+        className={`mt-1.5 flex items-start gap-1.5 px-2 text-xs ${
+          statusTone === "danger" || dictError
             ? "text-danger"
             : "text-muted"
         }`}
-        role={statusTone === "danger" ? "alert" : "status"}
+        role={statusTone === "danger" || dictError ? "alert" : "status"}
       >
-        {status || dict.hint}
+        {dictError ? (
+          <AlertCircle
+            className="mt-0.5 size-3.5 shrink-0"
+            strokeWidth={2}
+            aria-hidden
+          />
+        ) : null}
+        {status || dictError || dict.hint}
       </p>
     ) : null;
 
@@ -158,72 +188,41 @@ export function StreamingChatComposer({
       <div ref={containerRef} className={`min-w-0 ${className}`}>
         {above}
         <div
-          className={`${PILL} flex min-w-0 items-end gap-1 py-1.5 pl-4 pr-1.5`}
+          className={`${PILL} flex min-w-0 flex-col gap-1.5 px-3 py-1.5 ${
+            live ? "pb-2" : "pl-4 pr-1.5"
+          }`}
         >
-          {dict.recording ? (
+          {live ? (
             <>
-              <button
-                type="button"
-                aria-label="Cancel dictation"
-                onClick={() => void onCancelDictation()}
-                className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground/80 hover:bg-card"
-              >
-                <X className="h-4 w-4" strokeWidth={2.25} />
-              </button>
-              <DictationWaveform
-                bars={dict.bars}
-                recording={dict.recording}
-                mode={dict.levelMode}
-              />
-              <div className="mb-0.5 flex shrink-0 items-center gap-1.5">
-                <span className="font-ui w-8 text-right text-xs tabular-nums leading-none text-muted">
-                  {formatClock(dict.seconds)}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Stop recording"
-                  onClick={() => void onStopDictation()}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-danger text-white"
-                >
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Send"
-                  disabled={dict.busy}
-                  onClick={() => void onSendDictation()}
-                  className="accent-fill-gradient flex h-9 w-9 items-center justify-center rounded-full text-on-accent disabled:opacity-40"
-                >
-                  <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
-                </button>
+              <div className="px-1 py-1.5">
+                <StreamingText dict={dict} placeholder="Listening…" />
+              </div>
+              <div className="border-t border-border/70 px-0.5">
+                <DictationRecordingStrip
+                  bars={dict.bars}
+                  recording={dict.recording}
+                  busy={dict.busy}
+                  seconds={dict.seconds}
+                  levelMode={dict.levelMode}
+                  onStop={() => void onStopDictation()}
+                />
               </div>
             </>
           ) : (
-            <>
+            <div className="flex min-w-0 items-end gap-1">
               <textarea
                 ref={setInputRef}
                 rows={1}
-                value={showTranscribing ? "" : fieldValue}
+                value={fieldValue}
                 disabled={busy || disabled}
-                readOnly={locked}
-                onChange={(e) => {
-                  if (locked) return;
-                  onChange(e.target.value);
-                }}
+                onChange={(e) => onChange(e.target.value)}
                 onKeyDown={(e) => {
-                  if (locked) return;
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     sendTyped();
                   }
                 }}
-                placeholder={
-                  showTranscribing
-                    ? "Transcribing…"
-                    : dict.busy
-                      ? "Listening…"
-                      : placeholder
-                }
+                placeholder={placeholder}
                 className="max-h-[72px] min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted"
               />
               <button
@@ -231,7 +230,7 @@ export function StreamingChatComposer({
                 aria-label="Dictate"
                 disabled={busy || disabled || dict.busy}
                 onClick={() => void startMic()}
-                className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
+                className="mb-0.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
               >
                 <Mic className="h-5 w-5" />
               </button>
@@ -240,14 +239,14 @@ export function StreamingChatComposer({
                 aria-label="Send"
                 disabled={!value.trim() || busy || disabled || dict.busy}
                 onClick={sendTyped}
-                className="accent-fill-gradient mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-accent disabled:opacity-40"
+                className="accent-fill-gradient mb-0.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-accent disabled:opacity-40"
               >
                 <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
               </button>
-            </>
+            </div>
           )}
         </div>
-        {statusLine ? <div className="mt-1.5">{statusLine}</div> : null}
+        {statusLine}
       </div>
     );
   }
@@ -258,92 +257,60 @@ export function StreamingChatComposer({
       className={`${CARD} flex min-w-0 flex-col gap-1.5 p-2.5 ${className}`}
     >
       {above}
-      <textarea
-        ref={setInputRef}
-        rows={1}
-        value={showTranscribing ? "" : fieldValue}
-        disabled={busy || disabled}
-        readOnly={locked}
-        onChange={(e) => {
-          if (locked) return;
-          onChange(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (locked) return;
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            sendTyped();
-          }
-        }}
-        placeholder={
-          showTranscribing
-            ? "Transcribing…"
-            : dict.recording
-              ? "Listening…"
-              : placeholder
-        }
-        className="max-h-[144px] min-h-[40px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted"
-      />
-
-      {dict.recording ? (
-        <div className="flex min-w-0 items-center gap-1.5 px-0.5 pb-0.5">
-          <button
-            type="button"
-            aria-label="Cancel dictation"
-            onClick={() => void onCancelDictation()}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground/80 hover:bg-card"
-          >
-            <X className="h-4 w-4" strokeWidth={2.25} />
-          </button>
-          <DictationWaveform
-            bars={dict.bars}
-            recording={dict.recording}
-            mode={dict.levelMode}
+      {live ? (
+        <>
+          <div className="px-2 py-2">
+            <StreamingText dict={dict} placeholder="Listening…" />
+          </div>
+          <div className="border-t border-border/70 px-0.5">
+            <DictationRecordingStrip
+              bars={dict.bars}
+              recording={dict.recording}
+              busy={dict.busy}
+              seconds={dict.seconds}
+              levelMode={dict.levelMode}
+              onStop={() => void onStopDictation()}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          <textarea
+            ref={setInputRef}
+            rows={1}
+            value={fieldValue}
+            disabled={busy || disabled}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendTyped();
+              }
+            }}
+            placeholder={placeholder}
+            className="max-h-[144px] min-h-[40px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted"
           />
-          <div className="flex shrink-0 items-center gap-1.5">
-            <span className="font-ui w-8 text-right text-xs tabular-nums leading-none text-muted">
-              {formatClock(dict.seconds)}
-            </span>
+          <div className="flex items-center justify-end gap-1.5 px-0.5">
             <button
               type="button"
-              aria-label="Stop recording"
-              onClick={() => void onStopDictation()}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-danger text-white"
+              aria-label="Dictate"
+              disabled={busy || disabled || dict.busy}
+              onClick={() => void startMic()}
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
             >
-              <Square className="h-3.5 w-3.5 fill-current" />
+              <Mic className="h-5 w-5" />
             </button>
             <button
               type="button"
               aria-label="Send"
-              disabled={dict.busy}
-              onClick={() => void onSendDictation()}
-              className="accent-fill-gradient flex h-9 w-9 items-center justify-center rounded-full text-on-accent disabled:opacity-40"
+              disabled={!value.trim() || busy || disabled || dict.busy}
+              onClick={sendTyped}
+              className="accent-fill-gradient flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-accent disabled:opacity-40"
             >
               <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="flex items-center justify-end gap-1.5 px-0.5">
-          <button
-            type="button"
-            aria-label="Dictate"
-            disabled={busy || disabled || dict.busy}
-            onClick={() => void startMic()}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
-          >
-            <Mic className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Send"
-            disabled={!value.trim() || busy || disabled || dict.busy}
-            onClick={sendTyped}
-            className="accent-fill-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-on-accent disabled:opacity-40"
-          >
-            <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
-          </button>
-        </div>
+        </>
       )}
 
       {statusLine}

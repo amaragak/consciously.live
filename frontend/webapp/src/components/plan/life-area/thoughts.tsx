@@ -219,9 +219,8 @@ export function LifeAreaThoughts({ dream, onPatch, onRefresh }: Props) {
             ))}
             <DictationMicButton
               variant="inset"
-              onTranscript={(spoken) =>
-                setDraft((prev) => (prev ? `${prev} ${spoken}` : spoken))
-              }
+              value={draft}
+              onChange={setDraft}
             />
             <button
               type="button"

@@ -3,10 +3,13 @@
  * (consciously-heal-item-page-v2 / v5).
  */
 
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HEAL_OUTLINE, HEAL_PRIMARY } from "@/components/heal/heal-bits";
-import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
+// Was: HealHeroDetailsPill (consciously-heal-hero-colour-edit → colour + Edit).
+// import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
+import { HealHeroColourEditButtons } from "@/components/heal/heal-hero-colour-edit";
+import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 // Was: HealThoughtCard for HealWhatYouSaidPage.
 import { HealMoodHoldSlider } from "@/components/heal/heal-feel-slider";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
@@ -17,6 +20,18 @@ import {
   HEAL_GUIDED_PRACTICES,
   type HealGuidedPracticeId,
 } from "@/lib/heal-deeper";
+import {
+  feelingCheckinHint,
+  feelingCheckinMetaForIdea,
+  formatFeelingAnswer,
+  formatInsightDay,
+  latestFeelingAnswersForIdea,
+} from "@/lib/heal-insights";
+import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 import {
   actionsForItem,
   checkinsForItem,
@@ -151,22 +166,121 @@ const STATE_DESC: Record<QualityFeelingState, string> = {
   back: "It has a real place again",
 };
 
+const FEELING_STATE_OPTIONS: QualityFeelingState[] = [
+  "not_yet",
+  "coming_back",
+  "back",
+];
+
+/** Anchored chip dropdown — picks save immediately (test-fixes). */
+function HealFeelingStateChip({
+  state,
+  onSelect,
+}: {
+  state: QualityFeelingState;
+  onSelect: (next: QualityFeelingState) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent | PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-[rgb(243_237_226_/_0.22)] bg-[rgb(243_237_226_/_0.08)] py-1 pl-2.5 pr-1.5 text-[13px] font-medium ${STATE_TEXT[state]}`}
+      >
+        {STATE_LABEL[state]}
+        <ChevronDown
+          className="size-3.5 opacity-80"
+          strokeWidth={2}
+          aria-hidden
+        />
+      </button>
+      {open ? (
+        <ul
+          role="listbox"
+          className="absolute right-0 top-[calc(100%+6px)] z-40 min-w-[220px] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-[0_8px_28px_rgb(15_27_45_/_0.18)]"
+        >
+          {FEELING_STATE_OPTIONS.map((opt) => {
+            const on = opt === state;
+            return (
+              <li key={opt} role="option" aria-selected={on}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    if (opt !== state) onSelect(opt);
+                  }}
+                  className="flex w-full cursor-pointer items-start gap-2.5 px-3 py-2.5 text-left hover:bg-[rgb(15_27_45_/_0.04)]"
+                >
+                  <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
+                    {on ? (
+                      <Check
+                        className="size-3.5 text-accent-strong"
+                        strokeWidth={2.5}
+                        aria-hidden
+                      />
+                    ) : null}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-semibold text-foreground">
+                      {STATE_LABEL[opt]}
+                    </span>
+                    <span className="mt-0.5 block text-[12px] text-muted">
+                      {STATE_DESC[opt]}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function HealItemHeroCard({
   store,
   item,
   score,
   onCheckIn,
   onConfirmMood,
-  onEditFeelingState,
+  onSetFeelingState,
   onOpenDetails,
+  onColorChange,
 }: {
   store: HealStoreV1;
   item: HealItem;
   score: number | null;
   onCheckIn: (score: number) => void;
   onConfirmMood: () => void;
-  onEditFeelingState: (quality: HealQuality) => void;
+  /** Save feeling state immediately from the chip dropdown. */
+  onSetFeelingState: (
+    quality: HealQuality,
+    state: QualityFeelingState,
+  ) => void;
   onOpenDetails: () => void;
+  onColorChange: (id: LifeAreaColorId) => void;
 }) {
   const rows = qualityStates(store, item);
   const lastChangeAt = latestCheckin(store, item.id)?.createdAt ?? null;
@@ -175,11 +289,22 @@ export function HealItemHeroCard({
 
   return (
     <section
-      className="relative overflow-hidden rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-      style={{ backgroundColor: "#1E232E" }}
+      className="relative min-w-0 max-w-full overflow-visible rounded-[18px] text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
+      style={{
+        backgroundColor: healItemHeroBase(item.colorId),
+        backgroundImage: healItemHeroGradient(item.colorId),
+      }}
     >
-      <div className="navy-paisley-plate" aria-hidden />
-      <div className="relative">
+      {/* Was: navy-paisley-plate + healItemPaisleyUrl
+          (consciously-heal-item-hero-flat → flat colour gradient).
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[18px]"
+        aria-hidden
+      >
+        <div className="navy-paisley-plate" style={{ backgroundImage: `url(…)` }} />
+      </div>
+      */}
+      <div className="relative p-5">
         <div className="flex items-center justify-between gap-2">
           <p
             className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
@@ -187,8 +312,13 @@ export function HealItemHeroCard({
           >
             {itemEyebrow(item)}
           </p>
-          {/* Was: plain "Details" text link (consciously-heal-let-it-rest → pill). */}
-          <HealHeroDetailsPill onClick={onOpenDetails} />
+          {/* Was: plain "Details" text link → HealHeroDetailsPill
+              (consciously-heal-hero-colour-edit → colour + Edit). */}
+          <HealHeroColourEditButtons
+            item={item}
+            onEdit={onOpenDetails}
+            onColorChange={onColorChange}
+          />
         </div>
         <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
           {item.title}
@@ -197,35 +327,35 @@ export function HealItemHeroCard({
         {rows.length ? (
           <div className="mt-5">
             <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
-              The feelings to find again
+              {item.type === "pattern"
+                ? "How you'd like to meet it"
+                : "The feelings to find again"}
             </p>
             <ul className="mt-3 space-y-2.5">
-              {rows.map(({ quality, state }) => (
-                <li
-                  key={quality.id}
-                  className="flex items-center gap-2.5 text-[15px] leading-snug"
-                >
-                  <span
-                    className={`size-2 shrink-0 rounded-full ${STATE_DOT[state]}`}
-                    aria-hidden
-                  />
-                  <span className="min-w-0 flex-1 break-words">
-                    {qualityLabel(item, quality)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onEditFeelingState(quality)}
-                    className={`inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-[rgb(243_237_226_/_0.22)] bg-[rgb(243_237_226_/_0.08)] py-1 pl-2.5 pr-1.5 text-[13px] font-medium ${STATE_TEXT[state]}`}
+              {rows.map(({ quality, state }) => {
+                /* Was: feelingCheckinHint under the name (edit-checkins).
+                const hint = feelingCheckinHint(…);
+                */
+                void feelingCheckinHint;
+                return (
+                  <li
+                    key={quality.id}
+                    className="flex items-start gap-2.5 text-[15px] leading-snug"
                   >
-                    {STATE_LABEL[state]}
-                    <ChevronDown
-                      className="size-3.5 opacity-80"
-                      strokeWidth={2}
+                    <span
+                      className={`mt-1.5 size-2 shrink-0 rounded-full ${STATE_DOT[state]}`}
                       aria-hidden
                     />
-                  </button>
-                </li>
-              ))}
+                    <span className="min-w-0 flex-1 break-words">
+                      <span className="block">{qualityLabel(item, quality)}</span>
+                    </span>
+                    <HealFeelingStateChip
+                      state={state}
+                      onSelect={(next) => onSetFeelingState(quality, next)}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ) : null}
@@ -236,9 +366,11 @@ export function HealItemHeroCard({
           <HealMoodHoldSlider
             score={score}
             setDateLabel={setDate}
+            lastSetAt={lastChangeAt}
             showStillRight={stillRight}
             onCommit={onCheckIn}
             onConfirmStillRight={onConfirmMood}
+            item={item}
             healType={item.type}
             dark
           />
@@ -248,6 +380,7 @@ export function HealItemHeroCard({
   );
 }
 
+/** @deprecated Chip dropdown saves immediately (consciously-heal-test-fixes). */
 export function HealFeelingStateSheet({
   open,
   qualityName,
@@ -263,71 +396,32 @@ export function HealFeelingStateSheet({
   onClose: () => void;
   onSave: () => void;
 }) {
+  void open;
+  void qualityName;
+  void value;
+  void onChange;
+  void onClose;
+  void onSave;
+  return null;
+  /* Was: bottom sheet "How much is this feeling back in your life?" + Save.
   const options: QualityFeelingState[] = ["not_yet", "coming_back", "back"];
   return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={qualityName}
-      top={140}
-      footer={
-        <button type="button" className={HEAL_PRIMARY} onClick={onSave}>
-          Save
-        </button>
-      }
-    >
-      <div className="flex flex-col gap-3 px-1 pb-2">
-        <p className="text-[15px] leading-snug text-foreground">
-          How much is this feeling back in your life?
-        </p>
-        <ul className="space-y-2">
-          {options.map((opt) => {
-            const on = value === opt;
-            return (
-              <li key={opt}>
-                <button
-                  type="button"
-                  onClick={() => onChange(opt)}
-                  className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 text-left ${
-                    on
-                      ? "border-[#C8A46A] bg-[rgb(200_164_106_/_0.12)]"
-                      : "border-border bg-card"
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border ${
-                      on ? "border-[#C8A46A]" : "border-border"
-                    }`}
-                    aria-hidden
-                  >
-                    {on ? (
-                      <span className="size-2 rounded-full bg-[#C8A46A]" />
-                    ) : null}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-semibold text-foreground">
-                      {STATE_LABEL[opt]}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-muted">
-                      {STATE_DESC[opt]}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+    <BottomSheet open={open} onClose={onClose} title={qualityName} top={140}
+      footer={<button type="button" className={HEAL_PRIMARY} onClick={onSave}>Save</button>}>
+      …
     </BottomSheet>
   );
+  */
 }
 
 export function HealFindingsCard({
+  store,
   item,
   onAdd,
   onTried,
   onHowsItBeen,
 }: {
+  store: HealStoreV1;
   item: HealItem;
   onAdd: () => void;
   onTried: (idea: HealFillItIdea) => void;
@@ -336,14 +430,17 @@ export function HealFindingsCard({
   const show =
     item.fillItIdeas.length > 0 ||
     item.type === "regret" ||
-    item.type === "grief";
+    item.type === "grief" ||
+    item.type === "pattern";
   if (!show) return null;
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
       <div className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 truncate text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
-          Good feelings found again in
+          {item.type === "pattern"
+            ? "Times it went differently"
+            : "Good feelings found again in"}
         </h2>
         <button
           type="button"
@@ -362,11 +459,53 @@ export function HealFindingsCard({
                 : idea.text;
             const summary = idea.summary?.trim() || full;
             const already = idea.kind !== "to_try";
+            const answers = latestFeelingAnswersForIdea(
+              store,
+              item.id,
+              idea.id,
+            );
+            const meta = feelingCheckinMetaForIdea(store, item.id, idea.id);
+            const chips = item.qualities
+              .map((q) => {
+                const a = answers[q.id];
+                if (!a) return null;
+                return {
+                  id: q.id,
+                  label: qualityLabel(item, q),
+                  answer: formatFeelingAnswer(a),
+                };
+              })
+              .filter(Boolean) as Array<{
+              id: string;
+              label: string;
+              answer: string;
+            }>;
             return (
               <li key={idea.id}>
                 <p className="whitespace-pre-wrap break-words text-[15px] leading-snug text-foreground">
                   {summary}
                 </p>
+                {chips.length ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {chips.map((chip) => (
+                      <span
+                        key={chip.id}
+                        className="inline-flex items-center gap-1 rounded-full bg-[rgb(15_27_45_/_0.06)] px-2.5 py-1 text-[12px] text-foreground"
+                      >
+                        {chip.label}{" "}
+                        <span className="font-semibold text-accent-strong">
+                          {chip.answer}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {meta.count > 0 && meta.lastAt ? (
+                  <p className="mt-1.5 text-[13px] text-muted">
+                    Last check-in {formatInsightDay(meta.lastAt)} · {meta.count}{" "}
+                    in all
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className={`${HEAL_OUTLINE} mt-2`}
@@ -481,10 +620,14 @@ export function HealOneThingNextCard({
     onPrimary = () => onDidStep(pick.step);
   } else {
     const def = HEAL_GUIDED_PRACTICES.find((p) => p.id === pick.practiceId);
+    const practiceName =
+      pick.practiceId === "then_and_now" && item.type === "pattern"
+        ? "Before it starts"
+        : (def?.name ?? "Practice");
     eyebrow = "A practice";
     body = (
       <p className="mt-2 text-[16px] leading-snug text-foreground">
-        {def?.name ?? "Practice"} suggested
+        {practiceName} suggested
       </p>
     );
     primaryLabel = "Start";
@@ -613,7 +756,7 @@ export function HealItemNavRows({
         </section>
       ) : (
         <section className="rounded-2xl border border-border bg-card px-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-          <Row label="What you said" meta="Add the thought behind it" onClick={onOpenSaid} />
+          <Row label="What you said" meta="Add what you tell yourself about it" onClick={onOpenSaid} />
         </section>
       )}
       */}
@@ -696,7 +839,8 @@ export function HealSomethingElseSheet({
             ["Next steps", onSteps],
             ["Practices", onPractice],
             /* Was: ["What you said", onSaid] */
-            ["Details", onDetails],
+            /* Was: ["Details", onDetails] */
+            ["Edit", onDetails],
           ] as const
         ).map(([label, fn]) => (
           <button

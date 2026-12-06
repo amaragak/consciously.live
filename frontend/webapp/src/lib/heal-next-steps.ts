@@ -6,10 +6,14 @@ import {
   actionsForItem,
   addHealActions,
   completeHealNextStep,
+  findingEntriesForItem,
   loadHealStore,
   patchHealAction,
+  patchHealFindingEntry,
   saveHealStore,
+  tickHealFindingEntry,
   type HealAction,
+  type HealFindingEntry,
   type HealItem,
   type HealNextStepDestination,
   type HealNextStepWhen,
@@ -50,7 +54,7 @@ export function whenLabel(when: HealNextStepWhen | null | undefined): string {
 /** Resolve effective destination for a step (per-step override or item default). */
 export function resolveStepDestination(
   item: HealItem,
-  step: HealAction,
+  step: Pick<HealAction, "destination"> | Pick<HealFindingEntry, "destination">,
 ): HealNextStepDestination {
   if (step.destination) return normalizeDestinationToLifeArea(step.destination);
   if (item.nextStepsGoTo) return normalizeDestinationToLifeArea(item.nextStepsGoTo);
@@ -185,12 +189,46 @@ function destinationsEqual(
   return aa.kind === bb.kind && aa.lifeAreaId === bb.lifeAreaId;
 }
 
-/** Create/update tracker rows for steps that go to a life area (top-level). */
+/** Create/update tracker rows for To try finding entries (and legacy actions). */
 export function syncNextStepsToTracker(
   heal: HealStoreV1,
   item: HealItem,
 ): HealStoreV1 {
-  const steps = actionsForItem(heal, item.id);
+  const findings = findingEntriesForItem(heal, item.id).filter(
+    (e) => e.status === "to_try",
+  );
+  /* Was: sync actionsForItem only (consciously-heal-finding-again → findings). */
+  const legacySteps = findings.length
+    ? []
+    : actionsForItem(heal, item.id).filter((s) => !s.done);
+  const steps: Array<{
+    id: string;
+    text: string;
+    destination: HealNextStepDestination | null;
+    trackerItemId: string | null;
+    trackerParentId: string | null;
+    done: boolean;
+    kind: "finding" | "action";
+  }> = [
+    ...findings.map((e) => ({
+      id: e.id,
+      text: e.text,
+      destination: e.destination,
+      trackerItemId: e.trackerItemId,
+      trackerParentId: e.trackerParentId,
+      done: false,
+      kind: "finding" as const,
+    })),
+    ...legacySteps.map((s) => ({
+      id: s.id,
+      text: s.text,
+      destination: s.destination,
+      trackerItemId: s.trackerItemId,
+      trackerParentId: s.trackerParentId,
+      done: s.done,
+      kind: "action" as const,
+    })),
+  ];
   if (!steps.length) return heal;
 
   let ideate = loadIdeateStore();
@@ -202,10 +240,17 @@ export function syncNextStepsToTracker(
     if (dest.kind === "heal_only" || !dest.lifeAreaId) {
       if (step.trackerItemId) {
         ideate = deleteTrackerItem(ideate, step.trackerItemId);
-        nextHeal = patchHealAction(nextHeal, step.id, {
-          trackerItemId: null,
-          trackerParentId: null,
-        });
+        if (step.kind === "finding") {
+          nextHeal = patchHealFindingEntry(nextHeal, step.id, {
+            trackerItemId: null,
+            trackerParentId: null,
+          });
+        } else {
+          nextHeal = patchHealAction(nextHeal, step.id, {
+            trackerItemId: null,
+            trackerParentId: null,
+          });
+        }
       }
       continue;
     }
@@ -237,9 +282,15 @@ export function syncNextStepsToTracker(
           ideate = toggleTrackerDone(ideate, step.trackerItemId);
         }
         if (step.trackerParentId !== parentId) {
-          nextHeal = patchHealAction(nextHeal, step.id, {
-            trackerParentId: parentId,
-          });
+          if (step.kind === "finding") {
+            nextHeal = patchHealFindingEntry(nextHeal, step.id, {
+              trackerParentId: parentId,
+            });
+          } else {
+            nextHeal = patchHealAction(nextHeal, step.id, {
+              trackerParentId: parentId,
+            });
+          }
         }
         continue;
       }
@@ -257,10 +308,17 @@ export function syncNextStepsToTracker(
     if (step.done) {
       ideate = toggleTrackerDone(ideate, added.id);
     }
-    nextHeal = patchHealAction(nextHeal, step.id, {
-      trackerItemId: added.id,
-      trackerParentId: parentId,
-    });
+    if (step.kind === "finding") {
+      nextHeal = patchHealFindingEntry(nextHeal, step.id, {
+        trackerItemId: added.id,
+        trackerParentId: parentId,
+      });
+    } else {
+      nextHeal = patchHealAction(nextHeal, step.id, {
+        trackerItemId: added.id,
+        trackerParentId: parentId,
+      });
+    }
   }
 
   commitTracker(() => ideate);
@@ -268,13 +326,28 @@ export function syncNextStepsToTracker(
 }
 
 /**
- * Mirror a Tracker tick back onto the Heal action (same step, both places).
+ * Mirror a Tracker tick back onto the Heal finding / action.
+ * Finding: mark pendingCheckIn so the item page shows the inline question.
  */
 export function mirrorTrackerDoneToHeal(
   heal: HealStoreV1,
   trackerItemId: string,
   done: boolean,
 ): HealStoreV1 {
+  const finding = (heal.findingEntries ?? []).find(
+    (e) => e.trackerItemId === trackerItemId,
+  );
+  if (finding) {
+    if (!done) {
+      return patchHealFindingEntry(heal, finding.id, {
+        pendingCheckIn: false,
+        doneAt: null,
+        status: "to_try",
+      });
+    }
+    if (finding.status !== "to_try" && !finding.pendingCheckIn) return heal;
+    return tickHealFindingEntry(heal, finding.id);
+  }
   const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
   if (!action || action.done === done) return heal;
   return patchHealAction(heal, action.id, {
@@ -288,6 +361,13 @@ export function mirrorTrackerTitleToHeal(
   trackerItemId: string,
   title: string,
 ): HealStoreV1 {
+  const finding = (heal.findingEntries ?? []).find(
+    (e) => e.trackerItemId === trackerItemId,
+  );
+  if (finding) {
+    if (finding.text === title) return heal;
+    return patchHealFindingEntry(heal, finding.id, { text: title });
+  }
   const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
   if (!action || action.text === title) return heal;
   return patchHealAction(heal, action.id, { text: title });
@@ -297,6 +377,17 @@ export function mirrorTrackerDeleteToHeal(
   heal: HealStoreV1,
   trackerItemId: string,
 ): HealStoreV1 {
+  const finding = (heal.findingEntries ?? []).find(
+    (e) => e.trackerItemId === trackerItemId,
+  );
+  if (finding) {
+    return {
+      ...heal,
+      findingEntries: (heal.findingEntries ?? []).filter(
+        (e) => e.id !== finding.id,
+      ),
+    };
+  }
   const action = heal.actions.find((a) => a.trackerItemId === trackerItemId);
   if (!action) return heal;
   return {

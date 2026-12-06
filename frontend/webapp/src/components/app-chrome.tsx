@@ -101,7 +101,7 @@ export function AppChrome({ children }: Props) {
           onToggleSidebar={() => setMobileOpen((v) => !v)}
           sidebarCollapsed={sidebarCollapsed}
         />
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1">
           {/*
             Desktop spacer matches the fixed sidebar width so main content
             slides with the rail collapse/expand (same 200ms as `.app-sidebar-drawer`).
