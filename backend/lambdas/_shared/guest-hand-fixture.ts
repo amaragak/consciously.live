@@ -32,6 +32,10 @@ type HandLifeArea = {
   name: string;
   dream: string;
   values?: string[];
+  /** Lucide icon id (consciously-lifeareas-dark-palette). */
+  icon?: string;
+  /** Life area colour id — same eight as Heal. */
+  color?: string;
   tracker: HandTrackerNode[];
 };
 
@@ -319,30 +323,62 @@ export function convertHandGuestFixture(
     hand.life_areas.map((a) => [a.name.trim().toLowerCase(), a.id] as const),
   );
 
-  const dreams = hand.life_areas.map((area) => ({
-    id: area.id,
-    title: area.name,
-    state: "in_motion",
-    createdAt: createdFar,
-    updatedAt: createdFar,
-    firstThought: area.dream,
-    dreamText: area.dream,
-    obstacleText: "",
-    visionText: "",
-    description: "",
-    dreamReflectReply: "",
-    obstacleExploreReply: "",
-    visionBuildReply: "",
-    dreamEntries: [],
-    obstacleEntries: [],
-    visionEntries: [],
-    looseNotes: "",
-    checkIns: [],
-    insights: [],
-    cardColor: null,
-    meditationsGenerated: 0,
-    completedAt: null,
-  }));
+  const dreams = hand.life_areas.map((area, index) => {
+    const colorFallback = [
+      "clay",
+      "sage",
+      "blush",
+      "mist",
+      "lavender",
+      "teal",
+      "butter",
+      "stone",
+    ][index % 8]!;
+    const colorId =
+      typeof area.color === "string" && area.color.trim()
+        ? area.color.trim()
+        : colorFallback;
+    const iconFallback = [
+      "briefcase",
+      "dumbbell",
+      "users",
+      "home",
+      "sparkles",
+      "leaf",
+      "wallet",
+      "heart",
+    ][index % 8]!;
+    const iconId =
+      typeof area.icon === "string" && area.icon.trim()
+        ? area.icon.trim()
+        : iconFallback;
+    return {
+      id: area.id,
+      title: area.name,
+      state: "in_motion",
+      createdAt: createdFar,
+      updatedAt: createdFar,
+      firstThought: area.dream,
+      dreamText: area.dream,
+      obstacleText: "",
+      visionText: "",
+      description: "",
+      dreamReflectReply: "",
+      obstacleExploreReply: "",
+      visionBuildReply: "",
+      dreamEntries: [],
+      obstacleEntries: [],
+      visionEntries: [],
+      looseNotes: "",
+      checkIns: [],
+      insights: [],
+      colorId,
+      cardColor: colorId,
+      iconId,
+      meditationsGenerated: 0,
+      completedAt: null,
+    };
+  });
 
   const trackerItems: Array<Record<string, unknown>> = [];
   let ti = 0;

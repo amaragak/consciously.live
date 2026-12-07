@@ -733,6 +733,11 @@ export function convertGuestHealSeed(
     });
   }
 
+  // What helps from findingEntries (consciously-heal-what-helps).
+  // Same rules as client migrateWhatHelpsFromFindings.
+  const { helpThings, helpTries, smallWins: winsOut } =
+    convertFindingsToWhatHelps(findingEntries, smallWins);
+
   return {
     healTitleToId,
     heal: {
@@ -751,11 +756,169 @@ export function convertGuestHealSeed(
       views: [],
       exercises: [],
       actions,
-      smallWins,
+      smallWins: winsOut,
+      // Kept for client one-time migrate / legacy readers.
       findingEntries,
+      helpThings,
+      helpTries,
       photos: {},
       shareWithChat: false,
       shareWithInsights: false,
     },
   };
+}
+
+type FindingRow = {
+  id: string;
+  itemId: string;
+  text: string;
+  status: string;
+  when?: string | null;
+  feelingIds?: string[];
+  createdAt: string;
+  doneAt?: string | null;
+  pendingCheckIn?: boolean;
+};
+
+/** Mirror of frontend migrateWhatHelpsFromFindings for guest seed. */
+function convertFindingsToWhatHelps(
+  findingEntries: Record<string, unknown>[],
+  smallWinsIn: Record<string, unknown>[],
+): {
+  helpThings: Record<string, unknown>[];
+  helpTries: Record<string, unknown>[];
+  smallWins: Record<string, unknown>[];
+} {
+  const findings = findingEntries as FindingRow[];
+  const helpThings: Record<string, unknown>[] = [];
+  const helpTries: Record<string, unknown>[] = [];
+  const smallWins = [...smallWinsIn];
+  if (!findings.length) return { helpThings, helpTries, smallWins };
+
+  const byItem = new Map<string, FindingRow[]>();
+  for (const e of findings) {
+    const list = byItem.get(e.itemId) ?? [];
+    list.push(e);
+    byItem.set(e.itemId, list);
+  }
+
+  const overlap = (a: string[], b: string[]) =>
+    a.some((id) => b.includes(id));
+
+  let thingSeq = 0;
+  let trySeq = 0;
+  let winSeq = 0;
+
+  for (const [itemId, entries] of byItem) {
+    const worked = entries.filter((e) => e.status === "worked");
+    const open = entries.filter((e) => e.status === "to_try");
+    const failed = entries.filter((e) => e.status === "didnt_work");
+    const itemThings: Array<{
+      id: string;
+      feelingIds: string[];
+    }> = [];
+
+    for (const e of worked) {
+      const id = `help-seed-${++thingSeq}`;
+      const feelingIds = e.feelingIds ?? [];
+      itemThings.push({ id, feelingIds });
+      helpThings.push({
+        id,
+        itemId,
+        text: (e.text || "").trim(),
+        feelingIds,
+        createdAt: e.createdAt,
+        sortOrder: itemThings.length - 1,
+      });
+    }
+
+    const bestThing = (feelingIds: string[]) => {
+      if (!itemThings.length) return null;
+      const hit = itemThings.find((t) =>
+        overlap(t.feelingIds, feelingIds),
+      );
+      return hit ?? itemThings[0] ?? null;
+    };
+
+    for (const e of open) {
+      const fit = bestThing(e.feelingIds ?? []);
+      if (fit) {
+        helpTries.push({
+          id: `htry-seed-${++trySeq}`,
+          itemId,
+          thingId: fit.id,
+          text: (e.text || "").trim(),
+          when:
+            e.when === "this_month"
+              ? "this_month"
+              : e.when === "this_week"
+                ? "this_week"
+                : "none",
+          status: "to_try",
+          triedAt: null,
+          createdAt: e.createdAt,
+          sortOrder: helpTries.filter(
+            (t) => (t as { thingId?: string }).thingId === fit.id,
+          ).length,
+          pendingDidItHelp: e.pendingCheckIn === true,
+        });
+      } else {
+        const id = `help-seed-${++thingSeq}`;
+        const feelingIds = e.feelingIds ?? [];
+        itemThings.push({ id, feelingIds });
+        helpThings.push({
+          id,
+          itemId,
+          text: (e.text || "").trim(),
+          feelingIds,
+          createdAt: e.createdAt,
+          sortOrder: itemThings.length - 1,
+        });
+      }
+    }
+
+    for (const e of failed) {
+      const fit = bestThing(e.feelingIds ?? []);
+      if (fit) {
+        helpTries.push({
+          id: `htry-seed-${++trySeq}`,
+          itemId,
+          thingId: fit.id,
+          text: (e.text || "").trim(),
+          when: "none",
+          status: "didnt_help",
+          triedAt: e.doneAt || e.createdAt,
+          createdAt: e.createdAt,
+          sortOrder: helpTries.filter(
+            (t) => (t as { thingId?: string }).thingId === fit.id,
+          ).length,
+          pendingDidItHelp: false,
+        });
+      } else {
+        const text = (e.text || "").trim();
+        if (
+          text &&
+          !smallWins.some(
+            (w) =>
+              (w as { itemId?: string }).itemId === itemId &&
+              String((w as { text?: string }).text || "")
+                .trim()
+                .toLowerCase() === text.toLowerCase(),
+          )
+        ) {
+          smallWins.push({
+            id: `win-seed-help-${++winSeq}`,
+            itemId,
+            text,
+            at: e.doneAt || e.createdAt,
+            fromActionId: null,
+            fromFindingId: e.id,
+            createdAt: e.createdAt,
+          });
+        }
+      }
+    }
+  }
+
+  return { helpThings, helpTries, smallWins };
 }

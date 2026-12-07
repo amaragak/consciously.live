@@ -7,6 +7,7 @@ import type {
   CreateFlowChatTurn,
   CreateOneFlowState,
 } from "@/lib/create-one-flow-state";
+import { customRulesPromptBlock } from "@/lib/custom-rules";
 import {
   intakeQuestionsForStyle,
   intakeShortTitlesForStyle,
@@ -421,6 +422,30 @@ export function buildShapeContextBlock(opts: {
     }
   }
 
+  if (state.customRulesAttached) {
+    const block = customRulesPromptBlock();
+    if (block) {
+      lines.push(
+        "",
+        block,
+        "Honour every custom rule in the Shape chat and in the written meditation (script and any movement / posture).",
+      );
+    }
+  }
+
+  if (state.chatAttachment) {
+    const title = state.chatAttachment.title.trim() || "Chat";
+    const transcript = (state.chatAttachment.transcriptPlain ?? "").trim();
+    lines.push(
+      "",
+      `Attached Consciously Chat: ${title}`,
+      transcript
+        ? `Chat transcript (context only — do not dump unprompted):\n${transcript.slice(0, 8000)}`
+        : "Chat thread attached (transcript not available).",
+      "AIM from chat: treat the conversation as valuable context for the meditation. Confirm how you will use themes from it; ask only for missing concrete detail still needed.",
+    );
+  }
+
   if (state.goal || lifeArea) {
     const title =
       state.goal?.lifeAreaTitle?.trim() ||
@@ -489,7 +514,8 @@ export function hasShapeStartMaterial(state: CreateOneFlowState): boolean {
       state.program ||
       state.journals.length > 0 ||
       state.goal ||
-      state.heal,
+      state.heal ||
+      state.chatAttachment,
   );
 }
 
@@ -499,7 +525,8 @@ export function styleOpenHasUsableContext(state: CreateOneFlowState): boolean {
     briefIsSubstantial(state.prompt) ||
       state.journals.length > 0 ||
       state.goal ||
-      state.heal,
+      state.heal ||
+      state.chatAttachment,
   );
 }
 
@@ -616,6 +643,8 @@ type ShapeStartFingerprint = {
     goalId: string | null;
   } | null;
   healItemId: string | null;
+  customRulesAttached: boolean;
+  chatThreadId: string | null;
   lengthMinutes: number;
 };
 
@@ -642,6 +671,8 @@ function shapeStartFingerprintFromState(
         }
       : null,
     healItemId: state.heal?.itemId ?? null,
+    customRulesAttached: Boolean(state.customRulesAttached),
+    chatThreadId: state.chatAttachment?.threadId ?? null,
     lengthMinutes: state.lengthMinutes,
   };
 }
@@ -691,6 +722,9 @@ function parseShapeStartFingerprint(
             }
           : null,
       healItemId: typeof o.healItemId === "string" ? o.healItemId : null,
+      customRulesAttached: o.customRulesAttached === true,
+      chatThreadId:
+        typeof o.chatThreadId === "string" ? o.chatThreadId : null,
       lengthMinutes:
         typeof o.lengthMinutes === "number" && Number.isFinite(o.lengthMinutes)
           ? o.lengthMinutes

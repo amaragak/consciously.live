@@ -1,13 +1,18 @@
 /**
- * Manifest overview Story card — always shown (empty → chat → draft → narrated).
+ * Manifest overview Story — hero-embedded block (consciously-manifest-hero-order).
+ * Was: standalone card (empty → chat → draft → narrated).
  */
 
 import type { MouseEvent } from "react";
-import { Link } from "@/lib/spa-nav";
+import { Play } from "lucide-react";
+import { Link, useRouter } from "@/lib/spa-nav";
 import { SelectChevron } from "@/components/select-chevron";
 import { PrimaryCreateButton } from "@/components/primary-create-button";
 import { useLibraryPlayer } from "@/components/library-player-provider";
-import { MANIFESTO_EYEBROW_CLASS } from "@/components/plan/manifesto-section";
+import {
+  LIGHT_ACCENT_TEXT,
+  MANIFESTO_EYEBROW_CLASS,
+} from "@/components/plan/manifesto-section";
 import {
   STORY_CHAT_CORE,
   STORY_CHAT_CORE_COUNT,
@@ -111,6 +116,79 @@ function PlayCircle({
   );
 }
 
+/**
+ * Story block inside the navy manifesto hero (consciously-manifest-hero-order).
+ */
+export function ManifestHeroStoryBlock({
+  model,
+}: {
+  model: ManifestStoryCardModel;
+}) {
+  const { playItem } = useLibraryPlayer();
+  const router = useRouter();
+  const preview =
+    model.kind === "draft" || model.kind === "narrated"
+      ? model.preview.trim()
+      : "";
+  const hasStory = Boolean(preview);
+
+  if (!hasStory) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        <span className={`${MANIFESTO_EYEBROW_CLASS} ${LIGHT_ACCENT_TEXT}`}>
+          Your story
+        </span>
+        <Link
+          href={STORY_DRAFT_HREF}
+          className={`inline-flex items-center gap-0.5 text-[14px] font-semibold ${LIGHT_ACCENT_TEXT}`}
+        >
+          Write your story
+          <SelectChevron direction="right" className={LIGHT_ACCENT_TEXT} />
+        </Link>
+      </div>
+    );
+  }
+
+  function onListen(e: MouseEvent) {
+    e.preventDefault();
+    if (model.kind === "narrated") {
+      playItem(model.placement.libraryItem);
+      return;
+    }
+    // Same destination as today's Narrate CTA.
+    router.push(STORY_NARRATION_HREF);
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <span className={`${MANIFESTO_EYEBROW_CLASS} ${LIGHT_ACCENT_TEXT}`}>
+        Your story
+      </span>
+      <p className="line-clamp-2 text-[14px] leading-relaxed text-white/70">
+        {preview}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onListen}
+          className="accent-fill-gradient inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold text-on-accent"
+        >
+          <Play className="size-3.5 fill-current" strokeWidth={0} aria-hidden />
+          Listen to your story
+        </button>
+        <Link
+          href={STORY_DRAFT_HREF}
+          className={`inline-flex items-center gap-0.5 text-[14px] font-semibold ${LIGHT_ACCENT_TEXT}`}
+        >
+          Read
+          <SelectChevron direction="right" className={LIGHT_ACCENT_TEXT} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/* Was: standalone Story card on the Manifest page (consciously-manifest-hero-order → hero). */
 export function ManifestOverviewStoryCard({
   model,
   className = "",

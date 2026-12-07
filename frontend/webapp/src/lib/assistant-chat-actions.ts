@@ -68,6 +68,93 @@ import {
   type IdeateStoreV2,
 } from "@/lib/plan-ideate-store";
 import type { AssistantAction } from "@/lib/assistant-chat-protocol";
+
+/** Shapes for disabled ACTION helpers kept in this file (union members commented out in protocol). */
+type DisabledActionExtract<N extends string> = Extract<
+  | { name: "add_gratitude"; lines: string[] }
+  | {
+      name: "update_gratitude";
+      match?: string;
+      index?: number;
+      id?: string;
+      date?: string;
+      text: string;
+    }
+  | { name: "add_journal_entry"; title?: string; body: string }
+  | {
+      name: "update_journal_entry";
+      id?: string;
+      match?: string;
+      title?: string;
+      body: string;
+    }
+  | { name: "list_gratitudes"; limit?: number }
+  | { name: "get_gratitude"; id?: string; date?: string }
+  | { name: "list_journal_entries"; folderId?: string; limit?: number }
+  | { name: "get_journal_entry"; id: string }
+  | { name: "get_weekly_reflection"; weekKey?: string }
+  | {
+      name: "add_todo";
+      title: string;
+      lifeAreaId?: string;
+      lifeAreaTitle?: string;
+      parentTaskId?: string;
+      parentTaskTitle?: string;
+    }
+  | { name: "get_life_area"; id?: string; title?: string }
+  | { name: "create_life_area"; title: string; description?: string }
+  | { name: "put_life_area"; id: string; title?: string; description?: string }
+  | {
+      name: "list_todos";
+      lifeAreaId?: string;
+      lifeAreaTitle?: string;
+      openOnly?: boolean;
+    }
+  | {
+      name: "put_todo";
+      todoId?: string;
+      match?: string;
+      title?: string;
+      checked?: boolean;
+      parentTaskTitle?: string;
+      lifeAreaId?: string;
+      lifeAreaTitle?: string;
+    }
+  | {
+      name: "delete_todo";
+      todoId?: string;
+      title?: string;
+      parentTaskTitle?: string;
+      lifeAreaId?: string;
+      lifeAreaTitle?: string;
+    }
+  | { name: "create_meditation"; summary?: string; style?: string }
+  | { name: "list_library"; favouritesOnly?: boolean; limit?: number }
+  | { name: "get_meditation"; sk: string }
+  | { name: "put_meditation_favourite"; sk: string; favourite: boolean }
+  | { name: "put_meditation_archived"; sk: string; archived: boolean }
+  | { name: "put_meditation_public"; sk: string; isPublic: boolean }
+  | {
+      name: "put_sound_mix";
+      id?: string;
+      mixName: string;
+      natureKey?: string;
+      musicKey?: string;
+      drumsKey?: string;
+      noiseKey?: string;
+      natureGain?: number;
+      musicGain?: number;
+      drumsGain?: number;
+      noiseGain?: number;
+    }
+  | { name: "start_focus"; minutes?: number; todoId?: string }
+  | {
+      name: "put_daily_check";
+      key: "gratitude" | "meditation" | "lifeArea";
+      done: boolean;
+    },
+  { name: N }
+>;
 import {
   buildProposeSuggestion,
   journalSourceChips,
@@ -144,7 +231,7 @@ function syncJournalCloud(store: JournalStoreV2): void {
 
 function resolveLifeArea(
   store: IdeateStoreV2,
-  action: Extract<AssistantAction, { name: "add_todo" }>,
+  action: DisabledActionExtract<"add_todo">,
 ) {
   // Explicit id wins even for guest demos the user is actively planning.
   if (action.lifeAreaId) {
@@ -167,7 +254,7 @@ function resolveLifeArea(
 function resolveParentTask(
   store: IdeateStoreV2,
   lifeAreaId: string,
-  action: Extract<AssistantAction, { name: "add_todo" }>,
+  action: DisabledActionExtract<"add_todo">,
 ) {
   const parentId = (action.parentTaskId ?? "").trim();
   if (parentId) {
@@ -441,7 +528,7 @@ function previewSnippet(text: string, max = 72): string {
 }
 
 function applyGratitudeAdd(
-  action: Extract<AssistantAction, { name: "add_gratitude" }>,
+  action: DisabledActionExtract<"add_gratitude">,
 ): AssistantActionResult {
   const store = loadJournalStore();
   const today = localDateKey();
@@ -459,7 +546,7 @@ function applyGratitudeAdd(
 }
 
 function applyGratitudeUpdate(
-  action: Extract<AssistantAction, { name: "update_gratitude" }>,
+  action: DisabledActionExtract<"update_gratitude">,
 ): AssistantActionResult {
   const text = action.text.trim();
   if (!text) return { ok: false, label: "No gratitude text to update" };
@@ -525,7 +612,7 @@ function plainTextToJournalHtml(text: string): string {
 }
 
 function applyJournalEntry(
-  action: Extract<AssistantAction, { name: "add_journal_entry" }>,
+  action: DisabledActionExtract<"add_journal_entry">,
 ): AssistantActionResult {
   const body = action.body.trim();
   if (!body) return { ok: false, label: "No journal text to save" };
@@ -571,7 +658,7 @@ function freeformJournalEntries(entries: JournalEntry[]): JournalEntry[] {
 
 function findJournalEntryForUpdate(
   entries: JournalEntry[],
-  action: Extract<AssistantAction, { name: "update_journal_entry" }>,
+  action: DisabledActionExtract<"update_journal_entry">,
 ): JournalEntry | null {
   const freeform = freeformJournalEntries(entries);
   if (!freeform.length) return null;
@@ -610,7 +697,7 @@ function findJournalEntryForUpdate(
 }
 
 function applyJournalUpdate(
-  action: Extract<AssistantAction, { name: "update_journal_entry" }>,
+  action: DisabledActionExtract<"update_journal_entry">,
 ): AssistantActionResult {
   const body = action.body.trim();
   if (!body) return { ok: false, label: "No journal text to update" };
@@ -666,7 +753,7 @@ function applyJournalUpdate(
 }
 
 function applyTodo(
-  action: Extract<AssistantAction, { name: "add_todo" }>,
+  action: DisabledActionExtract<"add_todo">,
 ): AssistantActionResult {
   const title = action.title.trim();
   if (!title) return { ok: false, label: "Missing goal title" };
@@ -749,7 +836,7 @@ function applyTodo(
 }
 
 function applyCreateMeditation(
-  action: Extract<AssistantAction, { name: "create_meditation" }>,
+  action: DisabledActionExtract<"create_meditation">,
 ): AssistantActionResult {
   const href = createMeditationHref({ path: "freeflow" });
   return {
@@ -764,7 +851,7 @@ function applyCreateMeditation(
 }
 
 function applyListGratitudes(
-  action: Extract<AssistantAction, { name: "list_gratitudes" }>,
+  action: DisabledActionExtract<"list_gratitudes">,
 ): AssistantActionResult {
   const store = loadJournalStore();
   const limit = Math.min(20, Math.max(1, action.limit ?? 7));
@@ -791,7 +878,7 @@ function applyListGratitudes(
 }
 
 function applyGetGratitude(
-  action: Extract<AssistantAction, { name: "get_gratitude" }>,
+  action: DisabledActionExtract<"get_gratitude">,
 ): AssistantActionResult {
   const store = loadJournalStore();
   let entry: JournalEntry | undefined;
@@ -810,7 +897,7 @@ function applyGetGratitude(
 }
 
 function applyListJournalEntries(
-  action: Extract<AssistantAction, { name: "list_journal_entries" }>,
+  action: DisabledActionExtract<"list_journal_entries">,
 ): AssistantActionResult {
   const store = loadJournalStore();
   const limit = Math.min(20, Math.max(1, action.limit ?? 8));
@@ -847,7 +934,7 @@ function applyListJournalEntries(
 }
 
 function applyGetJournalEntry(
-  action: Extract<AssistantAction, { name: "get_journal_entry" }>,
+  action: DisabledActionExtract<"get_journal_entry">,
 ): AssistantActionResult {
   const store = loadJournalStore();
   const entry = freeformJournalEntries(store.entries).find(
@@ -971,7 +1058,7 @@ async function applyListWeeklyLetters(): Promise<AssistantActionResult> {
 }
 
 async function applyGetWeeklyReflection(
-  action: Extract<AssistantAction, { name: "get_weekly_reflection" }>,
+  action: DisabledActionExtract<"get_weekly_reflection">,
 ): Promise<AssistantActionResult> {
   try {
     const res = await fetchJournalWeeklyReflectionRemote(
@@ -1068,7 +1155,7 @@ function applyListLifeAreas(): AssistantActionResult {
 }
 
 function applyGetLifeArea(
-  action: Extract<AssistantAction, { name: "get_life_area" }>,
+  action: DisabledActionExtract<"get_life_area">,
 ): AssistantActionResult {
   const store = loadIdeateStore();
   const area = resolveLifeAreaFlexible(store, action);
@@ -1100,7 +1187,7 @@ function applyGetLifeArea(
 }
 
 function applyCreateLifeArea(
-  action: Extract<AssistantAction, { name: "create_life_area" }>,
+  action: DisabledActionExtract<"create_life_area">,
 ): AssistantActionResult {
   const title = action.title.trim();
   if (!title) return { ok: false, label: "Missing life area title" };
@@ -1123,7 +1210,7 @@ function applyCreateLifeArea(
 }
 
 function applyPutLifeArea(
-  action: Extract<AssistantAction, { name: "put_life_area" }>,
+  action: DisabledActionExtract<"put_life_area">,
 ): AssistantActionResult {
   let store = loadIdeateStore();
   const existing = store.dreams.find((d) => d.id === action.id);
@@ -1151,7 +1238,7 @@ function applyPutLifeArea(
 }
 
 function applyListTodos(
-  action: Extract<AssistantAction, { name: "list_todos" }>,
+  action: DisabledActionExtract<"list_todos">,
 ): AssistantActionResult {
   const store = loadIdeateStore();
   const area = resolveLifeAreaFlexible(store, action);
@@ -1197,7 +1284,7 @@ function applyListTodos(
 }
 
 function applyPutTodo(
-  action: Extract<AssistantAction, { name: "put_todo" }>,
+  action: DisabledActionExtract<"put_todo">,
 ): AssistantActionResult {
   let store = loadIdeateStore();
   const findNeedle = (
@@ -1311,7 +1398,7 @@ function applyPutTodo(
 }
 
 function applyDeleteTodo(
-  action: Extract<AssistantAction, { name: "delete_todo" }>,
+  action: DisabledActionExtract<"delete_todo">,
 ): AssistantActionResult {
   let store = loadIdeateStore();
   const todo = resolveChecklistTodo(store, {
@@ -1410,7 +1497,7 @@ function applyListVisionBoard(): AssistantActionResult {
 }
 
 async function applyListLibrary(
-  action: Extract<AssistantAction, { name: "list_library" }>,
+  action: DisabledActionExtract<"list_library">,
 ): Promise<AssistantActionResult> {
   try {
     let items = await listLibraryMeditations();
@@ -1454,7 +1541,7 @@ async function applyListLibrary(
 }
 
 async function applyGetMeditation(
-  action: Extract<AssistantAction, { name: "get_meditation" }>,
+  action: DisabledActionExtract<"get_meditation">,
 ): Promise<AssistantActionResult> {
   try {
     const items = await listLibraryMeditations();
@@ -1487,7 +1574,7 @@ async function applyGetMeditation(
 }
 
 async function applyPutMeditationFavourite(
-  action: Extract<AssistantAction, { name: "put_meditation_favourite" }>,
+  action: DisabledActionExtract<"put_meditation_favourite">,
 ): Promise<AssistantActionResult> {
   try {
     await patchMeditationFavourite(action.sk, action.favourite);
@@ -1506,7 +1593,7 @@ async function applyPutMeditationFavourite(
 }
 
 async function applyPutMeditationArchived(
-  action: Extract<AssistantAction, { name: "put_meditation_archived" }>,
+  action: DisabledActionExtract<"put_meditation_archived">,
 ): Promise<AssistantActionResult> {
   try {
     await patchMeditationArchived(action.sk, action.archived);
@@ -1525,7 +1612,7 @@ async function applyPutMeditationArchived(
 }
 
 async function applyPutMeditationPublic(
-  action: Extract<AssistantAction, { name: "put_meditation_public" }>,
+  action: DisabledActionExtract<"put_meditation_public">,
 ): Promise<AssistantActionResult> {
   try {
     await patchMeditationPublic(action.sk, action.isPublic);
@@ -1546,10 +1633,11 @@ async function applyPutMeditationPublic(
 function applyPlayMeditation(
   action: Extract<AssistantAction, { name: "play_meditation" }>,
 ): AssistantActionResult {
-  const href = `/meditate/library/creations?focus=${encodeURIComponent(action.sk)}&play=1`;
+  const href = `/meditate/library/creations?focus=${encodeURIComponent(action.sk)}&play=1&fromChat=1`;
   return {
     ok: true,
-    label: "Ready to play",
+    label: "Play this meditation",
+    detail: "Opens library player with this chat attached",
     href,
     linkLabel: "Play",
   };
@@ -1585,18 +1673,22 @@ async function applyListPrograms(): Promise<AssistantActionResult> {
   }
 }
 
+function withFromChat(href: string): string {
+  return `${href}${href.includes("?") ? "&" : "?"}fromChat=1`;
+}
+
 function applyNavigateCreateByType(
   action: Extract<AssistantAction, { name: "navigate_create_by_type" }>,
 ): AssistantActionResult {
-  const href = createMeditationHref({ path: "style" });
+  const href = withFromChat(createMeditationHref({ path: "style" }));
   return {
     ok: true,
-    label: "Create by type is ready",
-    ...(action.style?.trim()
-      ? { detail: previewSnippet(action.style) }
-      : {}),
+    label: "Create a meditation from this",
+    detail: action.style?.trim()
+      ? previewSnippet(action.style)
+      : "Opens Create with this chat attached",
     href,
-    linkLabel: "Open Create",
+    linkLabel: "Open",
   };
 }
 
@@ -1607,11 +1699,13 @@ function applyNavigateCreateFromJournal(
   if (action.entryId?.trim()) {
     href += `${href.includes("?") ? "&" : "?"}entryId=${encodeURIComponent(action.entryId.trim())}`;
   }
+  href = withFromChat(href);
   return {
     ok: true,
-    label: "Create from journal is ready",
+    label: "Create a meditation from this",
+    detail: "Opens Create with this chat attached",
     href,
-    linkLabel: "Open Create",
+    linkLabel: "Open",
   };
 }
 
@@ -1622,11 +1716,13 @@ function applyNavigateCreateFromIdea(
   if (action.lifeAreaId?.trim()) {
     href += `${href.includes("?") ? "&" : "?"}lifeAreaId=${encodeURIComponent(action.lifeAreaId.trim())}`;
   }
+  href = withFromChat(href);
   return {
     ok: true,
-    label: "Create from Manifest is ready",
+    label: "Create a meditation from this",
+    detail: "Opens Create with this chat attached",
     href,
-    linkLabel: "Open Create",
+    linkLabel: "Open",
   };
 }
 
@@ -1681,7 +1777,7 @@ function applyListSoundMixes(): AssistantActionResult {
 }
 
 function applyPutSoundMix(
-  action: Extract<AssistantAction, { name: "put_sound_mix" }>,
+  action: DisabledActionExtract<"put_sound_mix">,
 ): AssistantActionResult {
   const store = loadMixerPresetStore();
   const existing = action.id
@@ -1736,7 +1832,7 @@ function applyGetFocusSession(): AssistantActionResult {
 }
 
 function applyStartFocus(
-  action: Extract<AssistantAction, { name: "start_focus" }>,
+  action: DisabledActionExtract<"start_focus">,
 ): AssistantActionResult {
   const minutes =
     action.minutes && action.minutes > 0
@@ -1839,7 +1935,7 @@ async function applyGetDailyStatus(): Promise<AssistantActionResult> {
 }
 
 async function applyPutDailyCheck(
-  action: Extract<AssistantAction, { name: "put_daily_check" }>,
+  action: DisabledActionExtract<"put_daily_check">,
 ): Promise<AssistantActionResult> {
   try {
     await putDashboardDailyManualCheck({
@@ -1869,94 +1965,211 @@ export async function executeAssistantAction(
 ): Promise<AssistantActionResult> {
   try {
     switch (action.name) {
-      case "add_gratitude":
-        return applyGratitudeAdd(action);
-      case "update_gratitude":
-        return applyGratitudeUpdate(action);
-      case "add_journal_entry":
-        return applyJournalEntry(action);
-      case "update_journal_entry":
-        return applyJournalUpdate(action);
-      case "list_gratitudes":
-        return applyListGratitudes(action);
-      case "get_gratitude":
-        return applyGetGratitude(action);
-      case "list_journal_entries":
-        return applyListJournalEntries(action);
-      case "get_journal_entry":
-        return applyGetJournalEntry(action);
-      case "get_journal_insights":
-        return applyGetJournalInsights();
-      case "run_journal_insights":
-        return applyRunJournalInsights();
-      case "list_weekly_letters":
-        return applyListWeeklyLetters();
-      case "get_weekly_reflection":
-        return applyGetWeeklyReflection(action);
-      case "add_todo":
-        return applyTodo(action);
-      case "list_life_areas":
-        return applyListLifeAreas();
-      case "get_life_area":
-        return applyGetLifeArea(action);
-      case "create_life_area":
-        return applyCreateLifeArea(action);
-      case "put_life_area":
-        return applyPutLifeArea(action);
-      case "list_todos":
-        return applyListTodos(action);
-      case "put_todo":
-        return applyPutTodo(action);
-      case "delete_todo":
-        return applyDeleteTodo(action);
-      case "get_ideate_store":
-        return applyGetIdeateStore();
-      case "put_ideate_store":
-        return applyPutIdeateStore();
-      case "list_vision_board":
-        return applyListVisionBoard();
-      case "create_meditation":
-        return applyCreateMeditation(action);
-      case "list_library":
-        return applyListLibrary(action);
-      case "get_meditation":
-        return applyGetMeditation(action);
-      case "put_meditation_favourite":
-        return applyPutMeditationFavourite(action);
-      case "put_meditation_archived":
-        return applyPutMeditationArchived(action);
-      case "put_meditation_public":
-        return applyPutMeditationPublic(action);
+      
+// DISABLED — chat context scope part 1
+// case "add_gratitude":
+//         return applyGratitudeAdd(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "update_gratitude":
+//         return applyGratitudeUpdate(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "add_journal_entry":
+//         return applyJournalEntry(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "update_journal_entry":
+//         return applyJournalUpdate(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "list_gratitudes":
+//         return applyListGratitudes(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_gratitude":
+//         return applyGetGratitude(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "list_journal_entries":
+//         return applyListJournalEntries(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_journal_entry":
+//         return applyGetJournalEntry(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_journal_insights":
+//         return applyGetJournalInsights();
+
+      
+// DISABLED — chat context scope part 1
+// case "run_journal_insights":
+//         return applyRunJournalInsights();
+
+      
+// DISABLED — chat context scope part 1
+// case "list_weekly_letters":
+//         return applyListWeeklyLetters();
+
+      
+// DISABLED — chat context scope part 1
+// case "get_weekly_reflection":
+//         return applyGetWeeklyReflection(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "add_todo":
+//         return applyTodo(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "list_life_areas":
+//         return applyListLifeAreas();
+
+      
+// DISABLED — chat context scope part 1
+// case "get_life_area":
+//         return applyGetLifeArea(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "create_life_area":
+//         return applyCreateLifeArea(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "put_life_area":
+//         return applyPutLifeArea(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "list_todos":
+//         return applyListTodos(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "put_todo":
+//         return applyPutTodo(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "delete_todo":
+//         return applyDeleteTodo(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_ideate_store":
+//         return applyGetIdeateStore();
+
+      
+// DISABLED — chat context scope part 1
+// case "put_ideate_store":
+//         return applyPutIdeateStore();
+
+      
+// DISABLED — chat context scope part 1
+// case "list_vision_board":
+//         return applyListVisionBoard();
+
+      
+// DISABLED — chat context scope part 1
+// case "create_meditation":
+//         return applyCreateMeditation(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "list_library":
+//         return applyListLibrary(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_meditation":
+//         return applyGetMeditation(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "put_meditation_favourite":
+//         return applyPutMeditationFavourite(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "put_meditation_archived":
+//         return applyPutMeditationArchived(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "put_meditation_public":
+//         return applyPutMeditationPublic(action);
+
       case "play_meditation":
         return applyPlayMeditation(action);
-      case "list_programs":
-        return applyListPrograms();
+      
+// DISABLED — chat context scope part 1
+// case "list_programs":
+//         return applyListPrograms();
+
       case "navigate_create_by_type":
         return applyNavigateCreateByType(action);
       case "navigate_create_from_journal":
         return applyNavigateCreateFromJournal(action);
       case "navigate_create_from_idea":
         return applyNavigateCreateFromIdea(action);
-      case "list_sounds":
-        return applyListSounds();
-      case "list_sound_mixes":
-        return applyListSoundMixes();
-      case "put_sound_mix":
-        return applyPutSoundMix(action);
-      case "get_focus_session":
-        return applyGetFocusSession();
-      case "start_focus":
-        return applyStartFocus(action);
-      case "pause_focus":
-        return applyPauseFocus();
-      case "stop_focus":
-        return applyStopFocus();
+      
+// DISABLED — chat context scope part 1
+// case "list_sounds":
+//         return applyListSounds();
+
+      
+// DISABLED — chat context scope part 1
+// case "list_sound_mixes":
+//         return applyListSoundMixes();
+
+      
+// DISABLED — chat context scope part 1
+// case "put_sound_mix":
+//         return applyPutSoundMix(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "get_focus_session":
+//         return applyGetFocusSession();
+
+      
+// DISABLED — chat context scope part 1
+// case "start_focus":
+//         return applyStartFocus(action);
+
+      
+// DISABLED — chat context scope part 1
+// case "pause_focus":
+//         return applyPauseFocus();
+
+      
+// DISABLED — chat context scope part 1
+// case "stop_focus":
+//         return applyStopFocus();
+
       case "navigate":
         return applyNavigate(action);
-      case "get_daily_status":
-        return applyGetDailyStatus();
-      case "put_daily_check":
-        return applyPutDailyCheck(action);
+      
+// DISABLED — chat context scope part 1
+// case "get_daily_status":
+//         return applyGetDailyStatus();
+
+      
+// DISABLED — chat context scope part 1
+// case "put_daily_check":
+//         return applyPutDailyCheck(action);
+
       case "propose_heal":
         return applyPropose("heal", action);
       case "propose_tracker":
@@ -1965,6 +2178,7 @@ export async function executeAssistantAction(
         return applyPropose("life_area", action);
       case "propose_journal":
         return applyPropose("journal", action);
+      
       default: {
         const _exhaustive: never = action;
         return { ok: false, label: `Unknown action: ${String(_exhaustive)}` };
@@ -2021,7 +2235,7 @@ export async function executeAssistantActions(
   actions: AssistantAction[],
   opts?: { maxTools?: number },
 ): Promise<AssistantActionResult[]> {
-  const capped = actions.slice(0, opts?.maxTools ?? 3);
+  const capped = actions.slice(0, opts?.maxTools ?? 1);
   const out: AssistantActionResult[] = [];
   for (const action of capped) {
     out.push(await executeAssistantAction(action));

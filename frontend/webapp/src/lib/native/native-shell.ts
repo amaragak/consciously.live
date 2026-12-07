@@ -169,10 +169,13 @@ function installKeyboardHandling(): void {
   void Keyboard.addListener("keyboardDidHide", () => {
     resetNativeViewportZoom();
   });
-  // Keep the focused field above the overlay keyboard.
+  // Keep the focused field above the overlay keyboard — but never
+  // scrollIntoView for fields inside position:fixed composers (Chat / Heal).
+  // That scrolled the app shell and wiped the message list above the keyboard.
   void Keyboard.addListener("keyboardDidShow", () => {
     const el = document.activeElement;
     if (!isTextEntry(el)) return;
+    if (el.closest?.(".fixed, [data-composer-fixed='1']")) return;
     el.scrollIntoView({ block: "center", behavior: "smooth" });
   });
   // Backup when keyboard events are late/missing (blur without DidHide).

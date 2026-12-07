@@ -12,6 +12,10 @@ import {
   nextLifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
 import {
+  normalizeLifeAreaIconId,
+  type LifeAreaIconId,
+} from "@/lib/life-area-icons";
+import {
   loadIdeateStore,
   saveIdeateStore,
 } from "@/lib/plan-ideate-store";
@@ -244,6 +248,11 @@ export type PlanDream = {
   colorId?: string | null;
   /** @deprecated Prefer colorId — kept for older local/cloud rows. */
   cardColor: string | null;
+  /**
+   * Lucide icon id for cards / chrome (consciously-lifeareas-dark-palette).
+   * Optional on older rows; normalize fills from title heuristic.
+   */
+  iconId?: LifeAreaIconId | string | null;
   /** Guest sample — device-only; stripped after sign-in. */
   demo?: boolean;
   meditationsGenerated: number;
@@ -322,6 +331,7 @@ export function createPlanDream(input: {
   visionText?: string;
   description?: string;
   colorId?: string | null;
+  iconId?: string | null;
 }): PlanDream {
   const first = (input.firstThought ?? "").trim();
   const dreamText = (input.dreamText ?? first).trim();
@@ -336,6 +346,7 @@ export function createPlanDream(input: {
   const colorId = isLifeAreaColorId(input.colorId)
     ? input.colorId
     : nextLifeAreaColorId(existing.map((d) => d.colorId));
+  const iconId = normalizeLifeAreaIconId(input.iconId, title);
   return {
     id: newDreamId(),
     title,
@@ -359,6 +370,7 @@ export function createPlanDream(input: {
     insights: [],
     colorId,
     cardColor: colorId,
+    iconId,
     meditationsGenerated: 0,
     completedAt: null,
   };
@@ -601,6 +613,10 @@ function normalizeDreams(raw: unknown[]): PlanDream[] {
         typeof d.cardColor === "string" && d.cardColor.trim()
           ? d.cardColor.trim()
           : null,
+      iconId: normalizeLifeAreaIconId(
+        typeof d.iconId === "string" ? d.iconId : null,
+        typeof d.title === "string" ? d.title : "",
+      ),
       meditationsGenerated:
         typeof d.meditationsGenerated === "number" &&
         Number.isFinite(d.meditationsGenerated)

@@ -1,6 +1,7 @@
 /**
- * Flat life-area chip: light fill, deep text + dot
- * (consciously-lifearea-colours-heal-guides-v2).
+ * Life-area chip: cream fill + deep colour dot
+ * (consciously-lifeareas-dark-palette).
+ * Was: light pastel fill + deep text (consciously-lifearea-colours-heal-guides-v2).
  */
 
 import {
@@ -35,8 +36,8 @@ export function LifeAreaChip({
   const token = lifeAreaColorToken(id);
   return (
     <Tag
-      className={`inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold ${className}`}
-      style={{ background: token.light, color: token.deep }}
+      className={`inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-[12px] font-semibold text-foreground ${className}`}
+      /* Was: style={{ background: token.light, color: token.deep }} */
     >
       <span
         className="size-1.5 shrink-0 rounded-full"

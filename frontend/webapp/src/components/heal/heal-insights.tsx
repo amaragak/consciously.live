@@ -173,13 +173,13 @@ export function MoodStepChart({
             </g>
           );
         })}
-        {/* Mood label above the 1–5 axis (consciously-heal-edit-checkins). */}
+        {/* Mood label above the 1–5 axis (consciously-heal-what-helps: semibold). */}
         <text
           x={padL}
           y={12}
           textAnchor="start"
           className="fill-muted"
-          style={{ fontSize: 10 }}
+          style={{ fontSize: 10, fontWeight: 600 }}
         >
           Mood
         </text>
@@ -433,6 +433,10 @@ export function HealInsightsMiniCard({
      Was: show card with MOOD_EMPTY_NOTE ("Move the slider when something shifts…"). */
   void MOOD_EMPTY_NOTE;
   if (single || !events.length) return null;
+  void onOpenSmallWins;
+  // Was: SmallWinsRangeRow inside this card (consciously-heal-what-helps → own card).
+  void SmallWinsRangeRow;
+  void MoodSparkline;
 
   return (
     <section className="min-w-0 max-w-full overflow-x-hidden rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
@@ -440,42 +444,46 @@ export function HealInsightsMiniCard({
         How you&apos;ve been doing
       </h2>
       {moodValue != null ? (
-        <div className="mt-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[12px] text-muted">Mood now</p>
-            <p className="mt-0.5 text-[22px] font-semibold leading-none text-foreground">
-              {moodValue} of 5
-            </p>
-          </div>
-          {change ? (
-            <p
-              className={`max-w-[55%] text-right text-[14px] font-semibold leading-snug ${
-                change.delta > 0
-                  ? "text-[rgb(61_139_110)]"
-                  : change.delta < 0
-                    ? "text-[rgb(180_72_72)]"
-                    : "text-muted"
-              }`}
-            >
-              {change.text}
+        <div className="mt-4 min-w-0">
+          <p className="text-[12px] text-muted">Mood now</p>
+          <p className="mt-0.5 text-[22px] font-semibold leading-none text-foreground">
+            {moodValue} of 5
+          </p>
+          {change || holdCaption ? (
+            <p className="mt-2 text-left text-[14px] leading-snug">
+              {change ? (
+                <span
+                  className={`font-semibold ${
+                    change.delta > 0
+                      ? "text-[rgb(61_139_110)]"
+                      : change.delta < 0
+                        ? "text-[rgb(180_72_72)]"
+                        : "text-muted"
+                  }`}
+                >
+                  {change.text}
+                </span>
+              ) : null}
+              {holdCaption ? (
+                <span className="text-muted">
+                  {change ? ` · ${holdCaption}` : holdCaption}
+                </span>
+              ) : null}
             </p>
           ) : null}
         </div>
       ) : null}
-      {holdCaption ? (
-        <p className="mt-2 text-[13px] text-muted">{holdCaption}</p>
-      ) : null}
       <div className="mt-3">
-        <MoodSparkline events={events} range={activeRange} />
-      </div>
-      {!carrying && onOpenSmallWins ? (
-        <SmallWinsRangeRow
-          store={store}
-          item={item}
+        {/* Light scale with 1/3/5 grid (consciously-heal-what-helps).
+            Was: MoodSparkline without axis numbers. */}
+        <MoodStepChart
+          events={events}
           range={activeRange}
-          onOpen={onOpenSmallWins}
+          height={88}
+          compact
         />
-      ) : null}
+      </div>
+      {/* Was: SmallWinsRangeRow (moved to own Small wins card). */}
       {!carrying && onOpenFeelingsOverTime ? (
         <>
           <div className="mt-3 border-t border-border/70" />
@@ -567,19 +575,114 @@ function FeelingAnswerBand({
   );
 }
 
+const STATE_BAND: Record<QualityFeelingState, string> = {
+  back: "rgb(61 139 110 / 0.72)",
+  coming_back: "rgb(200 164 106 / 0.78)",
+  not_yet: "rgb(180 72 72 / 0.55)",
+};
+
+/** Feeling-state band over the same dates as the mood chart. */
+function FeelingStateBand({
+  changes,
+  range,
+  events,
+  createdAt,
+}: {
+  changes: import("@/lib/heal-store").HealQualityStateChange[];
+  range: HealInsightsRangeId;
+  events: MoodEvent[];
+  createdAt: string;
+}) {
+  const now = Date.now();
+  const { min, max } = moodChartWindow(range, events, now);
+  const end = Math.min(max, now);
+  const span = Math.max(1, end - min);
+  const chronological = changes
+    .slice()
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const seedState: QualityFeelingState =
+    chronological[0]?.state ?? "not_yet";
+  const seedAt = Math.min(
+    Date.parse(createdAt) || min,
+    chronological[0] ? Date.parse(chronological[0].createdAt) : min,
+  );
+  const points: Array<{ at: number; state: QualityFeelingState }> = [
+    { at: Number.isFinite(seedAt) ? seedAt : min, state: seedState },
+    ...chronological.map((c) => ({
+      at: Date.parse(c.createdAt),
+      state: c.state,
+    })),
+  ];
+  const segs: Array<{ from: number; to: number; state: QualityFeelingState }> =
+    [];
+  for (let i = 0; i < points.length; i++) {
+    const start = points[i]!;
+    const to = i + 1 < points.length ? points[i + 1]!.at : end;
+    segs.push({
+      from: Math.max(min, start.at),
+      to: Math.max(Math.max(min, start.at), Math.min(end, to)),
+      state: start.state,
+    });
+  }
+  const dateTicks = moodChartDateTicks(range, min, max, now);
+  const { w, padL, padR } = MOOD_CHART_LAYOUT;
+  const plotLeftPct = (padL / w) * 100;
+  const plotRightPct = (padR / w) * 100;
+
+  return (
+    <div className="relative mt-1.5 h-3.5 w-full max-w-full overflow-x-hidden overflow-y-visible">
+      <div
+        className="absolute inset-y-0 overflow-visible rounded-full bg-[rgb(15_27_45_/_0.06)]"
+        style={{ left: `${plotLeftPct}%`, right: `${plotRightPct}%` }}
+      >
+        {dateTicks.map((tick, ti) => {
+          const left = ((tick.at - min) / span) * 100;
+          return (
+            <span
+              key={`m-${ti}`}
+              className="pointer-events-none absolute top-1/2 w-px -translate-y-1/2 bg-[rgb(15_27_45_/_0.18)]"
+              style={{ left: `${left}%`, height: "18px" }}
+              aria-hidden
+            />
+          );
+        })}
+        {segs.map((seg, si) => {
+          const left = ((seg.from - min) / span) * 100;
+          const width = Math.max(0.8, ((seg.to - seg.from) / span) * 100);
+          return (
+            <span
+              key={`s-${si}`}
+              className="absolute top-0 h-full rounded-full"
+              style={{
+                left: `${left}%`,
+                width: `${width}%`,
+                backgroundColor: STATE_BAND[seg.state],
+              }}
+              aria-hidden
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Full “How you've been doing” screen (consciously-heal-simplify-checkins).
- * Was: Each feeling over time with feeling bands (edit-checkins).
+ * Feeling-state bands restored (consciously-heal-what-helps).
+ * Was: Each feeling over time with Yes/A bit/No bands (edit-checkins).
  */
 export function HealFeelingsOverTimePage({
   store,
   item,
-  onOpenSmallWins,
+  onOpenSmallWins: _onOpenSmallWins,
 }: {
   store: HealStoreV1;
   item: HealItem;
   onOpenSmallWins?: () => void;
 }) {
+  void _onOpenSmallWins;
+  // Was: SmallWinsRangeRow on this screen (consciously-heal-what-helps).
   const events = moodEventsForItem(store, item.id);
   const ranges = availableInsightRanges(events);
   const [range, setRange] = useState<HealInsightsRangeId>(() =>
@@ -589,9 +692,10 @@ export function HealFeelingsOverTimePage({
     ? range
     : defaultInsightRange(ranges);
   const line = netChangeLine(events, activeRange);
-  /* Was: feeling bands + Yes/A bit/No legend (edit-checkins / finding-again-fix).
-  const hasFeelingCheckins = …
-  */
+  const stateRows = feelingStateHistoryRows(store, item);
+  const now = Date.now();
+  const { min, max } = moodChartWindow(activeRange, events, now);
+  const dateTicks = moodChartDateTicks(activeRange, min, max, now);
 
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
@@ -646,15 +750,70 @@ export function HealFeelingsOverTimePage({
         <p className="mt-4 text-[14px] leading-snug text-foreground">
           {line ?? MOOD_EMPTY_NOTE}
         </p>
-        {onOpenSmallWins ? (
-          <SmallWinsRangeRow
-            store={store}
-            item={item}
-            range={activeRange}
-            onOpen={onOpenSmallWins}
-          />
-        ) : null}
+        {/* Was: SmallWinsRangeRow */}
       </section>
+
+      {stateRows.length ? (
+        <section className="min-w-0 max-w-full overflow-x-hidden rounded-2xl border border-border bg-card p-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+          <h2 className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-strong">
+            The feelings to find again
+          </h2>
+          <ul className="mt-4 space-y-4">
+            {stateRows.map((row) => {
+              const current =
+                row.changes[0]?.state ??
+                qualityFeelingState(store, item.id, row.qualityId);
+              return (
+                <li key={row.qualityId}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="min-w-0 truncate text-[14px] font-semibold text-foreground">
+                      {row.label}
+                    </p>
+                    <p className="shrink-0 text-[13px] text-muted">
+                      {STATE_LABEL[current]}
+                    </p>
+                  </div>
+                  <FeelingStateBand
+                    changes={row.changes}
+                    range={activeRange}
+                    events={events}
+                    createdAt={item.createdAt}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex justify-between text-[11px] text-muted">
+            <span>
+              {dateTicks[0]
+                ? formatInsightDay(new Date(dateTicks[0].at).toISOString())
+                : ""}
+            </span>
+            <span>Today</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-[12px] text-muted">
+            {(
+              [
+                ["back", "Back"],
+                ["coming_back", "Coming back"],
+                ["not_yet", "Not yet"],
+              ] as const
+            ).map(([id, label]) => (
+              <span key={id} className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block size-2.5 rounded-full"
+                  style={{ backgroundColor: STATE_BAND[id] }}
+                  aria-hidden
+                />
+                {label}
+              </span>
+            ))}
+          </div>
+          <p className="mt-3 text-[12px] text-muted">
+            From each time you changed a feeling&apos;s state.
+          </p>
+        </section>
+      ) : null}
     </div>
   );
 }

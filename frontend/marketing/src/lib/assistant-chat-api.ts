@@ -32,7 +32,8 @@ export async function generateAssistantChatTitle(
     if (!res.ok) return null;
     const j = (await res.json()) as { title?: string };
     const title = typeof j.title === "string" ? j.title.trim() : "";
-    return title || null;
+    if (!title || /^skip$/i.test(title)) return null;
+    return title;
   } catch {
     return null;
   }

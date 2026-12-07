@@ -32,13 +32,15 @@ import {
 // Was: HealHeroDetailsPill (consciously-heal-hero-colour-edit → colour + Edit).
 // import { HealHeroDetailsPill } from "@/components/heal/heal-let-it-rest";
 import { HealHeroColourEditButtons } from "@/components/heal/heal-hero-colour-edit";
+import {
+  HealItemHeroCreamSheet,
+  HealItemHeroFullBleed,
+} from "@/components/heal/heal-item-hero-fullbleed";
 import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 import { HealSmallWinsCard } from "@/components/heal/heal-small-wins-card";
-import {
-  healItemHeroBase,
-  healItemHeroGradient,
-} from "@/lib/heal-item-colors";
-/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
+/* Was: healItemHeroBase / healItemHeroGradient on inset section
+   (consciously-heal-item-hero-fullbleed → shared shell).
+   Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 // Was: HealInsightsPage (consciously-heal-chart-inline-lost-hero).
 // Was: HealWhatYouSaidPage (consciously-heal-details-slider → Details).
 import { itemEyebrow } from "@/lib/heal-deeper";
@@ -126,17 +128,13 @@ export function HealCarryingItemView({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-      <section
-        className="relative overflow-visible rounded-[18px] p-5 text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-        style={{
-          backgroundColor: healItemHeroBase(item.colorId),
-          backgroundImage: healItemHeroGradient(item.colorId),
-        }}
-      >
-        {/* Was: navy-paisley-plate + healItemPaisleyUrl
-            (consciously-heal-item-hero-flat → flat colour gradient). */}
-        <div className="relative">
+    <div className="w-full min-w-0">
+      {/* Was: inset rounded-[18px] hero inside max-w-lg
+          (consciously-heal-item-hero-fullbleed → shared full-bleed shell). */}
+      <HealItemHeroFullBleed
+        colorId={item.colorId}
+        contentClassName="max-w-lg"
+        eyebrow={
           <div className="flex items-center justify-between gap-2">
             <p
               className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
@@ -154,52 +152,55 @@ export function HealCarryingItemView({
             />
             {/* Was: Settings → HealCarryingSettingsSheet */}
           </div>
-          <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
-            {item.title}
-          </h1>
+        }
+        title={item.title}
+      >
+        {/* Was: <h1 className="mt-1.5 font-display …">{item.title}</h1> here —
+            the shell now owns the sticky name. */}
 
-          {/* What you've lost — in hero (consciously-heal-chart-inline-lost-hero). */}
-          <div className="mt-5">
-            <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
-              What you&apos;ve lost
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {lost.map((row) => (
-                <span
-                  key={row.id}
-                  className="rounded-full border border-[rgb(243_237_226_/_0.18)] bg-[rgb(243_237_226_/_0.12)] px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.92)]"
-                >
-                  {row.text}
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={openAddLost}
-                className="cursor-pointer rounded-full border border-dashed border-[rgb(243_237_226_/_0.35)] bg-transparent px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.75)]"
-              >
-                + Add
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4">
-            <HealMoodHoldSlider
-              score={score}
-              setDateLabel={setDate}
-              lastSetAt={lastChangeAt}
-              showStillRight={stillRight}
-              onCommit={saveFeel}
-              onConfirmStillRight={() =>
-                onStore(confirmHealMood(loadHealStore(), item.id))
-              }
-              item={item}
-              sensitive
-              dark
-            />
-          </div>
+        {/* What you've lost — header + chips as separate last-moment fade rows. */}
+        <div className="mt-5">
+          <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
+            What you&apos;ve lost
+          </p>
         </div>
-      </section>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {lost.map((row) => (
+            <span
+              key={row.id}
+              className="rounded-full border border-[rgb(243_237_226_/_0.18)] bg-[rgb(243_237_226_/_0.12)] px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.92)]"
+            >
+              {row.text}
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={openAddLost}
+            className="cursor-pointer rounded-full border border-dashed border-[rgb(243_237_226_/_0.35)] bg-transparent px-2.5 py-1 text-[12px] font-medium text-[rgb(243_237_226_/_0.75)]"
+          >
+            + Add
+          </button>
+        </div>
 
+        {/* Was: one wrapper around the whole slider (faded as a tall slab). */}
+        <HealMoodHoldSlider
+          score={score}
+          setDateLabel={setDate}
+          lastSetAt={lastChangeAt}
+          showStillRight={stillRight}
+          onCommit={saveFeel}
+          onConfirmStillRight={() =>
+            onStore(confirmHealMood(loadHealStore(), item.id))
+          }
+          item={item}
+          sensitive
+          dark
+          fadeRows
+          fadeRowClassName="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4"
+        />
+      </HealItemHeroFullBleed>
+
+      <HealItemHeroCreamSheet contentClassName="max-w-lg">
       {/* Was: stacked Create + Talk full-width (heal-carrying-actions-v2).
       Now: Create + Talk | Journal side-by-side (consciously-heal-journal-steps). */}
       <div className="flex flex-col gap-2.5">
@@ -429,6 +430,7 @@ export function HealCarryingItemView({
           </div>
         </HealOverlay>
       ) : null}
+      </HealItemHeroCreamSheet>
     </div>
   );
 }

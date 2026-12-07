@@ -49,10 +49,13 @@ import {
 } from "@/lib/heal-setup-kinds";
 import {
   addHealFillItIdea,
-  addHealFindingEntry,
+  // Was: addHealFindingEntry / findingEntriesForItem (consciously-heal-what-helps).
+  // addHealFindingEntry,
+  addHealHelpThing,
   createHealItem,
-  findingEntriesForItem,
+  // findingEntriesForItem,
   formatHealDate,
+  helpThingsForItem,
   loadHealStore,
   newHealId,
   patchHealItem,
@@ -223,9 +226,11 @@ function applyWorkedFindingsFromDraft(
         : [];
   if (!rows.length) return store;
   let next = store;
-  const existing = findingEntriesForItem(next, itemId);
+  // What helps big things (consciously-heal-what-helps).
+  // Was: addHealFindingEntry status worked (Finding the feelings again).
+  const existingThings = helpThingsForItem(next, itemId);
   const existingNorm = new Set(
-    existing.map((e) => e.text.trim().toLowerCase()),
+    existingThings.map((e) => e.text.trim().toLowerCase()),
   );
   for (const row of rows) {
     const text = row.text.trim();
@@ -239,12 +244,19 @@ function applyWorkedFindingsFromDraft(
         )?.id;
       })
       .filter((id): id is string => Boolean(id));
+    next = addHealHelpThing(next, itemId, {
+      text,
+      feelingIds,
+      createdAt: setupAt,
+    });
+    /* Was:
     next = addHealFindingEntry(next, itemId, {
       text,
       status: "worked",
       feelingIds,
       createdAt: setupAt,
     });
+    */
   }
   return next;
 }
@@ -365,6 +377,9 @@ export function HealNewThoughtChat({
   seedText = "",
   journalThemeKey = null,
   updateItemId = null,
+  initialSensitive = false,
+  initialCarryingKind = null,
+  initialJournalIds = [],
   onClose: _onClose,
   onCreated,
 }: {
@@ -372,13 +387,17 @@ export function HealNewThoughtChat({
   journalThemeKey?: string | null;
   /** When set, reopen setup for this item (Update). */
   updateItemId?: string | null;
+  /** Prefill from Chat Set it up (consciously-chat-context-scope). */
+  initialSensitive?: boolean;
+  initialCarryingKind?: string | null;
+  initialJournalIds?: string[];
   onClose: () => void;
   onCreated: () => void;
 }) {
   void _onClose;
   /** New items choose chat vs form first (setup-choice-form). Update → chat. */
   const [setupPath, setSetupPath] = useState<"choice" | "chat" | "form">(() =>
-    updateItemId ? "chat" : "choice",
+    updateItemId ? "chat" : initialSensitive ? "chat" : "choice",
   );
   const [formBusy, setFormBusy] = useState(false);
   const router = useRouter();
@@ -389,6 +408,9 @@ export function HealNewThoughtChat({
   /** Existing item being set up or revised (Find / Update). */
   const isUpdate = Boolean(updateItem);
   const isReopen = Boolean(updateItem?.thoughtBehind?.thought);
+  const chatPrefillJournalIdsRef = useRef(
+    (initialJournalIds ?? []).filter(Boolean),
+  );
 
   const [messages, setMessages] = useState<Msg[]>(() =>
     isReopen && updateItem?.setupMessages?.length
@@ -418,16 +440,25 @@ export function HealNewThoughtChat({
   const [done, setDone] = useState(false);
   /** Carrying-it path: no checklist; support once; Talk now / Just keep a space. */
   const [carryingActive, setCarryingActive] = useState(
-    () => updateItem?.sensitive === true,
+    () => updateItem?.sensitive === true || initialSensitive === true,
   );
-  const [carryingKind, setCarryingKind] = useState<HealType>(() =>
-    updateItem?.type === "assault" ||
-    updateItem?.type === "abuse" ||
-    updateItem?.type === "loss" ||
-    updateItem?.type === "illness"
+  const [carryingKind, setCarryingKind] = useState<HealType>(() => {
+    const fromChat = (initialCarryingKind ?? "").trim().toLowerCase();
+    if (
+      fromChat === "assault" ||
+      fromChat === "abuse" ||
+      fromChat === "loss" ||
+      fromChat === "illness"
+    ) {
+      return fromChat;
+    }
+    return updateItem?.type === "assault" ||
+      updateItem?.type === "abuse" ||
+      updateItem?.type === "loss" ||
+      updateItem?.type === "illness"
       ? updateItem.type
-      : "assault",
-  );
+      : "assault";
+  });
   const [showCarryingOffer, setShowCarryingOffer] = useState(false);
   const [supportShown, setSupportShown] = useState(false);
   const [openPageHref, setOpenPageHref] = useState<string | null>(null);
@@ -1100,6 +1131,9 @@ export function HealNewThoughtChat({
       sinceApprox: roughly || null,
       sensitive: carrying,
       colorId: preferred.colorId,
+      journalEntryIds: chatPrefillJournalIdsRef.current.length
+        ? chatPrefillJournalIdsRef.current
+        : item.journalEntryIds,
       switchedFromSensitive:
         opts?.markSwitchedFromSensitive === true
           ? true

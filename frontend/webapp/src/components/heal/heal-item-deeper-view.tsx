@@ -51,11 +51,17 @@ import {
 import { HealCarryingItemView } from "@/components/heal/heal-carrying-item-view";
 // Was: HealCarryingSettingsSheet (consciously-heal-details-slider → Details).
 import { HealItemDetailsPage } from "@/components/heal/heal-item-details";
+/* Was: Finding the feelings again UI (consciously-heal-what-helps → What helps).
 import {
   HealFindingAgainAllPage,
-  HealFindingAgainCard,
-  // Was: HealFindingEntryPage (per-thing check-ins — simplify-checkins).
+  // HealFindingAgainCard,
+  // HealFindingEntryPage (per-thing check-ins — simplify-checkins).
 } from "@/components/heal/heal-finding-again";
+*/
+import {
+  HealWhatHelpsCard,
+  HealWhatHelpsThingPage,
+} from "@/components/heal/heal-what-helps";
 import {
   HealFeelingsOverTimePage,
   HealInsightsMiniCard,
@@ -82,8 +88,7 @@ import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { HealNextStepsCard } from "@/components/heal/heal-next-steps-card";
 import {
   HealSmallWinsAllPage,
-  // Was: HealSmallWinsCard on item page (consciously-heal-finding-again).
-  // HealSmallWinsCard,
+  HealSmallWinsCard,
 } from "@/components/heal/heal-small-wins-card";
 import { HealPracticeChatView } from "@/components/heal/heal-practice-chat";
 import { HealPracticeDialog } from "@/components/heal/heal-practices";
@@ -110,7 +115,7 @@ import {
   isRestingHealItem,
 } from "@/lib/heal-let-it-rest";
 import { completeNextStepWithNote } from "@/lib/heal-next-steps";
-import { stashAssistantChatPendingLaunch } from "@/lib/assistant-chat-launch";
+import { healTalkChatHref } from "@/lib/assistant-chat-launch";
 import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
 import { healItemHref } from "@/lib/entity-href";
 import {
@@ -124,6 +129,7 @@ import {
   formatHealDate,
   healActionDisplayText,
   healItemById,
+  helpThingById,
   loadHealStore,
   patchHealFillItIdea,
   patchHealItem,
@@ -176,6 +182,7 @@ type Mode =
   | { kind: "how_far" }
   | { kind: "small_wins" }
   | { kind: "feelings_over_time" }
+  | { kind: "help_thing"; thingId: string }
   | {
       kind: "finding_all";
       scrollToGroup?: "worked" | "to_try" | "didnt_work";
@@ -299,6 +306,15 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       setAppMobileSubpage({
         parent: item.title,
         title: "How you've been doing",
+        onBack: () => setMode({ kind: "item" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (mode.kind === "help_thing") {
+      const thing = helpThingById(store, mode.thingId);
+      setAppMobileSubpage({
+        parent: item.title,
+        title: thing?.text?.trim() || "What helps",
         onBack: () => setMode({ kind: "item" }),
       });
       return () => setAppMobileSubpage(null);
@@ -582,6 +598,20 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     );
   }
 
+  if (mode.kind === "help_thing") {
+    return (
+      <div className={HEAL_PAGE}>
+        <HealWhatHelpsThingPage
+          store={store}
+          item={item}
+          thingId={mode.thingId}
+          onStore={commit}
+        />
+      </div>
+    );
+  }
+
+  /* Was: Finding the feelings again full list (consciously-heal-what-helps).
   if (mode.kind === "finding_all") {
     return (
       <div className={HEAL_PAGE}>
@@ -598,8 +628,9 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       </div>
     );
   }
+  */
 
-  /* Was: per-thing check-in screen (HealFindingEntryPage) — simplify-checkins. */
+  /* Was: per-thing check-in / finding_entry (consciously-heal-what-helps).
   if (mode.kind === "finding_entry") {
     return (
       <div className={HEAL_PAGE}>
@@ -612,6 +643,7 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
       </div>
     );
   }
+  */
 
   if (mode.kind === "details") {
     return (
@@ -762,8 +794,10 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
     shouldShowHardDayLetterOffer(store, item, feel);
 
   if (item.sensitive && mode.kind === "item") {
+    /* Was: HEAL_PAGE wrapper around inset carrying hero
+       (consciously-heal-item-hero-fullbleed → carrying owns full-bleed + cream). */
     return (
-      <div className={HEAL_PAGE}>
+      <div className="w-full min-w-0">
         <HealCarryingItemView
           store={store}
           item={item}
@@ -774,13 +808,9 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
             setFeel(latest?.score ?? null);
           }}
           onOpenTalk={() => {
-            // Was: setMode({ kind: "update" }) — setup Update chat
-            // (consciously-heal-talk-it-through-chat → Consciously Chat).
-            stashAssistantChatPendingLaunch({
-              kind: "heal_talk",
-              healItemId: item.id,
-            });
-            router.push("/chat");
+            // Was: stash + push /chat (hub sun flash) — seed thread + nested URL
+            // so back + Chat / New chat paints with the page.
+            router.push(healTalkChatHref(item.id));
           }}
           onOpenPractice={(id) => {
             if (!item.aiEnabled) {
@@ -827,10 +857,39 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
   }
 
   return (
-    <div className={HEAL_PAGE}>
+    <div className="w-full min-w-0">
       {/* Was: AppTopBarTrailingPortal More → Lay to rest
           (consciously-heal-let-it-rest → Details only). */}
 
+      {/* Was: hero inset inside HEAL_PAGE left column
+          (consciously-heal-item-hero-fullbleed → full-bleed above cream sheet). */}
+      <HealItemHeroCard
+        store={store}
+        item={item}
+        score={feel}
+        onCheckIn={saveFeel}
+        onConfirmMood={confirmMood}
+        onSetFeelingState={(quality, state) => {
+          commit(
+            setHealQualityFeelingState(
+              loadHealStore(),
+              item.id,
+              quality.id,
+              state,
+            ),
+          );
+        }}
+        onOpenDetails={() => setMode({ kind: "details" })}
+        onColorChange={(colorId) => {
+          commit(patchHealItem(loadHealStore(), item.id, { colorId }));
+        }}
+      />
+
+      {/* Cream sheet below the hero (consciously-heal-item-hero-fullbleed).
+          Was: absolute top-full h-[100vh] cream extender — expanded scrollHeight.
+          Was: min-h-[100dvh] — dead cream gap on short item pages. */}
+      <div className="relative flex w-full flex-col bg-background">
+        <div className={`${HEAL_PAGE} relative z-[1]`}>
       {item.riskAt ? (
         <div className="mb-3 flex justify-end">
           <HealRiskPill show />
@@ -849,27 +908,6 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           viewport when a child (chart / long labels) has a large min-content. */}
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
-          <HealItemHeroCard
-            store={store}
-            item={item}
-            score={feel}
-            onCheckIn={saveFeel}
-            onConfirmMood={confirmMood}
-            onSetFeelingState={(quality, state) => {
-              commit(
-                setHealQualityFeelingState(
-                  loadHealStore(),
-                  item.id,
-                  quality.id,
-                  state,
-                ),
-              );
-            }}
-            onOpenDetails={() => setMode({ kind: "details" })}
-            onColorChange={(colorId) => {
-              commit(patchHealItem(loadHealStore(), item.id, { colorId }));
-            }}
-          />
           {/* Quick actions under hero (consciously-heal-journal-steps). */}
           <div className="flex flex-col gap-2.5">
             <button
@@ -893,13 +931,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
                 type="button"
                 className={`${HEAL_OUTLINE} h-12 w-full text-[14px]`}
                 onClick={() => {
-                  // Was: setMode({ kind: "update" }) — setup Update chat
-                  // (consciously-heal-talk-it-through-chat → Consciously Chat).
-                  stashAssistantChatPendingLaunch({
-                    kind: "heal_talk",
-                    healItemId: item.id,
-                  });
-                  router.push("/chat");
+                  // Was: stash + push /chat (hub sun flash).
+                  router.push(healTalkChatHref(item.id));
                 }}
               >
                 <MessageSquare
@@ -975,8 +1008,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          {/* Page order: Exercises → How you've been doing → Finding → Journal
-              (consciously-heal-finding-again). */}
+          {/* Page order: Exercises → How you've been doing → What helps →
+              Small wins → Journal (consciously-heal-what-helps). */}
           <HealWorkOnItList
             store={store}
             item={item}
@@ -1002,6 +1035,13 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
             }
             onOpenSmallWins={() => setMode({ kind: "small_wins" })}
           />
+          <HealWhatHelpsCard
+            store={store}
+            item={item}
+            onStore={commit}
+            onOpenThing={(thingId) => setMode({ kind: "help_thing", thingId })}
+          />
+          {/* Was: HealFindingAgainCard (consciously-heal-what-helps).
           <HealFindingAgainCard
             store={store}
             item={item}
@@ -1010,14 +1050,15 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
               setMode({ kind: "finding_all", scrollToGroup: group })
             }
           />
-          {/* Was: HealNextStepsCard + HealSmallWinsCard (finding-again).
-          <HealNextStepsCard store={store} item={item} onStore={commit} />
+          */}
           <HealSmallWinsCard
             store={store}
             item={item}
             onStore={commit}
             onOpenAll={() => setMode({ kind: "small_wins" })}
           />
+          {/* Was: HealNextStepsCard (finding-again).
+          <HealNextStepsCard store={store} item={item} onStore={commit} />
           */}
           <HealInYourJournalCard item={item} />
           {/* Was: HealMeditationLite under Next steps (consciously-heal-journal-steps → hero CTAs).
@@ -1234,6 +1275,8 @@ export function HealItemDeeperView({ itemId }: { itemId: string }) {
           setTriedIdea(null);
         }}
       />
+        </div>
+      </div>
     </div>
   );
 }

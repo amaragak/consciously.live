@@ -252,10 +252,27 @@ export function AssistantChatWorkspace() {
   // Invalid / legacy UUID path → canonical slug or fresh chat
   useEffect(() => {
     if (!chat.hydrated || !routeThreadId) return;
+    // Never spawn a blank chat while a reply is streaming — that looked like
+    // the Heal talk “closed and opened New chat” mid-answer.
+    if (chat.busy || chat.opening) return;
     const store = loadAssistantChatStore();
     const found = findChatThreadByPathSlug(store.threads, routeThreadId);
     if (!found) {
+      // Prefer the active thread over spawning a blank chat — a miss usually
+      // means a stale/partial persist dropped urlSlug (Heal talk first reply).
+      const active =
+        chat.activeId &&
+        store.threads.find((t) => t.id === chat.activeId);
+      if (active) {
+        const ensured = ensureChatThreadUrlSlug(store, active.id);
+        if (ensured !== store) saveAssistantChatStore(ensured);
+        const thread =
+          ensured.threads.find((t) => t.id === active.id) ?? active;
+        navigate(chatThreadHref(thread), { replace: true });
+        return;
+      }
       void (async () => {
+        if (chat.busy || chat.opening) return;
         const id = await chat.createNewThread();
         if (!id) {
           navigate("/chat", { replace: true });
@@ -274,7 +291,16 @@ export function AssistantChatWorkspace() {
     if (ensured !== store) saveAssistantChatStore(ensured);
     const href = chatThreadHref(thread);
     if (pathname !== href) navigate(href, { replace: true });
-  }, [chat, chat.hydrated, chat.activeId, routeThreadId, navigate, pathname]);
+  }, [
+    chat,
+    chat.hydrated,
+    chat.activeId,
+    chat.busy,
+    chat.opening,
+    routeThreadId,
+    navigate,
+    pathname,
+  ]);
 
   const groups = useMemo(
     () => groupAssistantChatThreadsForSidebar(storeThreads),
@@ -382,7 +408,7 @@ export function AssistantChatWorkspace() {
             aria-label="Your chats"
             title="Your chats"
             onClick={() => setHistoryOpen(true)}
-            className="pointer-events-auto absolute left-3 top-3 z-[50] inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-[0_6px_18px_rgb(15_27_45_/_0.12)] md:hidden"
+            className="pointer-events-auto absolute left-3 top-1.5 z-[50] inline-flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground shadow-[0_6px_18px_rgb(15_27_45_/_0.12)] md:hidden"
           >
             <span className="flex w-[14px] flex-col gap-[5px]" aria-hidden>
               <span className="h-[1.5px] w-full rounded-full bg-current" />
@@ -580,6 +606,9 @@ export function AssistantChatWorkspace() {
               onSuggestionSend={(prompt) => void chat.send(prompt)}
               onUpdateSuggestion={chat.updateSuggestion}
               mode={chat.mode}
+              attachments={chat.attachments}
+              onAddAttachment={chat.addAttachment}
+              onRemoveAttachment={chat.removeAttachment}
               onClearHealAttachment={chat.clearThreadMode}
             />
           </section>
@@ -601,13 +630,13 @@ export function AssistantChatWorkspace() {
                   In this chat
                 </p>
                 <p className="mt-1 text-[12px] leading-snug text-muted">
-                  What it used and what it made. Click to open.
+                  Attached context and open links. Click to open.
                 </p>
               </div>
               <ul className="relative z-[1] mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
                 {threadArtifacts.length === 0 ? (
                   <li className="text-[12px] text-muted">
-                    Sources and creations will show up here.
+                    Attachments and open links will show up here.
                   </li>
                 ) : (
                   threadArtifacts.map((a) => (

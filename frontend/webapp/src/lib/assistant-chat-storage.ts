@@ -69,6 +69,50 @@ export type AssistantChatThreadMode =
   | { type: "life_area_ideate"; lifeAreaId: string }
   | { type: "heal_talk"; healItemId: string };
 
+/** Explicit context chips for a chat — only attached items reach the model. */
+export type AssistantChatAttachment =
+  | { kind: "heal"; id: string }
+  | { kind: "life_area"; id: string }
+  | { kind: "journal"; id: string };
+
+export function assistantChatAttachmentKey(
+  a: AssistantChatAttachment,
+): string {
+  return `${a.kind}:${a.id}`;
+}
+
+export function normalizeAssistantChatAttachments(
+  raw: unknown,
+  mode?: AssistantChatThreadMode,
+): AssistantChatAttachment[] {
+  const out: AssistantChatAttachment[] = [];
+  const seen = new Set<string>();
+  const push = (a: AssistantChatAttachment) => {
+    const key = assistantChatAttachmentKey(a);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(a);
+  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const o = item as Record<string, unknown>;
+      const id = typeof o.id === "string" ? o.id.trim() : "";
+      if (!id) continue;
+      if (o.kind === "heal" || o.kind === "life_area" || o.kind === "journal") {
+        push({ kind: o.kind, id });
+      }
+    }
+  }
+  // Mode source must also appear in attachments (seed / migrate older threads).
+  if (mode?.type === "heal_talk") {
+    push({ kind: "heal", id: mode.healItemId });
+  } else if (mode?.type === "life_area_ideate") {
+    push({ kind: "life_area", id: mode.lifeAreaId });
+  }
+  return out;
+}
+
 export type AssistantChatThread = {
   id: string;
   createdAt: string;
@@ -87,6 +131,8 @@ export type AssistantChatThread = {
   messages: AssistantChatUiMessage[];
   apiThread: AssistantChatApiTurn[];
   mode?: AssistantChatThreadMode;
+  /** Context chips — heal / life area / journal. Source of truth for supplements. */
+  attachments?: AssistantChatAttachment[];
 };
 
 export type AssistantChatStoreV1 = {
@@ -193,6 +239,7 @@ function normalizeThread(raw: unknown): AssistantChatThread | null {
         .map((x) => x.trim().slice(0, 80))
         .slice(0, 24)
     : undefined;
+  const attachments = normalizeAssistantChatAttachments(o.attachments, mode);
   return {
     id: o.id,
     createdAt: o.createdAt,
@@ -205,6 +252,7 @@ function normalizeThread(raw: unknown): AssistantChatThread | null {
     messages,
     apiThread,
     ...(mode ? { mode } : {}),
+    ...(attachments.length ? { attachments } : {}),
   };
 }
 
@@ -287,6 +335,7 @@ export function newAssistantChatThread(
   opts?: {
     title?: string;
     mode?: AssistantChatThreadMode;
+    attachments?: AssistantChatAttachment[];
     /** Existing threads — used to uniquify the readable slug. */
     siblings?: AssistantChatThread[];
   },
@@ -297,6 +346,10 @@ export function newAssistantChatThread(
     chatSlugFromTitle(title),
     takenChatSlugs(opts?.siblings ?? []),
   );
+  const attachments = normalizeAssistantChatAttachments(
+    opts?.attachments,
+    opts?.mode,
+  );
   return {
     id: newId(),
     createdAt: iso,
@@ -306,6 +359,7 @@ export function newAssistantChatThread(
     messages: [],
     apiThread: [],
     ...(opts?.mode ? { mode: opts.mode } : {}),
+    ...(attachments.length ? { attachments } : {}),
   };
 }
 
@@ -333,7 +387,11 @@ export function findChatThreadByPathSlug(
   );
 }
 
-/** Ensure slug exists; refresh when title changes. */
+/**
+ * Ensure a slug exists. Do NOT rewrite the slug when the title auto-updates
+ * (Haiku / first message) — that changed `/chat/…` mid-stream and remounted
+ * into a fresh “New chat”. Manual rename still updates the slug itself.
+ */
 export function ensureChatThreadUrlSlug(
   store: AssistantChatStoreV1,
   threadId: string,
@@ -341,22 +399,17 @@ export function ensureChatThreadUrlSlug(
   const idx = store.threads.findIndex((t) => t.id === threadId);
   if (idx < 0) return store;
   const thread = store.threads[idx]!;
+  if (thread.urlSlug) return store;
   const desired = chatSlugFromTitle(thread.title);
   const nextSlug = uniquifySlug(
     desired,
     takenChatSlugs(store.threads, thread.id),
     thread.urlSlug,
   );
-  if (thread.urlSlug === nextSlug) return store;
-  const history = [...(thread.urlSlugHistory ?? [])];
-  if (thread.urlSlug && !history.includes(thread.urlSlug)) {
-    history.unshift(thread.urlSlug);
-  }
   const threads = store.threads.slice();
   threads[idx] = {
     ...thread,
     urlSlug: nextSlug,
-    urlSlugHistory: history.slice(0, 24),
   };
   return { ...store, threads };
 }

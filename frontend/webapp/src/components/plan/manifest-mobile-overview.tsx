@@ -1,6 +1,7 @@
 /**
- * Mobile-only Manifest overview: compact expandable manifesto, vision swipe,
- * next-step card, life-areas swipe. Desktop keeps ManifestoHeroBento.
+ * Mobile Manifest overview (consciously-manifest-hero-order):
+ * manifesto+story hero, vision board, stacked life areas.
+ * Was: expandable manifesto + separate story + life-areas swipe.
  */
 
 import {
@@ -9,16 +10,30 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { IconPencil } from "@tabler/icons-react";
-import { Timer } from "lucide-react";
+import { Pencil, Timer } from "lucide-react";
 import { CoverImage } from "@/components/cover-image";
-import { LifeAreaCard, type LifeAreaCardGoal } from "@/components/plan/life-area-card";
+import type { LifeAreaCardGoal } from "@/components/plan/life-area-card";
+import {
+  ManifestHeroStoryBlock,
+  type ManifestStoryCardModel,
+} from "@/components/plan/manifest-overview-story-card";
 import {
   LIGHT_ACCENT_TEXT,
   MANIFESTO_EYEBROW_CLASS,
 } from "@/components/plan/manifesto-section";
 import { VisionBoardEmptyPreview } from "@/components/plan/vision-board-empty-preview";
 import { SelectChevron } from "@/components/select-chevron";
+import {
+  loadManifestVisionBoardCollapsed,
+  saveManifestVisionBoardCollapsed,
+} from "@/lib/manifest-vision-board-collapse";
+import { useOverviewHeroChrome } from "@/hooks/use-overview-hero-chrome";
+import {
+  /* Was: lifeAreaCardGradient — light pastel fills (consciously-lifeareas-dark-palette). */
+  lifeAreaColorToken,
+  type LifeAreaColorId,
+} from "@/lib/ideate-life-area-colors";
+import { lifeAreaIconComponent } from "@/lib/life-area-icons";
 import {
   boardVisionItems,
   visionPickOrder,
@@ -78,7 +93,10 @@ function SwipeHintRow({
   );
 }
 
-/** Compact paisley manifesto — expands in place for full text + actions. */
+/**
+ * Navy hero: manifesto + story (consciously-manifest-hero-order).
+ * Full-bleed under status / top bar (consciously-manifest-hero-fullbleed).
+ */
 export function ManifestMobileHero({
   statement,
   loading,
@@ -89,6 +107,7 @@ export function ManifestMobileHero({
   onBeginWrite,
   onCancelEdit,
   onSaveEdit,
+  storyModel,
 }: {
   statement: string;
   loading: boolean;
@@ -99,22 +118,38 @@ export function ManifestMobileHero({
   onBeginWrite: () => void;
   onCancelEdit: () => void;
   onSaveEdit: () => void;
+  storyModel: ManifestStoryCardModel;
 }) {
-  const [open, setOpen] = useState(false);
   const has = Boolean(statement.trim());
   const body = statement.trim();
-
-  useEffect(() => {
-    if (editing) setOpen(true);
-  }, [editing]);
+  const heroRef = useRef<HTMLElement>(null);
+  useOverviewHeroChrome(heroRef);
 
   return (
     <section
+      ref={heroRef}
+      data-manifest-hero-fullbleed
+      data-overview-hero-fullbleed
       aria-label="My manifesto"
-      className="relative overflow-hidden rounded-2xl bg-[var(--deep)] text-white"
+      /* overflow visible so the upward navy extender paints into rubber-band
+         (consciously-manifest-hero-fullbleed-fix). Was: overflow-hidden.
+         Navy token #1E232E (consciously-heroes-fullbleed-all). Was: #0F1B2D. */
+      className="relative -mt-[var(--app-header-h)] w-full overflow-x-clip overflow-y-visible rounded-none bg-[var(--overview-hero-navy,#1E232E)] text-white"
     >
-      <div className="navy-paisley-plate" aria-hidden />
-      <div className="relative z-[1] flex flex-col gap-2.5 px-4 py-3.5">
+      {/* Navy (+ paisley) well above the hero for WKWebView / Safari overscroll. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-full h-[150vh] bg-[var(--overview-hero-navy,#1E232E)]"
+        aria-hidden
+      />
+      <div
+        className="navy-paisley-plate pointer-events-none absolute inset-x-0 bottom-0"
+        style={{ top: "-150vh" }}
+        aria-hidden
+      />
+      {/* Linear paisley fade from solid navy at top (consciously-heroes-fullbleed-all). */}
+      <div className="overview-hero-paisley-fade pointer-events-none absolute inset-0 z-[1]" aria-hidden />
+      {/* Was: +2rem below header (fullbleed). Fix: ~half → one section gap (+1rem). */}
+      <div className="relative z-[2] mx-auto flex w-full max-w-6xl flex-col gap-3.5 px-4 pb-4 pt-[calc(var(--app-header-h)+1rem)]">
         <div className="flex items-center justify-between gap-3">
           <span className={`${MANIFESTO_EYEBROW_CLASS} ${LIGHT_ACCENT_TEXT}`}>
             My manifesto
@@ -122,18 +157,14 @@ export function ManifestMobileHero({
           {!editing ? (
             <button
               type="button"
-              aria-expanded={open}
-              onClick={() => setOpen((v) => !v)}
-              className={`inline-flex cursor-pointer items-center gap-0.5 text-[13px] font-semibold ${LIGHT_ACCENT_TEXT}`}
+              aria-label="Edit"
+              onClick={has ? onBeginEdit : onBeginWrite}
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[rgb(243_237_226_/_0.28)] bg-[rgb(243_237_226_/_0.12)] text-[#F3EDE2]"
             >
-              {open ? "Less" : "More"}
-              <SelectChevron
-                direction="down"
-                open={open}
-                className={LIGHT_ACCENT_TEXT}
-              />
+              <Pencil className="size-3.5" strokeWidth={2} aria-hidden />
             </button>
           ) : null}
+          {/* Was: More ⌄ expand (consciously-manifest-hero-order → Edit pencil). */}
         </div>
 
         {editing ? (
@@ -149,7 +180,7 @@ export function ManifestMobileHero({
               rows={4}
               value={draft}
               onChange={(e) => onDraft(e.target.value)}
-              className="w-full resize-none rounded-xl border border-white/35 bg-black/35 px-3 py-2.5 text-base leading-[1.45] text-white outline-none"
+              className="w-full resize-none rounded-xl border border-white/35 bg-black/35 px-3 py-2.5 text-[18px] font-semibold leading-[1.35] text-white outline-none"
             />
             <div className="flex gap-2">
               <button
@@ -170,45 +201,17 @@ export function ManifestMobileHero({
           </form>
         ) : loading && !has ? (
           <div className="flex flex-col gap-2" aria-hidden>
-            <span className="mm-skeleton block h-4 w-[94%] rounded-sm bg-white/15" />
-            <span className="mm-skeleton block h-4 w-[72%] rounded-sm bg-white/15" />
+            <span className="mm-skeleton block h-5 w-[94%] rounded-sm bg-white/15" />
+            <span className="mm-skeleton block h-5 w-[72%] rounded-sm bg-white/15" />
           </div>
         ) : has ? (
-          <>
-            <p
-              className={`text-[15px] leading-[1.45] text-white/90 ${
-                open ? "" : "line-clamp-2"
-              }`}
-            >
-              {body}
-            </p>
-            <div
-              className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]"
-              style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
-            >
-              <div className="min-h-0 overflow-hidden">
-                <div className="flex gap-2 pt-1.5">
-                  <SpaLink
-                    href="/manifest/poster"
-                    className="accent-fill-gradient inline-flex h-10 min-w-0 flex-1 items-center justify-center rounded-full px-3 text-sm font-semibold text-on-accent"
-                  >
-                    View as poster
-                  </SpaLink>
-                  <button
-                    type="button"
-                    onClick={onBeginEdit}
-                    className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/70 px-4 text-sm font-semibold text-white"
-                  >
-                    <IconPencil size={14} stroke={1.8} aria-hidden />
-                    Edit
-                  </button>
-                </div>
-              </div>
-            </div>
-          </>
+          /* Was: italic serif display + More expand / poster CTAs. */
+          <p className="text-[20px] font-semibold leading-[1.3] text-white">
+            {body}
+          </p>
         ) : (
           <div className="flex flex-col gap-2.5">
-            <p className="text-[15px] leading-[1.45] text-white/60">
+            <p className="text-[18px] font-semibold leading-[1.35] text-white/60">
               Write the one sentence you want to live by.
             </p>
             {!loading ? (
@@ -222,6 +225,13 @@ export function ManifestMobileHero({
             ) : null}
           </div>
         )}
+
+        {!editing ? (
+          <>
+            <div className="h-px w-full bg-white/20" aria-hidden />
+            <ManifestHeroStoryBlock model={storyModel} />
+          </>
+        ) : null}
       </div>
     </section>
   );
@@ -246,6 +256,17 @@ export function ManifestMobileVisionBoard({
   const rest = show.slice(1);
   const extra = Math.max(0, show.length - 5);
   const empty = !loading && show.length === 0;
+  const [collapsed, setCollapsed] = useState(() =>
+    loadManifestVisionBoardCollapsed(),
+  );
+
+  function toggleCollapsed() {
+    setCollapsed((v) => {
+      const next = !v;
+      saveManifestVisionBoardCollapsed(next);
+      return next;
+    });
+  }
 
   function tileHref(id: string) {
     return `/manifest/vision-board?select=${encodeURIComponent(id)}#vision-tile-${id}`;
@@ -259,18 +280,25 @@ export function ManifestMobileVisionBoard({
     );
   }
 
+  const thumbs = show.slice(0, 3);
+
   return (
     <section aria-label="Your vision board" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]">
           Your vision board
         </h2>
-        {/* Was: always show Open. Empty board hides it (manifest-order-focus-vb). */}
+        {/* Was: Open pill when non-empty (consciously-custom-rules-vb-collapse → collapse). */}
         {!empty ? (
-          <SpaLink href="/manifest/vision-board" className={OUTLINE_PILL}>
-            Open
-            <SelectChevron direction="right" />
-          </SpaLink>
+          <button
+            type="button"
+            aria-label={collapsed ? "Expand vision board" : "Collapse vision board"}
+            aria-expanded={!collapsed}
+            onClick={toggleCollapsed}
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground"
+          >
+            <SelectChevron open={!collapsed} />
+          </button>
         ) : null}
       </div>
 
@@ -286,6 +314,40 @@ export function ManifestMobileVisionBoard({
       ) : empty ? (
         /* Was: dashed "Start your vision board" placeholder. */
         <VisionBoardEmptyPreview areas={lifeAreas} />
+      ) : collapsed ? (
+        <SpaLink
+          href="/manifest/vision-board"
+          className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+        >
+          <span className="flex shrink-0 gap-1" aria-hidden>
+            {thumbs.map((item) => {
+              const src = srcFor(item);
+              return (
+                <span
+                  key={item.id}
+                  className="relative size-11 overflow-hidden rounded-[10px]"
+                  style={{ background: item.color || "var(--accent-soft)" }}
+                >
+                  {src ? (
+                    <CoverImage
+                      src={src}
+                      className="absolute inset-0 h-full w-full"
+                    />
+                  ) : null}
+                </span>
+              );
+            })}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold text-foreground">
+              Open your vision board
+            </span>
+            <span className="block text-[13px] text-muted">
+              {show.length === 1 ? "1 picture" : `${show.length} pictures`}
+            </span>
+          </span>
+          <SelectChevron direction="right" className="shrink-0" />
+        </SpaLink>
       ) : (
         <SwipeHintRow className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
           {large ? (
@@ -434,6 +496,69 @@ export type ManifestMobileLifeArea = {
   creationIndex: number;
 };
 
+/** Stacked white life-area rows with deep colour circle
+ * (consciously-lifeareas-dark-palette).
+ * Was: light pastel gradient + paisley (consciously-manifest-hero-order).
+ */
+export function ManifestLifeAreaOverviewRow({
+  area,
+}: {
+  area: ManifestMobileLifeArea;
+}) {
+  const colorId = (area.dream.colorId ??
+    (["mist", "sage", "blush", "lavender", "clay", "teal", "butter", "stone"][
+      ((area.creationIndex % 8) + 8) % 8
+    ] as LifeAreaColorId)) as LifeAreaColorId | string;
+  const token = lifeAreaColorToken(colorId);
+  const Icon = lifeAreaIconComponent(area.dream.iconId);
+  const name = area.dream.title.trim() || "Untitled";
+  const dream = area.snippet?.trim() || "Nothing written yet";
+  const goalTitle = area.goal?.title?.trim() || "";
+
+  return (
+    <div className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      {/* Was: style={{ background: lifeAreaCardGradient(colorId) }} + navy-paisley-plate. */}
+      <span
+        className="relative z-[1] inline-flex size-11 shrink-0 items-center justify-center rounded-full text-white"
+        style={{ backgroundColor: token.deep }}
+        aria-hidden
+      >
+        <Icon className="size-[18px]" strokeWidth={2} />
+      </span>
+      <div className="relative z-[1] min-w-0 flex-1">
+        <p className="font-display text-[20px] font-normal leading-tight text-foreground">
+          <SpaLink
+            href={area.href}
+            className="rounded-sm after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+          >
+            {name}
+          </SpaLink>
+        </p>
+        <p className="mt-0.5 truncate text-[14px] leading-snug text-[rgb(28_25_23_/_0.72)]">
+          {dream}
+        </p>
+        {goalTitle ? (
+          <p className="mt-1 truncate text-[13px]">
+            <span className="font-semibold text-foreground">Goal:</span>{" "}
+            <span className="text-muted">{goalTitle}</span>
+          </p>
+        ) : (
+          <p className="mt-1 text-[13px] text-muted">
+            No goal yet ·{" "}
+            <SpaLink
+              href={area.setGoalHref}
+              className="relative z-10 font-semibold text-accent-link underline-offset-2 hover:underline"
+            >
+              Set one
+            </SpaLink>
+          </p>
+        )}
+      </div>
+      <SelectChevron direction="right" className="relative z-[1] shrink-0" />
+    </div>
+  );
+}
+
 export function ManifestMobileLifeAreas({
   areas,
   loading,
@@ -463,11 +588,12 @@ export function ManifestMobileLifeAreas({
       </div>
 
       {loading ? (
-        <div className="-mx-4 flex gap-3 overflow-hidden px-4" aria-hidden>
-          {[0, 1].map((i) => (
-            <div key={i} className="w-[70vw] max-w-[280px] shrink-0">
-              <LifeAreaCard loading creationIndex={i} />
-            </div>
+        <div className="flex flex-col gap-2.5" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="mm-skeleton h-[88px] w-full rounded-2xl"
+            />
           ))}
         </div>
       ) : areas.length === 0 ? (
@@ -479,28 +605,14 @@ export function ManifestMobileLifeAreas({
           Add life area
         </button>
       ) : (
-        <SwipeHintRow className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-0.5">
+        /* Was: horizontal SwipeHintRow of compact LifeAreaCards. */
+        <ul className="flex flex-col gap-2.5">
           {areas.map((a) => (
-            <div
-              key={a.dream.id}
-              className="flex w-[70vw] max-w-[280px] shrink-0 flex-col [&>*]:flex-1"
-            >
-              <LifeAreaCard
-                href={a.href}
-                title={a.dream.title}
-                snippet={a.snippet}
-                activity={a.activity}
-                goal={a.goal}
-                setGoalHref={a.setGoalHref}
-                onFocus={a.onFocus}
-                onMeditate={a.onMeditate}
-                creationIndex={a.creationIndex}
-                colorId={a.dream.colorId}
-                compact
-              />
-            </div>
+            <li key={a.dream.id}>
+              <ManifestLifeAreaOverviewRow area={a} />
+            </li>
           ))}
-        </SwipeHintRow>
+        </ul>
       )}
     </section>
   );

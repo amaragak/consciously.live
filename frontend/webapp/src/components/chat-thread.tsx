@@ -86,6 +86,8 @@ export type ChatThreadProps = {
   composerStatus?: string | null;
   composerStatusTone?: "muted" | "danger";
   composerAbove?: ReactNode;
+  /** Left of mic/send inside the card composer (Chat “+” context). */
+  composerLeadingActions?: ReactNode;
   aboveComposer?: ReactNode;
   belowComposer?: ReactNode;
   hideComposer?: boolean;
@@ -109,6 +111,12 @@ export type ChatThreadProps = {
   composerClassName?: string;
   /** Extra padding under the scroll content when composer is fixed. */
   fixedComposerPad?: boolean;
+  /**
+   * Padding inside the scroller (not on the flex shell). Use for fixed
+   * composers so keyboard dock height grows scrollHeight instead of
+   * crushing the flex child to zero height.
+   */
+  scrollBottomPadPx?: number;
 };
 
 function defaultParts(message: ChatThreadItem): string[] {
@@ -140,6 +148,7 @@ export function ChatThread({
   composerStatus = null,
   composerStatusTone = "muted",
   composerAbove,
+  composerLeadingActions,
   aboveComposer,
   belowComposer,
   hideComposer = false,
@@ -155,6 +164,7 @@ export function ChatThread({
   scrollClassName = "",
   composerClassName = "",
   fixedComposerPad = true,
+  scrollBottomPadPx = 0,
 }: ChatThreadProps) {
   const localScrollRef = useRef<HTMLDivElement | null>(null);
   const scroller = scrollRef ?? localScrollRef;
@@ -222,10 +232,11 @@ export function ChatThread({
       ref={composerContainerRef}
       className={
         placement === "fixed"
-          ? `fixed inset-x-0 z-30 px-4 sm:px-6 ${composerClassName}`.trim()
+          ? `app-keyboard-dock fixed inset-x-0 z-30 px-4 sm:px-6 ${composerClassName}`.trim()
           : `relative z-[1] shrink-0 ${composerClassName}`.trim()
       }
       style={placement === "fixed" ? { bottom: dockBottom } : undefined}
+      {...(placement === "fixed" ? { "data-composer-fixed": "1" } : {})}
     >
       <div
         className={
@@ -243,6 +254,7 @@ export function ChatThread({
           status={composerStatus}
           statusTone={composerStatusTone}
           above={composerAbove}
+          leadingActions={composerLeadingActions}
           inputRef={inputRef}
         />
         {belowComposer}
@@ -266,7 +278,14 @@ export function ChatThread({
       <div
         ref={scroller}
         onScroll={onScroll}
-        className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto ${scrollClassName}`.trim()}
+        className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto ${
+          placement === "fixed" ? "app-keyboard-dock-pad " : ""
+        }${scrollClassName}`.trim()}
+        style={
+          placement === "fixed" || scrollBottomPadPx > 0
+            ? { paddingBottom: scrollBottomPadPx }
+            : undefined
+        }
       >
         {isEmpty && empty ? empty : messageList}
       </div>

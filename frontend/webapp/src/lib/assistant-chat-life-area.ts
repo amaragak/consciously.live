@@ -115,7 +115,7 @@ export function buildLifeAreaIdeateSystemSupplement(lifeAreaId: string): string 
     "- When adding To Dos under an already-existing GOAL, still confirm which items before emitting parentTaskTitle actions.",
     "- Do not dump many unrelated GOALs at once. One-line confirmations after saves.",
     "",
-    "When the user message is exactly [[LIFE_AREA_IDEATE_OPEN]], open with one short sentence: you can see this life area’s goals — what do they want to work on? No ACTION markers on that opening turn. Do not pressure them to stay only on the existing plan.",
+    `When the user message is exactly [[LIFE_AREA_IDEATE_OPEN]], open with one short, natural sentence about this life area in your own words (you may allude to “${title}”; do not lead with “${title}.” as a label before a fixed question), then one open question about what's on their mind today, worded freshly for this chat. Never either/or questions, never suggested directions or examples, never assumptions about their plan, nothing after the question. No ACTION markers on that opening turn. After they reply, follow wherever they take it (including Manifest saves when intent is clear).`,
     "",
     `Life area id: ${lifeAreaId}`,
     `Title: ${title}`,
@@ -134,6 +134,5 @@ export function lifeAreaIdeateThreadTitle(lifeAreaId: string): string {
   const store = loadIdeateStore();
   const dream = store.dreams.find((d) => d.id === lifeAreaId);
   const title = dream?.title.trim() || "Life area";
-  const short = title.length > 36 ? `${title.slice(0, 35).trimEnd()}…` : title;
-  return `Next steps · ${short}`;
+  return title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title;
 }

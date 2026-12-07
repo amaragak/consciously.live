@@ -14,7 +14,7 @@ Legend: **wired** · **not_implemented** · **not_available**
 | Training claim + privacy policy | not_available | Flip `SHOW_AI_TRAINING_CLAIM` after legal OK |
 | Personalise with my journal | not_implemented | Strip journal from prompts when off; JIT ask on Create |
 | Insights from my journal | not_implemented | 403 generate when off; dialog link to `/settings/ai` |
-| What Chat can do | not_implemented | Enforce suggest / ask / act in Chat tool layer |
+| What Chat can do | not_available | Removed — superseded by context-scope (Chat no longer writes; opens tools / Set it up) |
 | Delete AI-made data | not_implemented | Delete themes/scores/letters/embeddings with confirm |
 | Clear chat history | wired | Empties local + remote assistant-chat store |
 | Model / quality tier | not_available | Product does not expose tiers yet |
@@ -76,6 +76,7 @@ Legend: **wired** · **not_implemented** · **not_available**
 | Background sound + volume | not_implemented | Player / Create mix defaults |
 | Playback speed | not_implemented | Player reads setting |
 | Downloads / offline | not_available | No offline pack yet |
+| Custom rules + use in every new meditation | wired | Account-scoped rules; Create attach + Shape offer |
 
 ### Focus
 

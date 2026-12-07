@@ -67,6 +67,7 @@ import {
 } from "@/lib/journal-entries-sort-pref";
 import { healScreenRisk } from "@/lib/heal-ai";
 import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
+import { consumeSuggestJournalDraft } from "@/lib/assistant-chat-handoff";
 import { journalMeditationForEntry } from "@/lib/heal-meditation-links";
 import { JournalEntryLinks } from "@/components/journal-entry-links";
 import {
@@ -2156,11 +2157,24 @@ export function JournalView() {
       // re-run after the handoff was already consumed.
       return;
     }
+    // Chat suggestion Set it up draft (consciously-chat-context-scope).
+    const chatDraft = consumeSuggestJournalDraft();
     const promptTemplate = params.get("promptTemplate")?.trim() || "";
     const promptName = params.get("promptName")?.trim() || undefined;
     const promptId = params.get("promptId")?.trim() || "journal-prompt";
-    const title = promptTemplate ? undefined : params.get("title")?.trim() || undefined;
-    const body = params.get("body")?.trim() || undefined;
+    const title = promptTemplate
+      ? undefined
+      : params.get("title")?.trim() || chatDraft?.title || undefined;
+    const rawBody =
+      params.get("body")?.trim() || chatDraft?.body?.trim() || undefined;
+    // Plain draft may include newlines; createEntry wraps a single <p>.
+    const body = rawBody
+      ? rawBody
+          .split(/\n+/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join("\n")
+      : undefined;
     const voice = params.get("voice") === "1";
     const heal = params.get("heal")?.trim();
     const area = params.get("area")?.trim();

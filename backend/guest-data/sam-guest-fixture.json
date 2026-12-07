@@ -113,7 +113,9 @@
           "status": "To do",
           "children": []
         }
-      ]
+      ],
+      "icon": "briefcase",
+      "color": "clay"
     },
     {
       "id": "la-health",
@@ -140,7 +142,9 @@
           "done_days_ago": 37,
           "children": []
         }
-      ]
+      ],
+      "icon": "dumbbell",
+      "color": "sage"
     },
     {
       "id": "la-relationships",
@@ -167,7 +171,9 @@
           "status": "To do",
           "children": []
         }
-      ]
+      ],
+      "icon": "users",
+      "color": "blush"
     },
     {
       "id": "la-home",
@@ -195,7 +201,9 @@
           "status": "To do",
           "children": []
         }
-      ]
+      ],
+      "icon": "home",
+      "color": "mist"
     }
   ],
   "heal_items": [

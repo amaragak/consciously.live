@@ -203,6 +203,37 @@ export type HealFindingEntry = {
   feelingIds: string[];
 };
 
+/**
+ * What helps — big, general things that bring feelings back
+ * (consciously-heal-what-helps). Replaces Finding the feelings again UI.
+ */
+export type HealHelpThing = {
+  id: string;
+  itemId: string;
+  text: string;
+  feelingIds: string[];
+  createdAt: string;
+  sortOrder: number;
+};
+
+export type HealHelpTryWhen = "this_week" | "this_month" | "none";
+
+export type HealHelpTryStatus = "to_try" | "helped" | "didnt_help";
+
+export type HealHelpTry = {
+  id: string;
+  itemId: string;
+  thingId: string;
+  text: string;
+  when: HealHelpTryWhen;
+  status: HealHelpTryStatus;
+  triedAt: string | null;
+  createdAt: string;
+  sortOrder: number;
+  /** After ticking: show inline "Did it help?" (never a pop-up). */
+  pendingDidItHelp: boolean;
+};
+
 export type HealLens = "kind" | "forgive" | "accept" | "gave";
 
 export type HealPerspective = {
@@ -538,8 +569,13 @@ export type HealStoreV1 = {
   /**
    * Unified Finding the feelings again list
    * (consciously-heal-finding-again). Replaces places + open next steps.
+   * Migrated into helpThings / helpTries (consciously-heal-what-helps).
    */
   findingEntries: HealFindingEntry[];
+  /** What helps — big things (consciously-heal-what-helps). */
+  helpThings: HealHelpThing[];
+  /** What helps — to try / tried under a big thing. */
+  helpTries: HealHelpTry[];
   photos: Record<string, string>;
   shareWithChat: boolean;
   shareWithInsights: boolean;
@@ -567,6 +603,8 @@ function emptyStore(): HealStoreV1 {
     practiceRuns: [],
     smallWins: [],
     findingEntries: [],
+    helpThings: [],
+    helpTries: [],
     photos: {},
     shareWithChat: false,
     shareWithInsights: false,
@@ -1293,6 +1331,65 @@ function normalizeFindingEntry(x: unknown): HealFindingEntry | null {
   };
 }
 
+function normalizeHelpThing(x: unknown): HealHelpThing | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (
+    typeof o.id !== "string" ||
+    typeof o.itemId !== "string" ||
+    typeof o.text !== "string"
+  ) {
+    return null;
+  }
+  return {
+    id: o.id,
+    itemId: o.itemId,
+    text: o.text.trim(),
+    feelingIds: Array.isArray(o.feelingIds)
+      ? o.feelingIds.filter((id): id is string => typeof id === "string")
+      : [],
+    createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+    sortOrder:
+      typeof o.sortOrder === "number" && Number.isFinite(o.sortOrder)
+        ? o.sortOrder
+        : 0,
+  };
+}
+
+function normalizeHelpTry(x: unknown): HealHelpTry | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (
+    typeof o.id !== "string" ||
+    typeof o.itemId !== "string" ||
+    typeof o.thingId !== "string" ||
+    typeof o.text !== "string"
+  ) {
+    return null;
+  }
+  const statusRaw = typeof o.status === "string" ? o.status : "to_try";
+  const status: HealHelpTryStatus =
+    statusRaw === "helped" || statusRaw === "didnt_help" ? statusRaw : "to_try";
+  const whenRaw = typeof o.when === "string" ? o.when : "none";
+  const when: HealHelpTryWhen =
+    whenRaw === "this_week" || whenRaw === "this_month" ? whenRaw : "none";
+  return {
+    id: o.id,
+    itemId: o.itemId,
+    thingId: o.thingId,
+    text: o.text.trim(),
+    when,
+    status,
+    triedAt: typeof o.triedAt === "string" ? o.triedAt : null,
+    createdAt: typeof o.createdAt === "string" ? o.createdAt : nowIso(),
+    sortOrder:
+      typeof o.sortOrder === "number" && Number.isFinite(o.sortOrder)
+        ? o.sortOrder
+        : 0,
+    pendingDidItHelp: o.pendingDidItHelp === true,
+  };
+}
+
 function normalizeAction(x: unknown): HealAction | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
@@ -1575,9 +1672,136 @@ function migrateFindingsFromLegacy(store: HealStoreV1): HealStoreV1 {
   return { ...store, findingEntries, smallWins };
 }
 
+/**
+ * One-time: findingEntries → helpThings / helpTries
+ * (consciously-heal-what-helps).
+ */
+function migrateWhatHelpsFromFindings(store: HealStoreV1): HealStoreV1 {
+  if ((store.helpThings ?? []).length || (store.helpTries ?? []).length) {
+    return store;
+  }
+  const findings = store.findingEntries ?? [];
+  if (!findings.length) return { ...store, helpThings: [], helpTries: [] };
+
+  const helpThings: HealHelpThing[] = [];
+  const helpTries: HealHelpTry[] = [];
+  let smallWins = [...(store.smallWins ?? [])];
+  const byItem = new Map<string, HealFindingEntry[]>();
+  for (const e of findings) {
+    const list = byItem.get(e.itemId) ?? [];
+    list.push(e);
+    byItem.set(e.itemId, list);
+  }
+
+  const overlap = (a: string[], b: string[]) =>
+    a.some((id) => b.includes(id));
+
+  for (const [itemId, entries] of byItem) {
+    const worked = entries.filter((e) => e.status === "worked");
+    const open = entries.filter((e) => e.status === "to_try");
+    const failed = entries.filter((e) => e.status === "didnt_work");
+    const itemThings: HealHelpThing[] = [];
+
+    for (const e of worked) {
+      const thing: HealHelpThing = {
+        id: newHealId("help"),
+        itemId,
+        text: e.text.trim(),
+        feelingIds: e.feelingIds ?? [],
+        createdAt: e.createdAt,
+        sortOrder: itemThings.length,
+      };
+      itemThings.push(thing);
+      helpThings.push(thing);
+    }
+
+    const bestThing = (feelingIds: string[]): HealHelpThing | null => {
+      if (!itemThings.length) return null;
+      const hit = itemThings.find((t) => overlap(t.feelingIds, feelingIds));
+      return hit ?? itemThings[0] ?? null;
+    };
+
+    for (const e of open) {
+      const fit = bestThing(e.feelingIds ?? []);
+      if (fit) {
+        helpTries.push({
+          id: newHealId("htry"),
+          itemId,
+          thingId: fit.id,
+          text: e.text.trim(),
+          when:
+            e.when === "this_month"
+              ? "this_month"
+              : e.when === "this_week"
+                ? "this_week"
+                : "none",
+          status: "to_try",
+          triedAt: null,
+          createdAt: e.createdAt,
+          sortOrder: helpTries.filter((t) => t.thingId === fit.id).length,
+          pendingDidItHelp: e.pendingCheckIn === true,
+        });
+      } else {
+        // Nothing fits → open becomes a new big thing.
+        const thing: HealHelpThing = {
+          id: newHealId("help"),
+          itemId,
+          text: e.text.trim(),
+          feelingIds: e.feelingIds ?? [],
+          createdAt: e.createdAt,
+          sortOrder: itemThings.length,
+        };
+        itemThings.push(thing);
+        helpThings.push(thing);
+      }
+    }
+
+    for (const e of failed) {
+      const fit = bestThing(e.feelingIds ?? []);
+      if (fit) {
+        helpTries.push({
+          id: newHealId("htry"),
+          itemId,
+          thingId: fit.id,
+          text: e.text.trim(),
+          when: "none",
+          status: "didnt_help",
+          triedAt: e.doneAt || e.createdAt,
+          createdAt: e.createdAt,
+          sortOrder: helpTries.filter((t) => t.thingId === fit.id).length,
+          pendingDidItHelp: false,
+        });
+      } else {
+        // Nothing fits → finished becomes a small win.
+        const text = e.text.trim();
+        if (
+          text &&
+          !smallWins.some(
+            (w) =>
+              w.itemId === itemId &&
+              w.text.trim().toLowerCase() === text.toLowerCase(),
+          )
+        ) {
+          smallWins.push({
+            id: newHealId("win"),
+            itemId,
+            text,
+            at: e.doneAt || e.createdAt,
+            fromActionId: null,
+            fromFindingId: e.id,
+            createdAt: e.createdAt,
+          });
+        }
+      }
+    }
+  }
+
+  return { ...store, helpThings, helpTries, smallWins };
+}
+
 function migrateHealStore(
   store: HealStoreV1,
-  opts?: { migrateFindings?: boolean },
+  opts?: { migrateFindings?: boolean; migrateWhatHelps?: boolean },
 ): HealStoreV1 {
   let updates = [...store.updates];
   let views = [...store.views];
@@ -1716,6 +1940,8 @@ function migrateHealStore(
     practiceDrafts: store.practiceDrafts ?? [],
     moodConfirms: store.moodConfirms ?? [],
     findingEntries: store.findingEntries ?? [],
+    helpThings: store.helpThings ?? [],
+    helpTries: store.helpTries ?? [],
     smallWins: (store.smallWins ?? []).map((w) => ({
       ...w,
       fromFindingId: w.fromFindingId ?? w.fromActionId ?? null,
@@ -1723,6 +1949,9 @@ function migrateHealStore(
   };
   if (opts?.migrateFindings) {
     next = migrateFindingsFromLegacy(next);
+  }
+  if (opts?.migrateWhatHelps) {
+    next = migrateWhatHelpsFromFindings(next);
   }
   next = backfillFindingFeelingsFromCheckins(next);
   const colored = ensureHealItemColors(next.items);
@@ -1930,19 +2159,32 @@ export function loadHealStore(): HealStoreV1 {
             .map(normalizeFindingEntry)
             .filter((row): row is HealFindingEntry => row != null)
         : [],
+      helpThings: Array.isArray(parsed.helpThings)
+        ? parsed.helpThings
+            .map(normalizeHelpThing)
+            .filter((row): row is HealHelpThing => row != null && !!row.text)
+        : [],
+      helpTries: Array.isArray(parsed.helpTries)
+        ? parsed.helpTries
+            .map(normalizeHelpTry)
+            .filter((row): row is HealHelpTry => row != null && !!row.text)
+        : [],
       photos,
       shareWithChat: parsed.shareWithChat === true,
       shareWithInsights: parsed.shareWithInsights === true,
     };
     const needsFindingMigrate = !Array.isArray(parsed.findingEntries);
+    const needsWhatHelpsMigrate = !Array.isArray(parsed.helpThings);
     const migrated = migrateHealStore(loaded, {
       migrateFindings: needsFindingMigrate,
+      migrateWhatHelps: needsWhatHelpsMigrate,
     });
-    // Persist one-off colour assignment (consciously-heal-item-colour-order).
+    // Persist one-off colour assignment / what-helps migrate (even empty arrays).
     if (
       migrated.items.some(
         (item, i) => item.colorId !== loaded.items[i]?.colorId,
-      )
+      ) ||
+      needsWhatHelpsMigrate
     ) {
       try {
         writeAccountLocalStorage(LS_KEY, JSON.stringify(migrated));
@@ -4044,4 +4286,231 @@ export function formatHealMonth(iso: string | null): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+}
+
+/* ─── What helps (consciously-heal-what-helps) ─── */
+
+export function helpThingsForItem(
+  store: HealStoreV1,
+  itemId: string,
+): HealHelpThing[] {
+  return (store.helpThings ?? [])
+    .filter((t) => t.itemId === itemId)
+    .slice()
+    .sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+    );
+}
+
+export function helpThingById(
+  store: HealStoreV1,
+  thingId: string,
+): HealHelpThing | null {
+  return (store.helpThings ?? []).find((t) => t.id === thingId) ?? null;
+}
+
+export function helpTriesForThing(
+  store: HealStoreV1,
+  thingId: string,
+): HealHelpTry[] {
+  return (store.helpTries ?? [])
+    .filter((t) => t.thingId === thingId)
+    .slice()
+    .sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt),
+    );
+}
+
+export function helpTryById(
+  store: HealStoreV1,
+  tryId: string,
+): HealHelpTry | null {
+  return (store.helpTries ?? []).find((t) => t.id === tryId) ?? null;
+}
+
+export function addHealHelpThing(
+  store: HealStoreV1,
+  itemId: string,
+  input: { text: string; feelingIds?: string[]; createdAt?: string },
+): HealStoreV1 {
+  const text = input.text.trim();
+  if (!text) return store;
+  const siblings = helpThingsForItem(store, itemId);
+  const thing: HealHelpThing = {
+    id: newHealId("help"),
+    itemId,
+    text,
+    feelingIds: input.feelingIds?.filter(Boolean) ?? [],
+    createdAt: input.createdAt?.trim() || nowIso(),
+    sortOrder: siblings.length
+      ? Math.max(...siblings.map((s) => s.sortOrder)) + 1
+      : 0,
+  };
+  return { ...store, helpThings: [...(store.helpThings ?? []), thing] };
+}
+
+export function patchHealHelpThing(
+  store: HealStoreV1,
+  thingId: string,
+  patch: Partial<Pick<HealHelpThing, "text" | "feelingIds" | "sortOrder">>,
+): HealStoreV1 {
+  return {
+    ...store,
+    helpThings: (store.helpThings ?? []).map((t) =>
+      t.id === thingId ? { ...t, ...patch } : t,
+    ),
+  };
+}
+
+export function deleteHealHelpThing(
+  store: HealStoreV1,
+  thingId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    helpThings: (store.helpThings ?? []).filter((t) => t.id !== thingId),
+    helpTries: (store.helpTries ?? []).filter((t) => t.thingId !== thingId),
+  };
+}
+
+export function addHealHelpTry(
+  store: HealStoreV1,
+  input: {
+    itemId: string;
+    thingId: string;
+    text: string;
+    when?: HealHelpTryWhen;
+    createdAt?: string;
+  },
+): HealStoreV1 {
+  const text = input.text.trim();
+  if (!text) return store;
+  const siblings = helpTriesForThing(store, input.thingId);
+  const row: HealHelpTry = {
+    id: newHealId("htry"),
+    itemId: input.itemId,
+    thingId: input.thingId,
+    text,
+    when: input.when ?? "none",
+    status: "to_try",
+    triedAt: null,
+    createdAt: input.createdAt?.trim() || nowIso(),
+    sortOrder: siblings.length
+      ? Math.max(...siblings.map((s) => s.sortOrder)) + 1
+      : 0,
+    pendingDidItHelp: false,
+  };
+  return { ...store, helpTries: [...(store.helpTries ?? []), row] };
+}
+
+export function patchHealHelpTry(
+  store: HealStoreV1,
+  tryId: string,
+  patch: Partial<
+    Pick<
+      HealHelpTry,
+      | "text"
+      | "when"
+      | "status"
+      | "triedAt"
+      | "sortOrder"
+      | "pendingDidItHelp"
+    >
+  >,
+): HealStoreV1 {
+  return {
+    ...store,
+    helpTries: (store.helpTries ?? []).map((t) =>
+      t.id === tryId ? { ...t, ...patch } : t,
+    ),
+  };
+}
+
+export function deleteHealHelpTry(
+  store: HealStoreV1,
+  tryId: string,
+): HealStoreV1 {
+  return {
+    ...store,
+    helpTries: (store.helpTries ?? []).filter((t) => t.id !== tryId),
+  };
+}
+
+/** Tick a to-try — opens inline "Did it help?" and drafts a small win. */
+export function tickHealHelpTry(
+  store: HealStoreV1,
+  tryId: string,
+): HealStoreV1 {
+  const row = helpTryById(store, tryId);
+  if (!row || row.status !== "to_try") return store;
+  const at = nowIso();
+  let next = patchHealHelpTry(store, tryId, {
+    pendingDidItHelp: true,
+    triedAt: at,
+  });
+  // Draft win now; Yes/No both keep it (pack: either way → small wins).
+  const exists = (next.smallWins ?? []).some(
+    (w) => w.fromFindingId === tryId || (w.text === row.text && w.itemId === row.itemId),
+  );
+  if (!exists) {
+    next = {
+      ...next,
+      smallWins: [
+        ...(next.smallWins ?? []),
+        {
+          id: newHealId("win"),
+          itemId: row.itemId,
+          text: row.text,
+          at,
+          fromActionId: null,
+          fromFindingId: tryId,
+          createdAt: at,
+        },
+      ],
+    };
+  }
+  return next;
+}
+
+/** Yes / No after ticking a to-try. */
+export function answerHealHelpTry(
+  store: HealStoreV1,
+  tryId: string,
+  helped: boolean,
+): HealStoreV1 {
+  const row = helpTryById(store, tryId);
+  if (!row) return store;
+  const at = row.triedAt || nowIso();
+  let next = patchHealHelpTry(store, tryId, {
+    status: helped ? "helped" : "didnt_help",
+    pendingDidItHelp: false,
+    triedAt: at,
+  });
+  const exists = (next.smallWins ?? []).some(
+    (w) => w.fromFindingId === tryId || (w.text === row.text && w.itemId === row.itemId),
+  );
+  if (!exists) {
+    next = {
+      ...next,
+      smallWins: [
+        ...(next.smallWins ?? []),
+        {
+          id: newHealId("win"),
+          itemId: row.itemId,
+          text: row.text,
+          at,
+          fromActionId: null,
+          fromFindingId: tryId,
+          createdAt: at,
+        },
+      ],
+    };
+  }
+  return next;
+}
+
+export function helpTryWhenLabel(when: HealHelpTryWhen): string {
+  if (when === "this_week") return "This week";
+  if (when === "this_month") return "This month";
+  return "";
 }

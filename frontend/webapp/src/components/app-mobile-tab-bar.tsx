@@ -604,7 +604,9 @@ export function AppMobileTabBar() {
           bottom: bottomOffsetPx,
           height: APP_MOBILE_TAB_BAR_H_PX,
           borderRadius: 9999,
-          transition: "transform 180ms ease, opacity 180ms ease",
+          /* Same curve/duration as .app-keyboard-dock so tab bar exits with keyboard. */
+          transition:
+            "transform var(--keyboard-dock-duration, 280ms) var(--keyboard-dock-ease, cubic-bezier(0.32, 0.72, 0, 1)), opacity var(--keyboard-dock-duration, 280ms) var(--keyboard-dock-ease, cubic-bezier(0.32, 0.72, 0, 1))",
         }}
       >
         <div

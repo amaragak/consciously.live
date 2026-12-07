@@ -34,6 +34,10 @@ import {
 } from "@/components/heal/heal-bits";
 import { HealRestingOverviewCard } from "@/components/heal/heal-let-it-rest";
 import { HealSupportFooter } from "@/components/heal/heal-support-footer";
+import {
+  OverviewHeroCreamSheet,
+  OverviewHeroFullBleed,
+} from "@/components/overview-hero-fullbleed";
 import { MeditateGuidesGrid } from "@/components/meditate-guide-cards";
 import { useGuides, type Guide } from "@/content/guides";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
@@ -97,49 +101,70 @@ export function HealHome() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance mx-auto w-full min-w-0 max-w-6xl px-4 pb-[calc(58px+env(safe-area-inset-bottom,0px)+16px)] pt-3 sm:px-6 sm:pb-10 sm:pt-4"
+      className="overview-entrance w-full min-w-0"
     >
+      {/*
+      Was: padded max-w-6xl with inset rounded heroes #0F1B2D / #1E232E
+      (consciously-heroes-fullbleed-all → full-bleed #1E232E + paisley fade).
+      Item/detail heroes unchanged.
+      */}
+      {isEmpty ? (
+        <OverviewHeroFullBleed contentClassName="flex flex-col gap-2.5 md:gap-3">
+          <h2 className="text-balance font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
+            What&apos;s weighing on you?
+          </h2>
+          <p className="max-w-xl text-pretty text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px] md:leading-[1.55]">
+            {/* Was: "Work through a break-up, a loss, or a thought that keeps coming back." */}
+            For the things you carry: a regret, a loss, a break-up, or a
+            pattern you keep falling into.
+          </p>
+          {/* Mobile: Start only. Desktop: one-line field + Start. */}
+          <form
+            className="mt-2 flex flex-col gap-2.5 md:mt-2.5 md:flex-row md:items-center md:gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              startIntake(heroDraft);
+            }}
+          >
+            <input
+              value={heroDraft}
+              onChange={(event) => setHeroDraft(event.target.value)}
+              placeholder="In a few words"
+              className="hidden h-12 min-w-0 flex-1 rounded-xl border border-[rgb(246_241_231_/_0.28)] bg-[rgb(246_241_231_/_0.08)] px-3.5 text-base text-[#F6F1E7] outline-none placeholder:text-[rgb(246_241_231_/_0.5)] md:block"
+            />
+            <button
+              type="submit"
+              className={`${HEAL_PRIMARY} h-11 w-full text-[15px] md:h-12 md:w-auto md:shrink-0 md:px-6 md:text-[15.5px]`}
+            >
+              Start
+            </button>
+          </form>
+        </OverviewHeroFullBleed>
+      ) : (
+        <OverviewHeroFullBleed contentClassName="flex flex-col gap-2.5 md:gap-3">
+          <h2 className="text-balance font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
+            What you&apos;re carrying
+          </h2>
+          <p className="text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px]">
+            {active.length === 1
+              ? "1 thing you\u2019re working through"
+              : `${active.length} things you\u2019re working through`}
+          </p>
+          <button
+            type="button"
+            className={`${HEAL_PRIMARY} mt-1 inline-flex h-11 w-full items-center justify-center gap-2 text-[15px] md:h-12 md:text-[15.5px]`}
+            onClick={() => startIntake()}
+          >
+            <Heart className="size-4 shrink-0" strokeWidth={1.85} aria-hidden />
+            New Heal item
+          </button>
+          {/* Was: small "+ New" link (heal-overview-v5). */}
+        </OverviewHeroFullBleed>
+      )}
+
+      <OverviewHeroCreamSheet contentClassName="pb-[calc(58px+env(safe-area-inset-bottom,0px)+16px)] sm:pb-10">
       {isEmpty ? (
         <>
-          <section
-            data-dash-reveal
-            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
-            style={{ backgroundColor: "#0F1B2D" }}
-          >
-            <div className="navy-paisley-plate" aria-hidden />
-            <div className="relative flex flex-col gap-2.5 md:gap-3">
-              <h2 className="text-balance font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
-                What&apos;s weighing on you?
-              </h2>
-              <p className="max-w-xl text-pretty text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px] md:leading-[1.55]">
-                {/* Was: "Work through a break-up, a loss, or a thought that keeps coming back." */}
-                For the things you carry: a regret, a loss, a break-up, or a
-                pattern you keep falling into.
-              </p>
-              {/* Mobile: Start only. Desktop: one-line field + Start. */}
-              <form
-                className="mt-2 flex flex-col gap-2.5 md:mt-2.5 md:flex-row md:items-center md:gap-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  startIntake(heroDraft);
-                }}
-              >
-                <input
-                  value={heroDraft}
-                  onChange={(event) => setHeroDraft(event.target.value)}
-                  placeholder="In a few words"
-                  className="hidden h-12 min-w-0 flex-1 rounded-xl border border-[rgb(246_241_231_/_0.28)] bg-[rgb(246_241_231_/_0.08)] px-3.5 text-base text-[#F6F1E7] outline-none placeholder:text-[rgb(246_241_231_/_0.5)] md:block"
-                />
-                <button
-                  type="submit"
-                  className={`${HEAL_PRIMARY} h-11 w-full text-[15px] md:h-12 md:w-auto md:shrink-0 md:px-6 md:text-[15.5px]`}
-                >
-                  Start
-                </button>
-              </form>
-            </div>
-          </section>
-
           {journalSuggest ? (
             <button
               type="button"
@@ -147,7 +172,7 @@ export function HealHome() {
               onClick={() =>
                 startIntake(journalSuggest.name, journalSuggest.key)
               }
-              className="mt-2.5 flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:mt-4 sm:gap-1 sm:py-3.5"
+              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--heal-accent)_55%,transparent)] bg-[color-mix(in_srgb,var(--heal-tint)_55%,transparent)] px-4 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--heal-tint)_75%,transparent)] sm:gap-1 sm:py-3.5"
             >
               <span className="text-[11px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
                 From your journal
@@ -159,7 +184,7 @@ export function HealHome() {
             </button>
           ) : null}
 
-          <section data-dash-reveal className="mt-4 sm:mt-8">
+          <section data-dash-reveal className="sm:mt-3">
             <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
               How it works
             </p>
@@ -209,7 +234,7 @@ export function HealHome() {
 
           <p
             data-dash-reveal
-            className="mt-3 text-[12px] leading-relaxed text-muted sm:mt-4 sm:text-[12.5px]"
+            className="text-[12px] leading-relaxed text-muted sm:text-[12.5px]"
           >
             Most of it happens out there. Heal helps you notice it and take the next
             step.
@@ -225,45 +250,14 @@ export function HealHome() {
           />
         </>
       ) : (
-        <>
-          <section
-            data-dash-reveal
-            className="relative flex flex-col overflow-hidden rounded-[22px] px-5 pb-4 pt-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-7 md:pb-6 md:pt-7"
-            style={{ backgroundColor: "#1E232E" }}
-          >
-            <div className="navy-paisley-plate" aria-hidden />
-            <div className="relative flex flex-col gap-2.5 md:gap-3">
-              <h2 className="text-balance font-display text-[22px] leading-[1.2] tracking-[-0.01em] text-[#F6F1E7] md:text-[30px]">
-                What you&apos;re carrying
-              </h2>
-              <p className="text-[14px] leading-[1.45] text-[rgb(246_241_231_/_0.82)] md:text-[15px]">
-                {active.length === 1
-                  ? "1 thing you\u2019re working through"
-                  : `${active.length} things you\u2019re working through`}
-              </p>
-              <button
-                type="button"
-                className={`${HEAL_PRIMARY} mt-1 inline-flex h-11 w-full items-center justify-center gap-2 text-[15px] md:h-12 md:text-[15.5px]`}
-                onClick={() => startIntake()}
-              >
-                <Heart className="size-4 shrink-0" strokeWidth={1.85} aria-hidden />
-                New Heal item
-              </button>
-              {/* Was: small "+ New" link (heal-overview-v5). */}
-            </div>
-          </section>
-
-          <ul
-            data-dash-reveal
-            className="mt-3 grid grid-cols-1 gap-2 md:mt-4 md:grid-cols-3 md:gap-3"
-          >
-            {active.map((item) => (
-              <CarryCard key={item.id} item={item} />
-            ))}
-          </ul>
-
-          {/* Was full-width journal suggest; now one column beside Resolved (navy-header-v2). */}
-        </>
+        <ul
+          data-dash-reveal
+          className="grid grid-cols-1 gap-2 md:grid-cols-3 md:gap-3"
+        >
+          {active.map((item) => (
+            <CarryCard key={item.id} item={item} />
+          ))}
+        </ul>
       )}
 
       {/* Previous empty-state paisley navy hero — replaced by consciously-heal-first-visit.
@@ -400,6 +394,7 @@ export function HealHome() {
         </p>
       </section>
       */}
+      </OverviewHeroCreamSheet>
 
       {describe ? (
         <DescribeDialog

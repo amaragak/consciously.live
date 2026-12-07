@@ -56,6 +56,7 @@ import {
   type CreateFlowContextKind,
   type CreateFlowGoalAttachment,
   type CreateFlowJournalAttachment,
+  type CreateFlowChatAttachment,
   type CreateFlowChatTurn,
   type CreateFlowHealAttachment,
   type CreateFlowProgramAttachment,
@@ -63,6 +64,7 @@ import {
   type CreateOneFlowStep,
   type MeditationLengthMinutes,
 } from "@/lib/create-one-flow-state";
+import { consumeChatHandoff } from "@/lib/assistant-chat-handoff";
 import {
   CREATE_MEDITATE_ROOT,
   takeCreateBriefHandoff,
@@ -76,6 +78,12 @@ import {
   rememberHealMeditationLink,
 } from "@/lib/heal-meditation-links";
 import { healItemColorDeep } from "@/lib/heal-item-colors";
+import {
+  addCustomRule,
+  customRulesPromptBlock,
+  extractCustomRuleCandidate,
+  loadCustomRulesStore,
+} from "@/lib/custom-rules";
 import { findEntityByPathSlug } from "@/lib/entity-href";
 import { currentView, loadHealStore } from "@/lib/heal-store";
 import {
@@ -181,6 +189,7 @@ type PickerKind =
   | "journal"
   | "goal"
   | "heal"
+  | "customRules"
   | "add-menu"
   | "format-menu"
   | "context-menu"
@@ -300,12 +309,14 @@ function ContextToken({
   name,
   detail,
   onRemove,
+  onOpen,
   kindLabel,
 }: {
   visual?: ReactNode;
   name: string;
   detail?: string | null;
   onRemove?: () => void;
+  onOpen?: () => void;
   kindLabel?: string;
 }) {
   const chip = (
@@ -319,7 +330,17 @@ function ContextToken({
           {visual}
         </span>
       ) : null}
-      <span className="min-w-0 truncate font-semibold text-foreground">{name}</span>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="min-w-0 cursor-pointer truncate font-semibold text-foreground"
+        >
+          {name}
+        </button>
+      ) : (
+        <span className="min-w-0 truncate font-semibold text-foreground">{name}</span>
+      )}
       {detail ? (
         <span className="hidden min-w-0 truncate text-[12px] text-muted sm:inline">
           {detail}
@@ -379,6 +400,24 @@ export function CreateOneFlow({
     () => Boolean(overviewCreateHandoffRef.current?.shapeSkipped),
   );
 
+  // Custom rules: attach by default when the setting is on (consciously-custom-rules-vb-collapse).
+  const customRulesAttachedOnceRef = useRef(false);
+  useEffect(() => {
+    if (customRulesAttachedOnceRef.current) return;
+    customRulesAttachedOnceRef.current = true;
+    const store = loadCustomRulesStore();
+    if (!store.useInEveryNewMeditation || store.rules.length === 0) return;
+    setState((p) =>
+      p.customRulesAttached ? p : { ...p, customRulesAttached: true },
+    );
+  }, []);
+
+  // Offer to save a lasting constraint from Shape chat.
+  const [ruleOffer, setRuleOffer] = useState<{
+    index: number;
+    text: string;
+  } | null>(null);
+
   // Guide "Make this meditation": pre-fill the Start brief once.
   const guideBriefConsumedRef = useRef(false);
   const planHandoffAppliedRef = useRef(false);
@@ -401,6 +440,22 @@ export function CreateOneFlow({
             },
           ]
         : p.journals,
+    }));
+  }, []);
+
+  // Chat link-card handoff → attach conversation chip (consciously-chat-context-scope).
+  useEffect(() => {
+    const handoff = consumeChatHandoff();
+    if (!handoff) return;
+    const att: CreateFlowChatAttachment = {
+      threadId: handoff.threadId,
+      title: handoff.title,
+      transcriptPlain: handoff.transcriptPlain || null,
+    };
+    setState((prev) => ({
+      ...prev,
+      chatAttachment: att,
+      prompt: prev.prompt.trim() ? prev.prompt : handoff.title,
     }));
   }, []);
 
@@ -447,6 +502,7 @@ export function CreateOneFlow({
     if (
       params.get("fromHeal") ||
       params.get("fromJournal") === "1" ||
+      params.get("fromChat") === "1" ||
       params.get("fromLifeArea") ||
       params.get("fromAffirmations") === "1" ||
       params.get("fromBrief") === "1" ||
@@ -1541,6 +1597,17 @@ export function CreateOneFlow({
       setDraftGoalId(state.goal?.goalId ?? null);
     }
     if (kind === "heal") setDraftHealId(state.heal?.itemId ?? null);
+    if (kind === "customRules") {
+      const store = loadCustomRulesStore();
+      if (store.rules.length === 0) {
+        setPicker(null);
+        navigate("/settings/custom-rules");
+        return;
+      }
+      setState((p) => ({ ...p, customRulesAttached: true }));
+      setPicker(null);
+      return;
+    }
     setPicker(kind);
   }
 
@@ -1768,6 +1835,10 @@ export function CreateOneFlow({
           : prev.heal,
     };
     setState(nextState);
+    const candidate = extractCustomRuleCandidate(trimmed);
+    if (candidate) {
+      setRuleOffer({ index: chat.length - 1, text: candidate });
+    }
     const messages = buildShapeTurnApiMessages({
       chat,
       userText: trimmed,
@@ -1823,6 +1894,10 @@ export function CreateOneFlow({
           `Journal context: ${j.title}${j.bodyPlain?.trim() ? `\n${j.bodyPlain.trim()}` : ""}`,
         );
       }
+    }
+    if (state.customRulesAttached) {
+      const block = customRulesPromptBlock();
+      if (block) lines.push(block);
     }
     if (state.heal) {
       const h = state.heal;
@@ -2082,7 +2157,9 @@ export function CreateOneFlow({
       state.program ||
       state.journals.length > 0 ||
       state.goal ||
-      state.heal,
+      state.heal ||
+      state.customRulesAttached ||
+      state.chatAttachment,
   );
 
   const tokens = (
@@ -2093,6 +2170,7 @@ export function CreateOneFlow({
       includeJournal?: boolean;
       includeGoal?: boolean;
       includeHeal?: boolean;
+      includeChat?: boolean;
       kindLabels?: boolean;
     },
   ): ReactNode => (
@@ -2224,6 +2302,46 @@ export function CreateOneFlow({
                     contextKind: "heal",
                     label: title,
                     apply: (p) => ({ ...p, heal: null }),
+                  });
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {state.customRulesAttached ? (
+        <ContextToken
+          name={`Custom rules · ${loadCustomRulesStore().rules.length}`}
+          kindLabel={opts?.kindLabels ? "Rules" : undefined}
+          onOpen={() => navigate("/settings/custom-rules")}
+          onRemove={
+            removable
+              ? () => {
+                  removeShapeAttachment({
+                    contextKind: "customRules",
+                    label: "Custom rules",
+                    apply: (p) => ({ ...p, customRulesAttached: false }),
+                  });
+                }
+              : undefined
+          }
+        />
+      ) : null}
+      {opts?.includeChat !== false && state.chatAttachment ? (
+        <ContextToken
+          name={
+            state.chatAttachment.title.length > 28
+              ? `${state.chatAttachment.title.slice(0, 27).trimEnd()}…`
+              : state.chatAttachment.title
+          }
+          kindLabel="Chat"
+          onRemove={
+            removable
+              ? () => {
+                  const title = state.chatAttachment!.title;
+                  removeShapeAttachment({
+                    contextKind: "chat",
+                    label: title,
+                    apply: (p) => ({ ...p, chatAttachment: null }),
                   });
                 }
               : undefined
@@ -2996,6 +3114,39 @@ export function CreateOneFlow({
           </p>
         );
       }}
+      renderMessageFooter={(_msg, i) => {
+        if (!ruleOffer || ruleOffer.index !== i) return null;
+        const m = visibleChat[i];
+        if (!m || m.role !== "user") return null;
+        return (
+          <div className="mt-1.5 max-w-[92%] rounded-xl border border-border bg-card px-3 py-2.5 text-[13px] leading-snug text-muted">
+            <p>
+              Add &ldquo;{ruleOffer.text}&rdquo; to your custom rules, so every
+              meditation follows it?
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="cursor-pointer text-[13px] font-semibold text-accent-link"
+                onClick={() => {
+                  addCustomRule(ruleOffer.text);
+                  setState((p) => ({ ...p, customRulesAttached: true }));
+                  setRuleOffer(null);
+                }}
+              >
+                Add to custom rules
+              </button>
+              <button
+                type="button"
+                className="cursor-pointer text-[13px] font-semibold text-muted"
+                onClick={() => setRuleOffer(null)}
+              >
+                No thanks
+              </button>
+            </div>
+          </div>
+        );
+      }}
       renderMessage={(_msg, i) => {
         const m = visibleChat[i];
         if (!m) return null;
@@ -3021,15 +3172,19 @@ export function CreateOneFlow({
                   ? removed
                     ? "Heal removed"
                     : "Heal added"
-                  : m.contextKind === "journal"
+                  : m.contextKind === "customRules"
                     ? removed
-                      ? "Journal removed"
-                      : "Journal added"
-                    : m.contextKind === "start"
-                      ? "Start updated"
-                      : removed
-                        ? "Context removed"
-                        : "Context added";
+                      ? "Custom rules removed"
+                      : "Custom rules added"
+                    : m.contextKind === "journal"
+                      ? removed
+                        ? "Journal removed"
+                        : "Journal added"
+                      : m.contextKind === "start"
+                        ? "Start updated"
+                        : removed
+                          ? "Context removed"
+                          : "Context added";
         if (!removed && m.contextKind === "program") {
           return (
             <div className="ml-auto flex flex-col items-end gap-1.5">
@@ -4190,6 +4345,14 @@ export function CreateOneFlow({
                 title: "Heal",
                 line: "Something you're carrying",
               },
+              {
+                kind: "customRules" as const,
+                title: "Custom rules",
+                line:
+                  loadCustomRulesStore().rules.length > 0
+                    ? `Your ${loadCustomRulesStore().rules.length} rules`
+                    : "Add rules every meditation follows",
+              },
             ] as const
           ).map((item) => (
             <li key={item.kind}>
@@ -4206,7 +4369,7 @@ export function CreateOneFlow({
                     {item.line}
                   </span>
                 </span>
-                <IconChevronRight className="h-4 w-4 shrink-0 text-muted" />
+                <IconPlus className="h-4 w-4 shrink-0 text-muted" />
               </button>
             </li>
           ))}

@@ -6,6 +6,7 @@ import {
   OverviewOutlineLink,
   OverviewSection,
 } from "@/components/overview-hero";
+import { OverviewHeroCreamSheet } from "@/components/overview-hero-fullbleed";
 import { OverviewSubpagesPanel } from "@/components/overview-subpages-panel";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
 import { useLibraryPlayer } from "@/components/library-player-provider";
@@ -324,15 +325,17 @@ export function MeditateOverviewPage() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance mx-auto w-full max-w-6xl min-w-0 px-4 pb-24 pt-3 sm:px-6 sm:pb-10 sm:pt-4 md:pb-10 max-md:px-4"
+      className="overview-entrance w-full min-w-0"
     >
-      <div className="flex flex-col gap-5">
-        {/*
-        Previous OverviewHero (input + quick-start chips + Library/Sounds links)
-        — replaced by compact Create Start hero + sub-pages panel.
-        */}
-        <MeditateOverviewCreateHero />
+      {/*
+      Was: padded max-w-6xl page with inset rounded hero
+      (consciously-heroes-fullbleed-all → full-bleed hero + cream sheet).
+      Previous OverviewHero (input + quick-start chips + Library/Sounds links)
+      — replaced by compact Create Start hero + sub-pages panel.
+      */}
+      <MeditateOverviewCreateHero />
 
+      <OverviewHeroCreamSheet>
         <OverviewSubpagesPanel
           loading={!ready}
           layout="sideBySide"
@@ -450,7 +453,7 @@ export function MeditateOverviewPage() {
             )}
           </OverviewSection>
         ) : null}
-      </div>
+      </OverviewHeroCreamSheet>
     </div>
   );
 }

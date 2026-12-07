@@ -30,6 +30,7 @@ export type SettingsKey =
   | "ai.trainingClaim"
   | "ai.personaliseWithJournal"
   | "ai.insightsFromJournal"
+  /** Removed UI — superseded by context-scope (Chat no longer writes). Kept for type/compat. */
   | "ai.chatActionMode"
   | "ai.deleteAiData"
   | "ai.clearChat"
@@ -57,6 +58,7 @@ export type SettingsKey =
   | "meditate.playbackSpeed"
   | "meditate.showCreateHint"
   | "meditate.downloads"
+  | "meditate.useCustomRules"
   | "focus.sessionDefaults"
   | "focus.distraction"
   | "focus.goalsPicker"
@@ -91,7 +93,8 @@ export const SETTINGS_STATUS: Record<SettingsKey, SettingsStatus> = {
   "ai.trainingClaim": "not_available",
   "ai.personaliseWithJournal": "not_implemented",
   "ai.insightsFromJournal": "wired",
-  "ai.chatActionMode": "not_implemented",
+  // Was: not_implemented (suggest/ask/act). Superseded by context-scope — Chat no longer writes.
+  "ai.chatActionMode": "not_available",
   "ai.deleteAiData": "not_implemented",
   "ai.clearChat": "wired",
   "ai.modelTier": "not_available",
@@ -118,6 +121,7 @@ export const SETTINGS_STATUS: Record<SettingsKey, SettingsStatus> = {
   "meditate.playbackSpeed": "not_implemented",
   "meditate.showCreateHint": "wired",
   "meditate.downloads": "wired",
+  "meditate.useCustomRules": "wired",
   "focus.sessionDefaults": "wired",
   "focus.distraction": "not_available",
   "focus.goalsPicker": "not_available",

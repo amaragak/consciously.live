@@ -14,7 +14,6 @@ import {
 import { parseAssistantDisplayText } from "@/lib/assistant-chat-protocol";
 import {
   ASSISTANT_CHAT_STORE_CHANGED,
-  deriveAssistantChatTitle,
   loadAssistantChatStore,
   newAssistantChatThread,
   pickAssistantChatFabResumeThread,
@@ -45,17 +44,34 @@ async function healProvisionalThreadTitle(
   const store = loadAssistantChatStore();
   const thread = store.threads.find((t) => t.id === threadId);
   if (!thread || thread.titleManual) return;
-  if (thread.mode?.type === "life_area_ideate") return;
   const firstUser = thread.messages.find((m) => m.role === "user" && m.text.trim());
   if (!firstUser) return;
-  if (!isProvisionalAssistantChatTitle(thread.title, firstUser.text)) return;
+  const seed =
+    thread.mode?.type === "life_area_ideate"
+      ? lifeAreaIdeateThreadTitle(thread.mode.lifeAreaId)
+      : null;
+  const awaiting =
+    !thread.title.trim() ||
+    thread.title.trim() === "New chat" ||
+    (seed != null && thread.title.trim() === seed) ||
+    isProvisionalAssistantChatTitle(thread.title, firstUser.text);
+  if (!awaiting) return;
   haikuHealAttempted.add(threadId);
   const smart = await generateAssistantChatTitle(firstUser.text);
   const cleaned = smart ? sanitizeAssistantChatTitle(smart) : "";
-  if (!cleaned) return;
+  if (!cleaned || /^skip$/i.test(cleaned)) return;
   const latest = loadAssistantChatStore().threads.find((t) => t.id === threadId);
   if (!latest || latest.titleManual) return;
-  if (!isProvisionalAssistantChatTitle(latest.title, firstUser.text)) return;
+  const latestSeed =
+    latest.mode?.type === "life_area_ideate"
+      ? lifeAreaIdeateThreadTitle(latest.mode.lifeAreaId)
+      : null;
+  const stillAwaiting =
+    !latest.title.trim() ||
+    latest.title.trim() === "New chat" ||
+    (latestSeed != null && latest.title.trim() === latestSeed) ||
+    isProvisionalAssistantChatTitle(latest.title, firstUser.text);
+  if (!stillAwaiting) return;
   if (opts?.activeId === threadId) opts.setTitle?.(cleaned);
   persistThread({
     ...latest,
@@ -496,11 +512,14 @@ export function useAssistantChatThread(opts: {
     const isFirstUserTurn = !priorMessages.some(
       (m) => m.role === "user" && m.text.trim(),
     );
+    // Keep seed / “New chat” until Haiku renames from the user's words.
     const midTitle = titleManual
       ? existingMid!.title
       : mode?.type === "life_area_ideate"
         ? lifeAreaIdeateThreadTitle(mode.lifeAreaId)
-        : deriveAssistantChatTitle(messagesAfterUser) || "New chat";
+        : existingMid?.title?.trim() && existingMid.title.trim() !== "New chat"
+          ? existingMid.title
+          : "New chat";
     if (!titleManual) setTitle(midTitle);
     persistThread({
       id,
@@ -518,15 +537,12 @@ export function useAssistantChatThread(opts: {
 
     // Start Haiku title in parallel with the stream — await before final persist
     // so we never leave the first-message provisional title stuck.
-    const shouldHaikuTitle =
-      isFirstUserTurn &&
-      !titleManual &&
-      mode?.type !== "life_area_ideate";
+    const shouldHaikuTitle = isFirstUserTurn && !titleManual;
     const titlePromise: Promise<string | null> = shouldHaikuTitle
       ? generateAssistantChatTitle(trimmed)
           .then((smart) => {
             const cleaned = smart ? sanitizeAssistantChatTitle(smart) : "";
-            if (!cleaned) return null;
+            if (!cleaned || /^skip$/i.test(cleaned)) return null;
             // Live-update breadcrumb/sidebar as soon as Haiku returns.
             const store = loadAssistantChatStore();
             const thread = store.threads.find((t) => t.id === id);
@@ -598,7 +614,8 @@ export function useAssistantChatThread(opts: {
 
       const handedOffToCreate = parsed.actions.some(
         (a) =>
-          a.name === "create_meditation" ||
+          // DISABLED — chat context scope part 1
+          // a.name === "create_meditation" ||
           a.name === "navigate_create_by_type" ||
           a.name === "navigate_create_from_journal" ||
           a.name === "navigate_create_from_idea",
@@ -635,14 +652,7 @@ export function useAssistantChatThread(opts: {
           ?.title ?? existing?.title;
       const nextTitle = manual
         ? (storedTitle ?? existing!.title)
-        : haikuTitle ||
-          (storedTitle &&
-          storedTitle !== "New chat" &&
-          !isProvisionalAssistantChatTitle(storedTitle, trimmed)
-            ? storedTitle
-            : null) ||
-          midTitle ||
-          "New chat";
+        : haikuTitle || storedTitle || midTitle || "New chat";
       if (activeIdRef.current === sendThreadId) setTitle(nextTitle);
 
       // Always persist for this send's thread — even if UI moved to another chat.

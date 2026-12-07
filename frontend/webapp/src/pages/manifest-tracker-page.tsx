@@ -25,6 +25,7 @@ import {
   type TrackerKind,
   type TrackerStatus,
 } from "@/lib/tracker-items";
+import { consumeSuggestTrackerDraft } from "@/lib/assistant-chat-handoff";
 import { lifeAreaHrefById } from "@/lib/entity-href";
 
 /** Items with no life area use an empty id so they stay out of every area tracker. */
@@ -118,9 +119,17 @@ function TrackerAll() {
   const visible = visibleRows(items, expanded, kindFilter, statusFilter, areaName);
 
   function addTask(lifeAreaId: string) {
+    const draft = consumeSuggestTrackerDraft();
+    const titlePrefill =
+      params.get("title")?.trim() || draft?.title?.trim() || undefined;
     let created = "";
     mutate((current) => {
-      const result = addTrackerItem(current, { lifeAreaId, parentId: null, kind: "task" });
+      const result = addTrackerItem(current, {
+        lifeAreaId,
+        parentId: draft?.parentTaskId || null,
+        kind: "task",
+        title: titlePrefill,
+      });
       created = result.id;
       return result.store;
     });
@@ -129,6 +138,17 @@ function TrackerAll() {
     setGrabId(created);
     setEditing(created);
   }
+
+  // Chat Set it up with a known life area — start the add flow immediately.
+  const chatAddHandledRef = useRef(false);
+  useEffect(() => {
+    if (!ready || chatAddHandledRef.current) return;
+    if (params.get("add") !== "1") return;
+    const areaId = params.get("lifeAreaId")?.trim();
+    if (!areaId || !areas.some((a) => a.id === areaId)) return;
+    chatAddHandledRef.current = true;
+    addTask(areaId);
+  }, [ready, params, areas]);
 
   function addChild(parent: TrackerItem) {
     let created = "";

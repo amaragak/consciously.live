@@ -3,6 +3,16 @@
  * The panel is a right drawer from `md` up and a full-screen sheet on phones.
  */
 
+import { scheduleAssistantChatCloudPush } from "@/lib/assistant-chat-cloud";
+import { healTalkThreadTitle } from "@/lib/assistant-chat-heal";
+import {
+  chatThreadHref,
+  loadAssistantChatStore,
+  newAssistantChatThread,
+  saveAssistantChatStore,
+  upsertAssistantChatThread,
+  type AssistantChatThread,
+} from "@/lib/assistant-chat-storage";
 import { mvpFlagsSnapshot } from "@/lib/mvp-flags";
 
 export const ASSISTANT_CHAT_OPEN_EVENT = "mm-assistant-chat-open";
@@ -85,4 +95,29 @@ export function openAssistantChatFab(detail: AssistantChatOpenDetail): void {
   window.dispatchEvent(
     new CustomEvent(ASSISTANT_CHAT_OPEN_EVENT, { detail }),
   );
+}
+
+/**
+ * Seed a Heal talk thread synchronously and return its /chat/<slug> href.
+ * Navigate here directly so the nested top bar (back + Chat / New chat) paints
+ * with the page — never flash hub sun + “Chat” on bare /chat first.
+ */
+export function seedHealTalkChatThread(healItemId: string): AssistantChatThread {
+  const id = healItemId.trim();
+  const mode = { type: "heal_talk" as const, healItemId: id };
+  const prior = loadAssistantChatStore();
+  const thread = newAssistantChatThread(new Date(), {
+    title: healTalkThreadTitle(id),
+    mode,
+    attachments: [{ kind: "heal", id }],
+    siblings: prior.threads,
+  });
+  const store = upsertAssistantChatThread(prior, thread);
+  saveAssistantChatStore(store);
+  scheduleAssistantChatCloudPush(store);
+  return thread;
+}
+
+export function healTalkChatHref(healItemId: string): string {
+  return chatThreadHref(seedHealTalkChatThread(healItemId));
 }

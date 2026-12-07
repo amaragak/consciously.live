@@ -38,7 +38,9 @@ export async function generateAssistantChatTitle(
     if (!res.ok) return null;
     const j = (await res.json()) as { title?: string };
     const title = typeof j.title === "string" ? j.title.trim() : "";
-    return title || null;
+    // Model says SKIP when the user message is unclear / not title-worthy.
+    if (!title || /^skip$/i.test(title)) return null;
+    return title;
   } catch {
     return null;
   }

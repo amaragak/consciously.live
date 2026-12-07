@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react";
+import { ChevronRight, Compass, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import type {
   AssistantChatActionResult,
   AssistantChatActionResultItem,
 } from "@/lib/assistant-chat-storage";
+import { stashActiveChatHandoff } from "@/lib/assistant-chat-handoff";
 
 const BODY_COLLAPSE_CHARS = 160;
 const LINES_COLLAPSE_COUNT = 4;
@@ -129,7 +131,56 @@ function ActionResultCard({ item }: { item: AssistantChatActionResultItem }) {
   return <div className={shellClass}>{inner}</div>;
 }
 
+function isCreateOrPlayHref(href: string | undefined): boolean {
+  if (!href) return false;
+  return (
+    href.includes("/meditate/create") ||
+    href.includes("/meditate/library") ||
+    href.includes("fromChat=1")
+  );
+}
+
 function ConfirmationChip({ result }: { result: AssistantChatActionResult }) {
+  const linkHref = result.ok && result.href ? result.href : null;
+  const showLinkCard = Boolean(linkHref);
+
+  if (showLinkCard && linkHref) {
+    const muted =
+      result.detail?.trim() ||
+      (isCreateOrPlayHref(linkHref)
+        ? "Opens Create with this chat attached"
+        : undefined);
+    const Icon = linkHref.includes("/meditate/library") ? Compass : Sparkles;
+    return (
+      <Link
+        to={linkHref}
+        onClick={() => {
+          if (isCreateOrPlayHref(linkHref)) stashActiveChatHandoff();
+        }}
+        className="flex w-fit max-w-full items-center gap-3 rounded-2xl border border-accent/20 bg-accent-soft px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-accent-soft/80"
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-card text-accent">
+          <Icon className="size-4" strokeWidth={2} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold leading-snug text-foreground">
+            {result.label}
+          </span>
+          {muted ? (
+            <span className="mt-0.5 block truncate text-[13px] text-muted">
+              {muted}
+            </span>
+          ) : null}
+        </span>
+        <ChevronRight
+          className="size-4 shrink-0 text-muted"
+          strokeWidth={2}
+          aria-hidden
+        />
+      </Link>
+    );
+  }
+
   return (
     <div
       className={`flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-3.5 py-2.5 text-sm ${
@@ -150,14 +201,6 @@ function ConfirmationChip({ result }: { result: AssistantChatActionResult }) {
           </span>
         ) : null}
       </span>
-      {result.ok && result.href ? (
-        <Link
-          to={result.href}
-          className="shrink-0 font-semibold text-accent-link underline-offset-2 hover:underline"
-        >
-          {result.linkLabel ?? "Open"}
-        </Link>
-      ) : null}
     </div>
   );
 }

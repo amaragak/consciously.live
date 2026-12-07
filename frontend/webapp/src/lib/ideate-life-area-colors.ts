@@ -1,7 +1,8 @@
 /**
- * Life area colour palette (consciously-lifearea-colours-heal-guides-v2).
- * Eight fixed colours — light card + deep partner + horizontal gradient.
- * Was: navy variations assigned by creation order (unused).
+ * Life area colour palette — same eight as Heal items.
+ * Cards/chips use `deep` circles; heroes use `heroDark*` (consciously-lifeareas-dark-palette).
+ * Was: light pastel card fills (consciously-lifearea-colours-heal-guides-v2).
+ * Light tokens kept for legacy rows / comment-out call sites only.
  */
 
 export const LIFE_AREA_COLOR_IDS = [
@@ -171,7 +172,10 @@ export function lifeAreaColorToken(
   return LIFE_AREA_COLORS.mist;
 }
 
-/** Horizontal card/tile gradient: deeper left → light mid → slight lift right. */
+/**
+ * @deprecated Light pastel card fill — retired by consciously-lifeareas-dark-palette.
+ * Prefer white cards + deep colour circle / heroDark heroes.
+ */
 export function lifeAreaCardGradient(
   id: LifeAreaColorId | string | null | undefined,
 ): string {

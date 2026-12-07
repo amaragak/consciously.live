@@ -299,6 +299,9 @@ export function AssistantChatFab() {
             onSend={(text) => void chat.send(text)}
             onUpdateSuggestion={chat.updateSuggestion}
             mode={chat.mode}
+            attachments={chat.attachments}
+            onAddAttachment={chat.addAttachment}
+            onRemoveAttachment={chat.removeAttachment}
             onClearHealAttachment={chat.clearThreadMode}
             compact
           />

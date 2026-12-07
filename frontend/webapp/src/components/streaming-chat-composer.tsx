@@ -39,6 +39,8 @@ export type StreamingChatComposerProps = {
   statusTone?: "muted" | "danger";
   /** Extra row above the field (e.g. Heal focus chips). */
   above?: ReactNode;
+  /** Left of mic/send on card variant (e.g. Chat “+” context). */
+  leadingActions?: ReactNode;
   className?: string;
   /** Called when dictation starts / stops so parents can collapse chrome. */
   onDictatingChange?: (dictating: boolean) => void;
@@ -89,6 +91,7 @@ export function StreamingChatComposer({
   status = null,
   statusTone = "muted",
   above,
+  leadingActions,
   className = "",
   onDictatingChange,
   containerRef,
@@ -290,25 +293,32 @@ export function StreamingChatComposer({
             placeholder={placeholder}
             className="max-h-[144px] min-h-[40px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted"
           />
-          <div className="flex items-center justify-end gap-1.5 px-0.5">
-            <button
-              type="button"
-              aria-label="Dictate"
-              disabled={busy || disabled || dict.busy}
-              onClick={() => void startMic()}
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
-            >
-              <Mic className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Send"
-              disabled={!value.trim() || busy || disabled || dict.busy}
-              onClick={sendTyped}
-              className="accent-fill-gradient flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-accent disabled:opacity-40"
-            >
-              <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
-            </button>
+          <div className="flex items-center gap-1.5 px-0.5">
+            {leadingActions ? (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {leadingActions}
+              </div>
+            ) : null}
+            <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Dictate"
+                disabled={busy || disabled || dict.busy}
+                onClick={() => void startMic()}
+                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground/70 hover:bg-background disabled:opacity-40"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Send"
+                disabled={!value.trim() || busy || disabled || dict.busy}
+                onClick={sendTyped}
+                className="accent-fill-gradient flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-on-accent disabled:opacity-40"
+              >
+                <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
+              </button>
+            </div>
           </div>
         </>
       )}

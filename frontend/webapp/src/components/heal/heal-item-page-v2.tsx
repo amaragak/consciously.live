@@ -12,6 +12,7 @@ import { HealHeroColourEditButtons } from "@/components/heal/heal-hero-colour-ed
 import type { LifeAreaColorId } from "@/lib/ideate-life-area-colors";
 // Was: HealThoughtCard for HealWhatYouSaidPage.
 import { HealMoodHoldSlider } from "@/components/heal/heal-feel-slider";
+import { HealItemHeroFullBleed } from "@/components/heal/heal-item-hero-fullbleed";
 import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
 import {
   itemEyebrow,
@@ -27,11 +28,9 @@ import {
   formatInsightDay,
   latestFeelingAnswersForIdea,
 } from "@/lib/heal-insights";
-import {
-  healItemHeroBase,
-  healItemHeroGradient,
-} from "@/lib/heal-item-colors";
-/* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
+/* Was: healItemHeroBase / healItemHeroGradient on the section
+   (consciously-heal-item-hero-fullbleed → HealItemHeroFullBleed shell).
+   Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 import {
   actionsForItem,
   checkinsForItem,
@@ -287,24 +286,13 @@ export function HealItemHeroCard({
   const setDate = moodSetDateLabel(lastChangeAt);
   const stillRight = moodNeedsStillRight(store, item.id);
 
+  /* Was: inset rounded-[18px] card + local full-bleed markup
+     (consciously-heal-item-hero-flat / early fullbleed) → shared shell. */
+
   return (
-    <section
-      className="relative min-w-0 max-w-full overflow-visible rounded-[18px] text-[#F3EDE2] shadow-[0_8px_30px_rgb(15_27_45_/_0.16)]"
-      style={{
-        backgroundColor: healItemHeroBase(item.colorId),
-        backgroundImage: healItemHeroGradient(item.colorId),
-      }}
-    >
-      {/* Was: navy-paisley-plate + healItemPaisleyUrl
-          (consciously-heal-item-hero-flat → flat colour gradient).
-      <div
-        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[18px]"
-        aria-hidden
-      >
-        <div className="navy-paisley-plate" style={{ backgroundImage: `url(…)` }} />
-      </div>
-      */}
-      <div className="relative p-5">
+    <HealItemHeroFullBleed
+      colorId={item.colorId}
+      eyebrow={
         <div className="flex items-center justify-between gap-2">
           <p
             className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[1.6px]"
@@ -320,63 +308,61 @@ export function HealItemHeroCard({
             onColorChange={onColorChange}
           />
         </div>
-        <h1 className="mt-1.5 font-display text-[26px] leading-[1.1] lg:text-[32px]">
-          {item.title}
-        </h1>
+      }
+      title={item.title}
+    >
+      {/* Was: <h1 className="mt-1.5 font-display …">{item.title}</h1> here —
+          the shell now owns the sticky name. */}
 
-        {rows.length ? (
-          <div className="mt-5">
-            <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
-              {item.type === "pattern"
-                ? "How you'd like to meet it"
-                : "The feelings to find again"}
-            </p>
-            <ul className="mt-3 space-y-2.5">
-              {rows.map(({ quality, state }) => {
-                /* Was: feelingCheckinHint under the name (edit-checkins).
-                const hint = feelingCheckinHint(…);
-                */
-                void feelingCheckinHint;
-                return (
-                  <li
-                    key={quality.id}
-                    className="flex items-start gap-2.5 text-[15px] leading-snug"
-                  >
-                    <span
-                      className={`mt-1.5 size-2 shrink-0 rounded-full ${STATE_DOT[state]}`}
-                      aria-hidden
-                    />
-                    <span className="min-w-0 flex-1 break-words">
-                      <span className="block">{qualityLabel(item, quality)}</span>
-                    </span>
-                    <HealFeelingStateChip
-                      state={state}
-                      onSelect={(next) => onSetFeelingState(quality, next)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-
-        {/* Was: 1–5 check-in circles (heal-mood-slider → held slider). */}
-
-        <div className="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4">
-          <HealMoodHoldSlider
-            score={score}
-            setDateLabel={setDate}
-            lastSetAt={lastChangeAt}
-            showStillRight={stillRight}
-            onCommit={onCheckIn}
-            onConfirmStillRight={onConfirmMood}
-            item={item}
-            healType={item.type}
-            dark
-          />
+      {/* Each row is its own fade child — last-moment, not whole sections. */}
+      {rows.length ? (
+        <div className="mt-5">
+          <p className="text-[13px] text-[rgb(243_237_226_/_0.7)]">
+            {item.type === "pattern"
+              ? "How you'd like to meet it"
+              : "The feelings to find again"}
+          </p>
         </div>
-      </div>
-    </section>
+      ) : null}
+      {rows.map(({ quality, state }) => {
+        /* Was: feelingCheckinHint under the name (edit-checkins). */
+        void feelingCheckinHint;
+        return (
+          <div
+            key={quality.id}
+            className="mt-2.5 flex items-start gap-2.5 text-[15px] leading-snug"
+          >
+            <span
+              className={`mt-1.5 size-2 shrink-0 rounded-full ${STATE_DOT[state]}`}
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 break-words">
+              <span className="block">{qualityLabel(item, quality)}</span>
+            </span>
+            <HealFeelingStateChip
+              state={state}
+              onSelect={(next) => onSetFeelingState(quality, next)}
+            />
+          </div>
+        );
+      })}
+
+      {/* Was: 1–5 check-in circles (heal-mood-slider → held slider).
+          Was: one wrapper around the whole slider (faded as a tall slab). */}
+      <HealMoodHoldSlider
+        score={score}
+        setDateLabel={setDate}
+        lastSetAt={lastChangeAt}
+        showStillRight={stillRight}
+        onCommit={onCheckIn}
+        onConfirmStillRight={onConfirmMood}
+        item={item}
+        healType={item.type}
+        dark
+        fadeRows
+        fadeRowClassName="mt-5 border-t border-[rgb(243_237_226_/_0.15)] pt-4"
+      />
+    </HealItemHeroFullBleed>
   );
 }
 

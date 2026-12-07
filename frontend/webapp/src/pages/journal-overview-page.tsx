@@ -12,6 +12,10 @@ import {
   OverviewOutlineLink,
   OverviewSection,
 } from "@/components/overview-hero";
+import {
+  OverviewHeroCreamSheet,
+  OverviewHeroFullBleed,
+} from "@/components/overview-hero-fullbleed";
 import { OverviewSubpagesPanel } from "@/components/overview-subpages-panel";
 import { useGuides } from "@/content/guides";
 import { JournalEntryListTitle } from "@/components/journal-prompt-question";
@@ -362,14 +366,21 @@ function JournalTodayHero({
   );
 
   return (
-    <section
-      data-dash-reveal
-      className="relative overflow-hidden rounded-[22px] px-5 pb-5 pt-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:px-5 md:pb-5 md:pt-4"
-      style={{ backgroundColor: "#0F1B2D" }}
-    >
-      <div className="navy-paisley-plate" aria-hidden />
-      {/* Mobile: stacked. Desktop: stretch so left fills the gratitudes height. */}
-      <div className="relative flex flex-col gap-3.5 md:flex-row md:items-stretch md:gap-8">
+    <>
+      {/*
+      Was: inset rounded-[22px] #0F1B2D card
+      (consciously-heroes-fullbleed-all → full-bleed #1E232E + paisley fade).
+      <section
+        data-dash-reveal
+        className="relative overflow-hidden rounded-[22px] px-5 pb-5 pt-4 …"
+        style={{ backgroundColor: "#0F1B2D" }}
+      >
+        <div className="navy-paisley-plate" aria-hidden />
+        …
+      </section>
+      */}
+      <OverviewHeroFullBleed contentClassName="flex flex-col gap-3.5 md:flex-row md:items-stretch md:gap-8">
+        {/* Mobile: stacked. Desktop: stretch so left fills the gratitudes height. */}
         <div className="min-w-0 md:flex md:flex-1 md:flex-col">
           {leftColumn}
         </div>
@@ -380,8 +391,8 @@ function JournalTodayHero({
         <div className="min-w-0 md:flex md:w-[46%] md:shrink-0 md:flex-col md:justify-center">
           <HeroGratitudesFields />
         </div>
-      </div>
-    </section>
+      </OverviewHeroFullBleed>
+    </>
   );
 }
 
@@ -600,14 +611,16 @@ export function JournalOverviewPage() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance mx-auto w-full max-w-6xl min-w-0 px-4 pb-24 pt-3 sm:px-6 sm:pb-10 sm:pt-4 md:pb-10 max-md:px-4"
+      className="overview-entrance w-full min-w-0"
     >
-      <div className="flex flex-col gap-5">
-        {/*
-        Previous OverviewHero (input + prompts + sub-page links) — replaced by today hero.
-        */}
-        <JournalTodayHero todayEntry={todayEntry} />
+      {/*
+      Was: padded max-w-6xl page with inset rounded hero
+      (consciously-heroes-fullbleed-all → full-bleed hero + cream sheet).
+      Previous OverviewHero (input + prompts + sub-page links) — replaced by today hero.
+      */}
+      <JournalTodayHero todayEntry={todayEntry} />
 
+      <OverviewHeroCreamSheet>
         <OverviewSubpagesPanel
           loading={!ready}
           groups={[
@@ -695,7 +708,7 @@ export function JournalOverviewPage() {
             )}
           </OverviewSection>
         ) : null}
-      </div>
+      </OverviewHeroCreamSheet>
     </div>
   );
 }

@@ -22,6 +22,11 @@ import {
   subscribeAppMobileSubpage,
 } from "@/lib/app-mobile-subpage";
 import {
+  findChatThreadByPathSlug,
+  loadAssistantChatStore,
+} from "@/lib/assistant-chat-storage";
+import { healItemHrefById, lifeAreaHrefById } from "@/lib/entity-href";
+import {
   COLOR_SCHEME_CHANGED_EVENT,
   getLiveColorScheme,
 } from "@consciously/common";
@@ -199,6 +204,30 @@ function AccountMenu({ accountLabel }: { accountLabel: string }) {
     </div>
   );
 }
+
+/* Was: isLifeAreaPagePath for the section-only top bar title
+   (consciously-lifearea-topbar-no-name; reverted by consciously-headers-name-in-topbar).
+function isLifeAreaPagePath(pathname: string): boolean {
+  if (/^\/(?:manifest|ideate|dream|plan)\/goal\/[^/?#]+/.test(pathname)) {
+    return true;
+  }
+  const m = /^\/manifest\/([^/?#]+)/.exec(pathname);
+  if (!m?.[1]) return false;
+  return !new Set([
+    "story",
+    "poster",
+    "guides",
+    "vision-board",
+    "tracker",
+    "focus",
+    "insights",
+    "words",
+    "questions",
+    "goal",
+    "my",
+  ]).has(m[1].toLowerCase());
+}
+*/
 
 function lifeAreaTitleFromPath(pathname: string): string | null {
   // Legacy: `/manifest/goal/<id>`
@@ -698,6 +727,18 @@ export function AppTopBar({
       detailTitle?.trim() ||
       location.verb ||
       "";
+  /* Was: section-only title on life area / Heal item pages
+     (consciously-lifearea-topbar-no-name; reverted by
+     consciously-headers-name-in-topbar — name is back in the top bar).
+  const phoneSectionOnlyTitle = mobileSubpage
+    ? null
+    : isLifeAreaPagePath(pathname)
+      ? "Manifest"
+      : isAppMobileSubpagePath(pathname) &&
+          pathname.split("/").filter(Boolean).length === 2
+        ? "Heal"
+        : null;
+  */
   function goPhoneNestedBack() {
     if (mobileSubpage) {
       mobileSubpage.onBack();
@@ -714,6 +755,37 @@ export function AppTopBar({
     }
     if (onJournalEntry) {
       goJournalEntriesBack();
+      return;
+    }
+    /*
+     * Chat thread (/chat/<slug>): pushing /chat immediately re-opens a thread
+     * (workspace never shows a list), so the back control looked broken —
+     * only the press fill flashed. Prefer history; then Heal/life-area origin.
+     */
+    const onChatThread =
+      pathname.startsWith("/chat/") &&
+      pathname !== "/chat/" &&
+      pathname.slice("/chat/".length).split("/")[0];
+    if (onChatThread) {
+      const idx = (window.history.state as { idx?: number } | null)?.idx;
+      if (typeof idx === "number" && idx > 0) {
+        router.back();
+        return;
+      }
+      const store = loadAssistantChatStore();
+      const thread =
+        findChatThreadByPathSlug(store.threads, onChatThread) ??
+        store.threads.find((t) => t.id === store.activeThreadId) ??
+        null;
+      if (thread?.mode?.type === "heal_talk") {
+        router.push(healItemHrefById(thread.mode.healItemId));
+        return;
+      }
+      if (thread?.mode?.type === "life_area_ideate") {
+        router.push(lifeAreaHrefById(thread.mode.lifeAreaId));
+        return;
+      }
+      router.push("/");
       return;
     }
     // Create opened from Heal / journal / Chat: prefer history.back so swipe
@@ -734,8 +806,12 @@ export function AppTopBar({
     }
     const parentHref =
       trail.length > 1 ? trail[trail.length - 2]?.href : location.href;
-    if (parentHref) router.push(parentHref);
-    else if (window.history.length > 1) router.back();
+    // Never "back" to the same hub that just bounce-redirects into this page.
+    if (parentHref && parentHref !== pathname) {
+      router.push(parentHref);
+      return;
+    }
+    if (window.history.length > 1) router.back();
     else router.push("/");
   }
 
@@ -825,10 +901,10 @@ export function AppTopBar({
                 phoneParentLabel ? `Back to ${phoneParentLabel}` : "Back"
               }
               onClick={goPhoneNestedBack}
-              className="app-header-home-btn app-header-back-btn header-gold-sunlit-fill md:hidden"
+              className="app-header-home-btn app-header-back-btn md:hidden"
             >
               <ChevronLeft
-                className="size-5 text-on-selected"
+                className="size-5 text-on-accent"
                 strokeWidth={1.85}
                 aria-hidden
               />

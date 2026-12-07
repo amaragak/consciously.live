@@ -342,17 +342,17 @@ export const TOOL_MARKETING: Record<HomeV2ToolId, ToolMarketingCopy> = {
   chat: {
     eyebrow: "Chat",
     headline: "Never stuck in your own head.",
-    support: "Think out loud. It listens — and it acts.",
+    support: "Think out loud. It listens — then opens the app’s tools.",
     strips: [
       {
         headline: "Conversation with context.",
         support:
-          "Answers grounded in your journal and goals — not a generic pep talk.",
+          "Answers grounded in what you attach — journal, goals, this chat — not a generic pep talk.",
         vignette: "chat-context",
         points: [
           {
             title: "Grounded in your thread",
-            body: "Goals and journal context keep the reply attached to your actual week.",
+            body: "Attached journal and goals keep the reply tied to your actual week.",
           },
           {
             title: "When you’re circling",
@@ -361,18 +361,18 @@ export const TOOL_MARKETING: Record<HomeV2ToolId, ToolMarketingCopy> = {
         ],
       },
       {
-        headline: "Actions, not only advice.",
+        headline: "Opens tools — doesn’t write for you.",
         support:
-          "Log a gratitude, add a Manifest step, or start a meditation from the same chat.",
+          "When a practice would help, Chat opens Create, Journal, Heal, or Manifest with this conversation attached.",
         vignette: "chat-actions",
         points: [
           {
-            title: "Log and plan in-place",
-            body: "Capture the win or the next step without leaving the conversation.",
+            title: "Link cards & Set it up",
+            body: "Tap Open or Set it up to land in the real editor — you save there.",
           },
           {
-            title: "Open Create Meditation",
-            body: "When sitting would help more than more talk, hand off into Free flow chat.",
+            title: "Create Meditation",
+            body: "When sitting would help more than more talk, hand off into Create with this chat attached.",
           },
         ],
       },
@@ -387,7 +387,7 @@ export const TOOL_MARKETING: Record<HomeV2ToolId, ToolMarketingCopy> = {
           },
           {
             title: "Then go deep",
-            body: "Open the tool with context already carried — less re-explaining yourself.",
+            body: "Open the tool with this chat already carried — less re-explaining yourself.",
           },
         ],
       },
@@ -398,7 +398,7 @@ export const TOOL_MARKETING: Record<HomeV2ToolId, ToolMarketingCopy> = {
         points: [
           {
             title: "Tied to the suite",
-            body: "The same goals and pages you use elsewhere show up here as fuel for the reply.",
+            body: "What you attach from Journal and Manifest shows up here as fuel for the reply.",
           },
           {
             title: "New chat anytime",

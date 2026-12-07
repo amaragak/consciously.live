@@ -31,6 +31,10 @@ import { formatDuration } from "@/components/library-meditation-card";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
 import { DashboardAffirmationsCard } from "@/components/plan/daily-affirmations-card";
 import { GetSetUpPanel } from "@/components/get-set-up-panel";
+import {
+  OverviewHeroCreamSheet,
+  OverviewHeroFullBleed,
+} from "@/components/overview-hero-fullbleed";
 import { MostlySetUpSheet } from "@/components/onboarding/mostly-set-up-sheet";
 import { JournalEntryListTitle } from "@/components/journal-prompt-question";
 import { SelectChevron } from "@/components/select-chevron";
@@ -98,9 +102,10 @@ import {
 import { healTypeLabel } from "@/lib/heal-copy";
 import { healItemHref, lifeAreaHref } from "@/lib/entity-href";
 import {
-  lifeAreaCardGradient,
+  /* Was: lifeAreaCardGradient — light pastel fills (consciously-lifeareas-dark-palette). */
   lifeAreaColorToken,
 } from "@/lib/ideate-life-area-colors";
+import { lifeAreaIconComponent } from "@/lib/life-area-icons";
 
 const JOURNAL_PREVIEW_LS = "mm_home_journal_show_previews_v1";
 
@@ -519,15 +524,25 @@ export function WelcomeDashboard() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance welcome-dashboard relative mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-5 px-4 pb-24 pt-3 sm:px-6 sm:pb-10 sm:pt-4 md:pb-10 max-md:px-4"
+      className="overview-entrance welcome-dashboard relative w-full min-w-0"
     >
+      {/*
+      Was: inset rounded-[22px] hero #0F1B2D inside max-w-6xl padded page
+      (consciously-heroes-fullbleed-all → full-bleed #1E232E + paisley fade).
       <section
         data-dash-reveal
         aria-label="Today"
-        className="relative flex flex-col gap-2.5 overflow-hidden rounded-[22px] px-5 pb-1.5 pt-4 text-[#F3EDE2] shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:flex-row md:gap-7 md:px-[30px] md:py-7"
+        className="relative flex flex-col gap-2.5 overflow-hidden rounded-[22px] px-5 pb-1.5 pt-4 …"
         style={{ backgroundColor: "#0F1B2D" }}
       >
         <div className="navy-paisley-plate" aria-hidden />
+        …
+      </section>
+      */}
+      <OverviewHeroFullBleed
+        aria-label="Today"
+        contentClassName="flex flex-col gap-2.5 text-[#F3EDE2] md:flex-row md:gap-7 md:pb-7"
+      >
         <div className="relative flex min-w-0 flex-[1.2] flex-col justify-center gap-3.5">
           <FitGreeting text={`${greeting}, ${name}.`} />
           {/* Reserved 2-line block so cloud manifesto load doesn’t grow the hero. Desktop only. */}
@@ -590,8 +605,9 @@ export function WelcomeDashboard() {
             doingSteps={doingSteps}
           />
         </div>
-      </section>
+      </OverviewHeroFullBleed>
 
+      <OverviewHeroCreamSheet>
       <GetSetUpPanel />
       <MostlySetUpSheet />
 
@@ -749,28 +765,38 @@ export function WelcomeDashboard() {
                   {lifeAreas.map((row) => {
                     const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
                     const token = lifeAreaColorToken(row.dream.colorId);
+                    const Icon = lifeAreaIconComponent(row.dream.iconId);
                     return (
                       <Link
                         key={row.dream.id}
                         href={lifeAreaHref(row.dream)}
-                        className={`relative flex w-[170px] shrink-0 flex-col gap-1.5 overflow-hidden rounded-[14px] px-3.5 py-3 ${lifeAreas.length <= 4 ? "md:w-auto md:min-w-0 md:flex-1" : "md:w-[220px]"}`}
-                        style={{ background: lifeAreaCardGradient(row.dream.colorId) }}
+                        className={`relative flex w-[170px] shrink-0 flex-col gap-1.5 overflow-hidden rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] ${lifeAreas.length <= 4 ? "md:w-auto md:min-w-0 md:flex-1" : "md:w-[220px]"}`}
+                        /* Was: style={{ background: lifeAreaCardGradient(row.dream.colorId) }} */
                       >
-                        <span className="relative z-[1] font-display text-[17px] text-foreground md:text-[18px]">{row.dream.title.trim() || "Untitled"}</span>
+                        <span className="relative z-[1] flex items-center gap-2">
+                          <span
+                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white"
+                            style={{ backgroundColor: token.deep }}
+                            aria-hidden
+                          >
+                            <Icon className="size-3.5" strokeWidth={2} />
+                          </span>
+                          <span className="font-display text-[17px] text-foreground md:text-[18px]">{row.dream.title.trim() || "Untitled"}</span>
+                        </span>
                         {row.doingTitle ? (
                           <span className="relative z-[1] line-clamp-2 text-[12.5px] text-foreground">
-                            <span style={{ color: token.deep }}>Doing:</span>{" "}
-                            <span className="font-semibold">{row.doingTitle}</span>
+                            <span className="font-semibold">Doing:</span>{" "}
+                            <span className="text-muted">{row.doingTitle}</span>
                           </span>
                         ) : (
-                          <span className="relative z-[1] text-[12.5px]" style={{ color: token.deep }}>
+                          <span className="relative z-[1] text-[12.5px] text-muted">
                             Choose what you&apos;re on
                           </span>
                         )}
                         <span className="relative z-[1] mt-auto h-1 overflow-hidden rounded-full bg-[rgba(15,27,45,0.12)]">
                           <span className="block h-1 rounded-full" style={{ width: `${pct}%`, background: token.deep }} />
                         </span>
-                        <span className="relative z-[1] text-[11.5px]" style={{ color: token.deep }}>{row.done} of {row.total}</span>
+                        <span className="relative z-[1] text-[11.5px] text-muted">{row.done} of {row.total}</span>
                       </Link>
                     );
                   })}
@@ -894,6 +920,7 @@ export function WelcomeDashboard() {
       </div>
 
       <DashboardAffirmationsCard />
+      </OverviewHeroCreamSheet>
     </div>
   );
 }

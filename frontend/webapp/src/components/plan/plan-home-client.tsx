@@ -4,13 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconEye, IconSparkles, IconWind } from "@tabler/icons-react";
 import { ChevronRight, Plus } from "lucide-react";
 import { DailyAffirmationsCard } from "@/components/plan/daily-affirmations-card";
+/* Was: LifeAreaCard grid on Manifest overview (consciously-manifest-hero-order).
 import { LifeAreaCard } from "@/components/plan/life-area-card";
+*/
 import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
 import {
   nextLifeAreaColorId,
   type LifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
 import {
+  ManifestLifeAreaOverviewRow,
   ManifestMobileHero,
   ManifestMobileLifeAreas,
   // ManifestMobileNextStep — overview no longer shows Next step (life area keeps it).
@@ -22,11 +25,15 @@ import { ManifestoFoundations } from "@/components/plan/manifesto-foundations";
 import { SelectChevron } from "@/components/select-chevron";
 import { ManifestoHeroBento } from "@/components/plan/manifesto-hero-bento";
 import { useMinWidth } from "@/hooks/use-min-width";
-import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
+import {
+  finishOverviewEntrance,
+  useOverviewEntrance,
+} from "@/hooks/use-overview-entrance";
 import {
   LIGHT_ACCENT_BORDER,
   MANIFESTO_EYEBROW_CLASS,
-  ManifestoHeaderAction,
+  // Was: ManifestoHeaderAction on life areas (consciously-manifest-hero-order → All ›).
+  // ManifestoHeaderAction,
   ManifestoHeaderLink,
   ManifestoSectionHeader,
 } from "@/components/plan/manifesto-section";
@@ -41,6 +48,7 @@ import {
   type PlanDream,
 } from "@/lib/plan-dreams";
 import { PlanResistanceThreadBanner } from "@/components/plan/plan-resistance-thread-banner";
+import { consumeSuggestLifeAreaDraft } from "@/lib/assistant-chat-handoff";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { globalResistanceThreads } from "@/lib/plan-resistance-threads";
 import {
@@ -84,7 +92,8 @@ import {
 import { loadManifestoStoryStore } from "@/lib/manifesto-story";
 import { ManifestoFocusCard } from "@/components/plan/manifesto-focus-card";
 import {
-  ManifestOverviewStoryCard,
+  // Was: ManifestOverviewStoryCard standalone (consciously-manifest-hero-order → hero).
+  // ManifestOverviewStoryCard,
   resolveManifestStoryCardModel,
 } from "@/components/plan/manifest-overview-story-card";
 import {
@@ -241,6 +250,11 @@ export function PlanHomeClient() {
     }
     if (!hydrated || !cloudReady || newLifeAreaHandledRef.current) return;
     newLifeAreaHandledRef.current = true;
+    // Chat suggestion / query title prefill (consciously-chat-context-scope).
+    const titleFromQuery = params.get("title")?.trim() || "";
+    const titleFromChat = consumeSuggestLifeAreaDraft()?.title?.trim() || "";
+    const prefill = titleFromQuery || titleFromChat;
+    if (prefill) setNewTitle(prefill);
     setModalOpen(true);
     // Guide practice card → "New life area": continue to a drafted goal after create.
     if (params.get("then") === "goal") {
@@ -249,6 +263,7 @@ export function PlanHomeClient() {
     params.delete("new");
     params.delete("then");
     params.delete("goalTitle");
+    params.delete("title");
     const qs = params.toString();
     navigate(`/manifest${qs ? `?${qs}` : ""}${window.location.hash}`, { replace: true });
   }, [hydrated, cloudReady, navigate]);
@@ -270,15 +285,10 @@ export function PlanHomeClient() {
     navigate(`/manifest${qs ? `?${qs}` : ""}${window.location.hash}`, { replace: true });
   }, [hydrated, navigate]);
 
-  // Guests never wait on the cloud provider — missing provider used to brick /manifest
-  // on eternal "Loading…". Seed + paint from local demos immediately.
+  // Always paint from local Ideate immediately (guest demos + signed-in cache).
+  // Was: signed-in only refreshed after cloudReady — empty local + stalled pull
+  // left Manifest with no life areas and no manifesto forever; Heal still worked.
   useEffect(() => {
-    if (sessionActive) return;
-    refresh();
-  }, [refresh, sessionActive]);
-
-  useEffect(() => {
-    if (!cloudReady) return;
     refresh();
     const onFocus = () => refresh();
     window.addEventListener("focus", onFocus);
@@ -289,7 +299,13 @@ export function PlanHomeClient() {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("storage", onFocus);
     };
-  }, [refresh, cloudReady, signedIn]);
+  }, [refresh, signedIn]);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    refresh();
+    finishOverviewEntrance();
+  }, [cloudReady, revision, refresh]);
 
   useEffect(() => {
     void resolveVisionTiles(visionItems);
@@ -346,8 +362,10 @@ export function PlanHomeClient() {
       setManifestoLoading(false);
       return;
     }
-    // Signed-in: wait for cloud pull so we don't regenerate over a stored sentence.
+    // Signed-in: wait briefly for cloud so we don't regenerate over a stored
+    // sentence — but keep showing whatever local/cache already has.
     if (sessionActive && !cloudReady) {
+      setManifesto(loadStoredManifesto() ?? "");
       setManifestoLoading(true);
       return;
     }
@@ -473,11 +491,15 @@ export function PlanHomeClient() {
       loadManifestoStoryStore(),
     );
   }, [libraryItems, storyStoreTick, revision]);
+  /* Was: standalone Your story card (consciously-manifest-hero-order → navy hero).
   const storyOverviewCard = (
     <ManifestOverviewStoryCard model={storyCardModel} />
   );
+  */
 
-  // Paint from memory/device cache immediately; cloudReady only gates first-ever empty load.
+  // Paint from memory/device cache immediately. Only keep the loading shell when
+  // signed-in, local is empty, and cloud hasn't finished — never forever-blank
+  // once we have any cached Manifest data.
   const hasCachedPaint =
     dreams.length > 0 ||
     visionItems.length > 0 ||
@@ -485,7 +507,8 @@ export function PlanHomeClient() {
     Boolean(manifesto.trim()) ||
     questions.length > 0 ||
     quotes.length > 0;
-  const dataReady = hydrated && (cloudReady || hasCachedPaint);
+  const dataReady =
+    hydrated && (cloudReady || hasCachedPaint || !sessionActive);
   const firstLoad = !dataReady;
   const statement = manifesto.trim();
 
@@ -548,7 +571,7 @@ export function PlanHomeClient() {
   return (
     <div
       ref={rootRef}
-      className="overview-entrance min-h-[calc(100vh-var(--app-header-h))] pb-20"
+      className="overview-entrance bg-background min-h-[calc(100vh-var(--app-header-h))] md:pb-20"
       aria-busy={firstLoad}
       aria-live="polite"
     >
@@ -565,12 +588,12 @@ export function PlanHomeClient() {
         onChange={(e) => void onAddImageFile(e.target.files?.[0] ?? null)}
       />
 
-      {/* —— Mobile: compact hero → vision → next step → life areas —— */}
+      {/* —— Mobile: full-bleed hero → vision → life areas
+          (consciously-manifest-hero-fullbleed / hero-order). —— */}
       {!wide ? (
-      <div
-        data-dash-reveal
-        className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4"
-      >
+      <>
+        {/* Was: data-dash-reveal on hero — matched Journal: hero paints immediately,
+            only cream content below cascades in. */}
         <ManifestMobileHero
           statement={firstLoad ? "" : statement}
           loading={firstLoad || (manifestoLoading && !statement)}
@@ -581,46 +604,126 @@ export function PlanHomeClient() {
           onBeginWrite={beginWriteManifesto}
           onCancelEdit={cancelEditManifesto}
           onSaveEdit={saveEditManifesto}
+          storyModel={storyCardModel}
         />
-        {!firstLoad ? storyOverviewCard : (
-          <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
-        )}
-        {/* Was: Focus before vision board. Now: manifesto → story → VB → areas → Focus
-            (consciously-manifest-order-focus-vb). */}
-        <ManifestMobileVisionBoard
-          items={firstLoad ? [] : visionItems}
-          urls={firstLoad ? {} : visionTileUrls}
-          loading={firstLoad}
-          lifeAreas={
-            firstLoad
-              ? []
-              : orderedDreams.map((d) => ({
-                  id: d.id,
-                  title: d.title,
-                  colorId: d.colorId,
-                }))
-          }
-        />
-        {/* Next step lives on the life area page now.
-        {!firstLoad ? <ManifestMobileNextStep /> : (
-          <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
-        )}
-        */}
-        <ManifestMobileLifeAreas
-          areas={firstLoad ? [] : mobileLifeAreas}
-          loading={firstLoad}
-          onAdd={() => setModalOpen(true)}
-        />
-        {!firstLoad ? <ManifestoFocusCard compact /> : (
-          <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
-        )}
-      </div>
+        {/* One full-width cream sheet under the hero through Foundations.
+            Was: Affirmations outside a short cream strip while scroll-root navy
+            still showed through. */}
+        <div className="relative z-[1] w-full bg-background pb-[calc(var(--app-mobile-tab-h,5.5rem)+1.5rem)]">
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4">
+            <div data-dash-reveal>
+              <ManifestMobileVisionBoard
+                items={firstLoad ? [] : visionItems}
+                urls={firstLoad ? {} : visionTileUrls}
+                loading={firstLoad}
+                lifeAreas={
+                  firstLoad
+                    ? []
+                    : orderedDreams.map((d) => ({
+                        id: d.id,
+                        title: d.title,
+                        colorId: d.colorId,
+                      }))
+                }
+              />
+            </div>
+            <div data-dash-reveal>
+              <ManifestMobileLifeAreas
+                areas={firstLoad ? [] : mobileLifeAreas}
+                loading={firstLoad}
+                onAdd={() => setModalOpen(true)}
+              />
+            </div>
+            <div data-dash-reveal>
+              {!firstLoad ? (
+                <ManifestoFocusCard compact />
+              ) : (
+                <div className="mm-skeleton h-[88px] rounded-2xl" aria-hidden />
+              )}
+            </div>
+          </div>
+          {/* Affirmations / Foundations keep their own horizontal padding. */}
+          {!firstLoad && hasMonthStats(monthStats) ? (
+            <section
+              data-dash-reveal
+              aria-label="This month"
+              className="mx-auto mt-4 max-w-6xl px-4"
+            >
+              <div
+                className={`flex flex-col rounded-2xl border bg-accent-soft px-5 py-2.5 ${LIGHT_ACCENT_BORDER}`}
+              >
+                <div className="flex flex-col gap-0.5 pb-2">
+                  <span className="text-xs font-semibold uppercase tracking-[1.6px] text-accent-link">
+                    This month
+                  </span>
+                  {manifestInsights ? (
+                    <Link
+                      to="/manifest/insights"
+                      className="inline-flex items-center gap-0.5 text-sm font-semibold text-accent-link underline-offset-2 hover:underline"
+                    >
+                      See insights
+                      <ChevronRight
+                        aria-hidden
+                        className="size-4"
+                        strokeWidth={1.8}
+                      />
+                    </Link>
+                  ) : null}
+                </div>
+                {(
+                  [
+                    ["Pace", monthStats.pace],
+                    ["Done", monthStats.done],
+                    ["Sentiment", monthStats.sentiment],
+                  ] as const
+                ).flatMap(([label, stat]) =>
+                  stat
+                    ? [
+                        <div
+                          key={label}
+                          className="flex min-w-0 flex-1 flex-col gap-0.5 border-t border-border py-2"
+                        >
+                          <span className="text-[10px] font-semibold uppercase tracking-[1.4px] text-muted">
+                            {label}
+                          </span>
+                          <span className="font-display text-xl leading-none text-foreground">
+                            {stat.value}
+                          </span>
+                          {stat.note ? (
+                            <span className="text-xs text-foreground/75">
+                              {stat.note}
+                            </span>
+                          ) : null}
+                        </div>,
+                      ]
+                    : [],
+                )}
+              </div>
+            </section>
+          ) : null}
+          {!firstLoad ? (
+            <div data-dash-reveal>
+              <DailyAffirmationsCard />
+            </div>
+          ) : null}
+          {!firstLoad ? (
+            <div data-dash-reveal className="mt-4">
+              <ManifestMobileFoundations
+                values={values}
+                quotes={quotes}
+                questions={questions}
+                onValues={persistValues}
+                onQuestions={persistQuestions}
+              />
+            </div>
+          ) : null}
+        </div>
+      </>
       ) : (
       <>
-      <div
-        data-dash-reveal
-        className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8"
-      >
+      {/* Desktop: hero full width of content column (not under sidebar).
+          Was: data-dash-reveal on hero — hero paints immediately like Journal. */}
+      <div className="w-full">
       <ManifestoHeroBento
         items={firstLoad ? [] : visionItems}
         urls={firstLoad ? {} : visionTileUrls}
@@ -636,6 +739,7 @@ export function PlanHomeClient() {
         onAddImage={() => addImageInputRef.current?.click()}
         addBusy={addImageBusy}
         addError={addImageError}
+        storyModel={storyCardModel}
         lifeAreas={
           firstLoad
             ? []
@@ -644,13 +748,6 @@ export function PlanHomeClient() {
                 title: d.title,
                 colorId: d.colorId,
               }))
-        }
-        storySlot={
-          !firstLoad ? (
-            storyOverviewCard
-          ) : (
-            <div className="mm-skeleton h-[120px] rounded-2xl" aria-hidden />
-          )
         }
         onToggleFavourite={(id) => {
           const item = visionItems.find((entry) => entry.id === id);
@@ -675,94 +772,44 @@ export function PlanHomeClient() {
           </div>
         ) : null}
 
-        {/* —— Life areas —— */}
+        {/* —— Life areas (stacked full-width — consciously-manifest-hero-order) —— */}
         <section
           id="life-areas"
           data-dash-reveal
-          className="flex scroll-mt-20 flex-col gap-5 pb-1 pt-10"
+          className="flex scroll-mt-20 flex-col gap-2.5 pb-1 pt-10"
           aria-labelledby="ideate-life-areas-heading"
         >
-          <ManifestoSectionHeader
-            id="ideate-life-areas-heading"
-            title="Your life areas"
-            subline="The areas of your life you want to grow."
-            right={
-              !firstLoad ? (
-                <ManifestoHeaderAction onClick={() => setModalOpen(true)}>
-                  Add life area
-                </ManifestoHeaderAction>
-              ) : undefined
-            }
-          />
-          <ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2
+              id="ideate-life-areas-heading"
+              className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]"
+            >
+              Your life areas
+            </h2>
+            <a
+              href="#life-areas"
+              className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-2 text-[13px] font-semibold text-foreground"
+            >
+              All
+              <SelectChevron direction="right" />
+            </a>
+          </div>
+          {/* Was: 4-col LifeAreaCard grid + ManifestoSectionHeader with Add. */}
+          <ul className="flex flex-col gap-2.5">
             {firstLoad
-              ? [0, 1, 2, 3].map((i) => (
+              ? [0, 1, 2].map((i) => (
                   <li key={i} className="min-w-0">
-                    <LifeAreaCard loading creationIndex={i} />
+                    <div
+                      className="mm-skeleton h-[88px] w-full rounded-2xl"
+                      aria-hidden
+                    />
                   </li>
                 ))
-              : orderedDreams.map((d) => {
-              const goal = goalSummaryForLifeArea(ideateStore, d.id);
-              const doing = doingItemsForLifeArea(ideateStore, d.id);
-              const topDoing = doing[0] ?? null;
-              return (
-                <li key={d.id} className="flex min-w-0 flex-col [&>*]:flex-1">
-                  <LifeAreaCard
-                    href={lifeAreaHref(d.id)}
-                    title={d.title}
-                    snippet={lifeAreaSnippet(d)}
-                    activity={lifeAreaActivityMeta(lastActivityMs(ideateStore, d))}
-                    goal={
-                      goal
-                        ? {
-                            title: goal.subtask.title,
-                            done: goal.done,
-                            total: goal.total,
-                            doing: topDoing
-                              ? {
-                                  title: topDoing.title,
-                                  href: doingItemHref(d, topDoing),
-                                }
-                              : null,
-                            chooseHref: trackerChooseHref(d.id),
-                          }
-                        : null
-                    }
-                    setGoalHref={newGoalHref(d.id)}
-                    onFocus={
-                      doing.length > 0
-                        ? () => {
-                            navigate(
-                              queueTrackerFocus(
-                                doing.map((item) => ({
-                                  id: item.id,
-                                  title: item.title,
-                                  lifeAreaId: item.lifeAreaId,
-                                })),
-                              ),
-                            );
-                          }
-                        : undefined
-                    }
-                    /* Create meditation removed from overview life-area cards.
-                    onMeditate={
-                      goal
-                        ? () => {
-                            const href = startLifeAreaMeditation(
-                              d.id,
-                              goal.subtask.title,
-                            );
-                            if (href) navigate(href);
-                          }
-                        : undefined
-                    }
-                    */
-                    creationIndex={lifeAreaCreationIndex.get(d.id) ?? 0}
-                    colorId={d.colorId}
-                  />
-                </li>
-              );
-            })}
+              : mobileLifeAreas.map((a) => (
+                  <li key={a.dream.id}>
+                    <ManifestLifeAreaOverviewRow area={a} />
+                  </li>
+                ))}
 
             {!firstLoad && orderedDreams.length === 0 ? (
               <li className="min-w-0">
@@ -770,7 +817,7 @@ export function PlanHomeClient() {
                   type="button"
                   onClick={() => setModalOpen(true)}
                   aria-label="Add new life area"
-                  className={`group flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed bg-transparent text-accent-link transition-opacity hover:opacity-80 sm:aspect-square sm:min-h-0 sm:flex-col ${LIGHT_ACCENT_BORDER}`}
+                  className={`group flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed bg-transparent text-accent-link transition-opacity hover:opacity-80 ${LIGHT_ACCENT_BORDER}`}
                 >
                   <Plus aria-hidden className="size-6" strokeWidth={1.5} />
                   <span className="px-2 text-center text-[13px] font-semibold">
@@ -791,8 +838,8 @@ export function PlanHomeClient() {
       </>
       )}
 
-      {/* —— This month —— */}
-      {!firstLoad && hasMonthStats(monthStats) ? (
+      {/* Desktop only — mobile renders these inside the cream sheet above. */}
+      {wide && !firstLoad && hasMonthStats(monthStats) ? (
         <section
           data-dash-reveal
           aria-label="This month"
@@ -851,31 +898,19 @@ export function PlanHomeClient() {
         </section>
       ) : null}
 
-      {!firstLoad ? <DailyAffirmationsCard /> : null}
+      {wide && !firstLoad ? <DailyAffirmationsCard /> : null}
 
-      {!firstLoad ? (
-        wide ? (
-          <div data-dash-reveal>
-            <ManifestoFoundations
-              values={values}
-              quotes={quotes}
-              questions={questions}
-              onValues={persistValues}
-              onQuotes={persistQuotes}
-              onQuestions={persistQuestions}
-            />
-          </div>
-        ) : (
-          <div data-dash-reveal className="mt-4">
-            <ManifestMobileFoundations
-              values={values}
-              quotes={quotes}
-              questions={questions}
-              onValues={persistValues}
-              onQuestions={persistQuestions}
-            />
-          </div>
-        )
+      {wide && !firstLoad ? (
+        <div data-dash-reveal>
+          <ManifestoFoundations
+            values={values}
+            quotes={quotes}
+            questions={questions}
+            onValues={persistValues}
+            onQuotes={persistQuotes}
+            onQuestions={persistQuestions}
+          />
+        </div>
       ) : null}
 
       {/* —— Guides —— */}

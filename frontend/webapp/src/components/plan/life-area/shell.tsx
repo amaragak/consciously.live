@@ -1,3 +1,7 @@
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+/* Was: top-bar CardSegmentTabs / MobileHeaderSubPill track
+   (consciously-lifearea-tabs-hero — tabs move under the hero).
 import {
   useEffect,
   useLayoutEffect,
@@ -6,7 +10,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   CardSegmentTabs,
   type CardSegmentTabOption,
@@ -16,6 +19,7 @@ import {
   MobileHeaderSubPillTabs,
 } from "@/components/mobile-header-sub-pill";
 import { useMinWidth } from "@/hooks/use-min-width";
+*/
 import { VoiceCheckIn } from "@/components/plan/life-area/checkin";
 import { LifeAreaTracker, trackerOpenCount } from "@/components/plan/life-area/tracker";
 import { LifeAreaInsights } from "@/components/plan/life-area/insights";
@@ -30,6 +34,8 @@ import {
 import { lifeAreaLastSeen, markLifeAreaSeen } from "@/lib/life-area-visits";
 import { LifeAreaOverview } from "@/components/plan/life-area/overview";
 import { RaiseSideFrame } from "@/components/plan/raise-ceiling-panel";
+import { LifeAreaHeroChrome } from "@/components/plan/life-area-hero";
+import type { LifeAreaPageTabOption } from "@/components/plan/life-area-page-tabs";
 import { LifeAreaThoughts } from "@/components/plan/life-area/thoughts";
 import { LifeAreaWhiteboard } from "@/components/plan/life-area/whiteboard";
 import { WhiteboardBackChip } from "@/components/plan/life-area/whiteboard-return";
@@ -71,6 +77,16 @@ const LEGACY: Record<string, TabId> = {
   overview: "overview",
   goals: "tracker",
   tracker: "tracker",
+};
+
+const TAB_LABEL: Record<TabId, string> = {
+  overview: "Overview",
+  tracker: "Tracker",
+  thoughts: "Thoughts",
+  insights: "Insights",
+  journal: "Journal",
+  meditations: "Meditations",
+  whiteboard: "Whiteboard",
 };
 
 type Props = {
@@ -117,7 +133,6 @@ export function LifeAreaShell({
       )
     : null;
   const itemId = resolvedTracker?.id ?? null;
-  const activeRef = useRef<HTMLButtonElement | null>(null);
   const base = lifeAreaHref(dream);
 
   useEffect(() => {
@@ -186,10 +201,6 @@ export function LifeAreaShell({
   }, [base, mvp.manifestInsights, mvp.whiteboard, navigate, tab]);
 
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [tab]);
-
-  useEffect(() => {
     let cancel = false;
     void listLibraryMeditations()
       .then((items) => {
@@ -246,70 +257,82 @@ export function LifeAreaShell({
     navigate(next === "overview" ? base : `${base}/${next}`);
   }
 
+  const tabOptions = useMemo((): LifeAreaPageTabOption<TabId>[] => {
+    return tabs.map((id) => {
+      let count: string | number | null = null;
+      if (id === "tracker" && openItems > 0) count = openItems;
+      else if (id === "thoughts") {
+        if (thoughtFresh > 0) count = `+${thoughtFresh}`;
+        else if (thoughtFeed.length > 0) count = thoughtFeed.length;
+      } else if (id === "insights" && insightNew) count = "new";
+      else if (id === "meditations" && meditations > 0) count = meditations;
+      else if (id === "journal" && journalCount > 0) count = journalCount;
+      return { id, label: TAB_LABEL[id], count };
+    });
+  }, [
+    tabs,
+    openItems,
+    thoughtFresh,
+    thoughtFeed.length,
+    insightNew,
+    meditations,
+    journalCount,
+  ]);
+
   return (
-    <RaiseSideFrame className="min-h-[calc(100vh-var(--app-header-h))] pb-28 sm:pb-10">
+    <RaiseSideFrame className="min-h-[100dvh] bg-background pb-28 sm:pb-10">
+      <LifeAreaHeroChrome
+        dream={dream}
+        onPatch={onPatch}
+        tab={tab}
+        isOverview={tab === "overview"}
+        tabOptions={tabOptions}
+        onSelectTab={go}
+      />
       <div className="mx-auto w-full min-w-0 max-w-6xl px-4 pt-4 sm:px-6">
-        <div className="min-w-0">
-          <LifeAreaTabTrack
-            tabs={tabs}
-            tab={tab}
-            onSelect={go}
-            activeRef={activeRef}
-            goalBadge={openItems > 0 ? String(openItems) : null}
-            goalProgress={false}
-            goalAria={openItems > 0 ? `Tracker, ${openItems} open` : "Tracker"}
-            thoughtFresh={thoughtFresh}
-            thoughtTotal={thoughtFeed.length}
-            insightNew={insightNew}
-            meditations={meditations}
-            journalCount={journalCount}
+        {mvp.whiteboard && search.get("wb") === "1" && tab !== "whiteboard" ? (
+          <WhiteboardBackChip areaId={dream.id} />
+        ) : null}
+        {tab === "overview" ? (
+          <LifeAreaOverview
+            dream={dream}
+            onPatch={onPatch}
+            onRefresh={onRefresh}
+            onCheckIn={() => setCheckIn(true)}
           />
-        </div>
-        <div className="pt-3 md:pt-[18px]">
-          {mvp.whiteboard && search.get("wb") === "1" && tab !== "whiteboard" ? (
-            <WhiteboardBackChip areaId={dream.id} />
-          ) : null}
-          {tab === "overview" ? (
-            <LifeAreaOverview
-              dream={dream}
-              onPatch={onPatch}
-              onRefresh={onRefresh}
-              onCheckIn={() => setCheckIn(true)}
-            />
-          ) : null}
-          {tab === "tracker" ? (
-            <LifeAreaTracker dream={dream} itemId={itemId} onRefresh={onRefresh} />
-          ) : null}
-          {tab === "thoughts" ? (
-            <LifeAreaThoughts
-              dream={dream}
-              onPatch={onPatch}
-              onRefresh={onRefresh}
-            />
-          ) : null}
-          {tab === "insights" && mvp.manifestInsights ? (
-            <LifeAreaInsights
-              dream={dream}
-              onPatch={onPatch}
-              onRefresh={onRefresh}
-              onCheckIn={() => setCheckIn(true)}
-            />
-          ) : null}
-          {tab === "journal" ? <LifeAreaJournal dream={dream} /> : null}
-          {tab === "meditations" ? (
-            <PlanLifeAreaMeditationsPanel
-              lifeAreaId={dream.id}
-              lifeAreaTitle={dream.title}
-            />
-          ) : null}
-          {tab === "whiteboard" && mvp.whiteboard ? (
-            <LifeAreaWhiteboard
-              dream={dream}
-              onPatch={onPatch}
-              onRefresh={onRefresh}
-            />
-          ) : null}
-        </div>
+        ) : null}
+        {tab === "tracker" ? (
+          <LifeAreaTracker dream={dream} itemId={itemId} onRefresh={onRefresh} />
+        ) : null}
+        {tab === "thoughts" ? (
+          <LifeAreaThoughts
+            dream={dream}
+            onPatch={onPatch}
+            onRefresh={onRefresh}
+          />
+        ) : null}
+        {tab === "insights" && mvp.manifestInsights ? (
+          <LifeAreaInsights
+            dream={dream}
+            onPatch={onPatch}
+            onRefresh={onRefresh}
+            onCheckIn={() => setCheckIn(true)}
+          />
+        ) : null}
+        {tab === "journal" ? <LifeAreaJournal dream={dream} /> : null}
+        {tab === "meditations" ? (
+          <PlanLifeAreaMeditationsPanel
+            lifeAreaId={dream.id}
+            lifeAreaTitle={dream.title}
+          />
+        ) : null}
+        {tab === "whiteboard" && mvp.whiteboard ? (
+          <LifeAreaWhiteboard
+            dream={dream}
+            onPatch={onPatch}
+            onRefresh={onRefresh}
+          />
+        ) : null}
       </div>
       {checkIn ? (
         <VoiceCheckIn
@@ -342,125 +365,10 @@ export function LifeAreaShell({
   );
 }
 
-function LifeAreaTabTrack({
-  tabs,
-  tab,
-  onSelect,
-  activeRef,
-  goalBadge,
-  thoughtFresh,
-  thoughtTotal,
-  insightNew,
-  meditations,
-  journalCount,
-}: {
-  tabs: readonly TabId[];
-  tab: TabId;
-  onSelect: (id: TabId) => void;
-  activeRef: RefObject<HTMLButtonElement | null>;
-  goalBadge: string | null;
-  goalProgress: boolean;
-  goalAria: string;
-  thoughtFresh: number;
-  thoughtTotal: number;
-  insightNew: boolean;
-  meditations: number;
-  journalCount: number;
-}) {
-  const wide = useMinWidth(768);
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const [fade, setFade] = useState({ left: false, right: false });
-
-  const options = useMemo((): CardSegmentTabOption<TabId>[] => {
-    return tabs.map((id) => {
-      const label = id[0]!.toUpperCase() + id.slice(1);
-      let count: string | number | null = null;
-      if (id === "tracker" && goalBadge) count = goalBadge;
-      else if (id === "thoughts") {
-        if (thoughtFresh > 0) count = `+${thoughtFresh}`;
-        else if (thoughtTotal > 0) count = thoughtTotal;
-      } else if (id === "insights" && insightNew) count = "new";
-      else if (id === "meditations" && meditations > 0) count = meditations;
-      else if (id === "journal" && journalCount > 0) count = journalCount;
-      return { id, label, count };
-    });
-  }, [
-    tabs,
-    goalBadge,
-    thoughtFresh,
-    thoughtTotal,
-    insightNew,
-    meditations,
-    journalCount,
-  ]);
-
-  const measureFade = () => {
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    setFade({
-      left: scroller.scrollLeft > 8,
-      right:
-        scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 8,
-    });
-  };
-
-  useLayoutEffect(() => {
-    measureFade();
-  }, [tab, options]);
-
-  useEffect(() => {
-    const scroller = scrollerRef.current;
-    scroller?.addEventListener("scroll", measureFade, { passive: true });
-    window.addEventListener("resize", measureFade);
-    return () => {
-      scroller?.removeEventListener("scroll", measureFade);
-      window.removeEventListener("resize", measureFade);
-    };
-  }, []);
-
-  if (!wide) {
-    return (
-      <MobileHeaderSubPillPortal>
-        <MobileHeaderSubPillTabs
-          aria-label="Life area"
-          options={options}
-          value={tab}
-          onChange={onSelect}
-          activeRef={activeRef}
-        />
-      </MobileHeaderSubPillPortal>
-    );
-  }
-
-  return (
-    <div className="relative -mx-4 md:mx-0">
-      <div
-        ref={scrollerRef}
-        className="overflow-x-auto px-4 [scrollbar-width:none] md:px-0 [&::-webkit-scrollbar]:hidden"
-      >
-        <CardSegmentTabs
-          aria-label="Life area"
-          options={options}
-          value={tab}
-          onChange={onSelect}
-          activeRef={activeRef}
-        />
-      </div>
-      {fade.left ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 z-[2] w-6 bg-gradient-to-r from-background to-transparent"
-        />
-      ) : null}
-      {fade.right ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 z-[2] w-6 bg-gradient-to-l from-background to-transparent"
-        />
-      ) : null}
-    </div>
-  );
-}
+/*
+ * Was: LifeAreaTabTrack — top-bar MobileHeaderSubPill / CardSegmentTabs
+ * (consciously-lifearea-tabs-hero). See git history for the full component.
+ */
 
 function thoughtTimes(dream: import("@/lib/plan-dreams").PlanDream): string[] {
   return areaThoughts(dream).map((row) => row.createdAt);

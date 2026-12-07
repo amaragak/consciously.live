@@ -171,7 +171,7 @@ function WinRow({
         <span className="mt-0.5 block text-[13px] text-muted">
           {date}
           {win.fromFindingId || win.fromActionId
-            ? " · ticked in Finding the feelings again"
+            ? " · from What helps"
             : ""}
         </span>
       </span>
@@ -272,7 +272,7 @@ export function HealSmallWinsCard({
                 <Plus className="size-3.5" strokeWidth={2} />
               </span>
               <span className="text-[15px] font-semibold text-accent-strong">
-                Add a win
+                Add a small win
               </span>
             </button>
           </li>

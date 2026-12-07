@@ -1,5 +1,5 @@
 {
- "_about": "Guest (Sam) seed additions for the unified Finding the feelings again list. Existing next steps and places are migrated by the app's own migration (see the prompt); these add one Didn't work entry per item so every section shows. days_ago relative to seeding time. Worked entries get feelingIds from Yes/A bit check-ins (consciously-heal-simplify-checkins).",
+ "_about": "Guest (Sam) seed additions for What helps (was Finding the feelings again). Convert turns these into Tried under a big thing or a loose small win (consciously-heal-what-helps). Existing next steps and places migrate the same way. days_ago relative to seeding time.",
  "heal-jamie": {
   "add_entries": [
    {

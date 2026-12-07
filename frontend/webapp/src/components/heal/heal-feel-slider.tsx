@@ -50,6 +50,10 @@ export function HealMoodHoldSlider({
   sensitive = false,
   dark = true,
   question,
+  /** Hero scroll: question / track as separate fade rows (last-moment). */
+  fadeRows = false,
+  /** Class on the first fade row when `fadeRows` (e.g. top border under feelings). */
+  fadeRowClassName = "",
 }: {
   score: number | null;
   /** "Set today" / "Set 28 Nov" — omit before first value. */
@@ -69,6 +73,8 @@ export function HealMoodHoldSlider({
   sensitive?: boolean;
   dark?: boolean;
   question?: string;
+  fadeRows?: boolean;
+  fadeRowClassName?: string;
 }) {
   // showStillRight / onConfirmStillRight kept for call-site compat; UI removed.
   void showStillRight;
@@ -113,29 +119,30 @@ export function HealMoodHoldSlider({
     hasValue && moodSliderHeadHollow(lastSetAt ?? null);
   const bubblePct = (bubbleIndex / 4) * 100;
 
-  return (
-    <div className="min-w-0 w-full max-w-full">
-      {q || setDateLabel ? (
-        <div className="flex min-w-0 items-baseline justify-between gap-2">
-          {q ? (
-            <p
-              className={`min-w-0 flex-1 text-[13px] leading-snug ${
-                dark ? "text-[rgb(243_237_226_/_0.85)]" : "text-foreground"
-              }`}
-            >
-              {q}
-            </p>
-          ) : (
-            <span />
-          )}
-          {setDateLabel ? (
-            <p className={`max-w-[40%] shrink-0 truncate text-[12px] ${mute}`}>
-              {setDateLabel}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+  const header =
+    q || setDateLabel ? (
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        {q ? (
+          <p
+            className={`min-w-0 flex-1 text-[13px] leading-snug ${
+              dark ? "text-[rgb(243_237_226_/_0.85)]" : "text-foreground"
+            }`}
+          >
+            {q}
+          </p>
+        ) : (
+          <span />
+        )}
+        {setDateLabel ? (
+          <p className={`max-w-[40%] shrink-0 truncate text-[12px] ${mute}`}>
+            {setDateLabel}
+          </p>
+        ) : null}
+      </div>
+    ) : null;
 
+  const track = (
+    <>
       <div
         ref={trackRef}
         role="slider"
@@ -149,7 +156,9 @@ export function HealMoodHoldSlider({
             ? labels.values[index] ?? String(continuumIndexToScore(index))
             : "Not set yet"
         }
-        className="relative mt-4 h-7 w-full max-w-full cursor-pointer touch-none select-none outline-none"
+        className={`relative h-7 w-full max-w-full cursor-pointer touch-none select-none outline-none ${
+          fadeRows || header ? "mt-4" : ""
+        }`}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           setDragging(true);
@@ -265,6 +274,29 @@ export function HealMoodHoldSlider({
       </div>
       {/* Was: "Still right?" / Yes after 14 days (mood-slider).
           Removed — value holds with no confirmation (no-stale-journal-links-v2). */}
+    </>
+  );
+
+  if (fadeRows) {
+    const firstClass = ["min-w-0 w-full max-w-full", fadeRowClassName]
+      .filter(Boolean)
+      .join(" ");
+    return (
+      <>
+        {header ? (
+          <div className={firstClass}>{header}</div>
+        ) : (
+          <div className={firstClass}>{track}</div>
+        )}
+        {header ? <div className="min-w-0 w-full max-w-full">{track}</div> : null}
+      </>
+    );
+  }
+
+  return (
+    <div className="min-w-0 w-full max-w-full">
+      {header}
+      {track}
     </div>
   );
 }

@@ -7,28 +7,33 @@ import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+/* DISABLED createFromSuggestion imports (consciously-chat-context-scope)
 import { healItemHref } from "@/lib/entity-href";
 import {
   createHealItem,
-  loadHealStore,
   patchHealItem,
   saveHealStore,
 } from "@/lib/heal-store";
 import { resolveThemeCanonical } from "@/lib/journal-theme-aliases";
 import {
-  formatJournalEntryCrumbDate,
-  journalEntryDateIso,
   journalEntryFirstLine,
-  loadJournalStore,
   newJournalEntry,
   saveJournalStore,
   stripHtmlToText,
 } from "@/lib/journal-storage";
-import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
 import { createPlanDream } from "@/lib/plan-dreams";
-import { loadIdeateStore, saveIdeateStore } from "@/lib/plan-ideate-store";
 import { addTrackerItem } from "@/lib/tracker-items";
 import { lifeAreaHrefById } from "@/lib/entity-href";
+*/
+import { loadHealStore } from "@/lib/heal-store";
+import {
+  formatJournalEntryCrumbDate,
+  journalEntryDateIso,
+  loadJournalStore,
+} from "@/lib/journal-storage";
+import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
+import { loadIdeateStore } from "@/lib/plan-ideate-store";
+/* DISABLED createFromSuggestion: import { saveIdeateStore } from "@/lib/plan-ideate-store"; */
 
 export type ChatSourceKind =
   | "journal"
@@ -159,25 +164,26 @@ export function formatSuggestReason(input: {
       : input.chatMentionCount === 1
         ? "Came up once in this chat"
         : `Came up ${input.chatMentionCount} times in this chat`;
+  // Reasons refer only to this chat / attached context (context-scope).
   const journalBit =
     journalN <= 0
       ? ""
       : journalN === 1
-        ? "and in 1 journal entry"
-        : `and in ${journalN} journal entries`;
+        ? "and in 1 attached journal entry"
+        : `and in ${journalN} attached journal entries`;
   const counts = [chatBit, journalBit].filter(Boolean).join(" ");
   if (input.kind === "heal") {
-    return `${counts || "This keeps coming up"}. A Heal item gives it one place to work through and track over time.`;
+    return `${counts || "Came up in this chat"}. A Heal item gives it one place to work through and track over time.`;
   }
   if (input.kind === "tracker") {
     return counts
       ? `${counts}.`
-      : "You've said you need to do this.";
+      : "Came up in this chat.";
   }
   if (input.kind === "life_area") {
-    return `${counts || "This looks like its own area of life"}.`;
+    return `${counts || "Came up in this chat"}.`;
   }
-  return `${counts || "Worth keeping"}. Save this conversation as a journal entry.`;
+  return `${counts || "Came up in this chat"}. Save this conversation as a journal entry.`;
 }
 
 export function validateJournalIds(ids: string[]): string[] {
@@ -309,7 +315,31 @@ export function buildProposeSuggestion(input: {
   };
 }
 
+/**
+ * DISABLED (consciously-chat-context-scope): Chat no longer creates entities
+ * from suggestion cards. Use openSuggestionSetupHref / Set it up instead.
+ */
 export function createFromSuggestion(
+  sug: ChatSuggestion,
+  _opts?: {
+    lifeAreaId?: string | null;
+    parentTaskId?: string | null;
+    threadId?: string | null;
+  },
+): ChatSuggestion {
+  void _opts;
+  // Was: create heal / life area / journal / tracker entity in-card, then
+  // return state "created". Kept for reference — do not re-enable without
+  // reverting context-scope.
+  // if (sug.kind === "heal") { … createHealItem … }
+  // if (sug.kind === "life_area") { … createPlanDream … }
+  // if (sug.kind === "journal") { … newJournalEntry … }
+  // tracker: addTrackerItem …
+  return sug;
+}
+
+/* DISABLED — createFromSuggestion body (consciously-chat-context-scope)
+export function createFromSuggestion_DISABLED(
   sug: ChatSuggestion,
   opts?: {
     lifeAreaId?: string | null;
@@ -345,7 +375,6 @@ export function createFromSuggestion(
       journalEntryIds: journalIds,
       aiEnabled: true,
     });
-    // Seed about from latest journal first line if present
     const entries = loadJournalStore().entries;
     const first = journalIds
       .map((id) => entries.find((e) => e.id === id))
@@ -402,7 +431,6 @@ export function createFromSuggestion(
     };
   }
 
-  // Tracker
   const lifeAreaId = opts?.lifeAreaId || sug.lifeAreaId;
   if (!lifeAreaId) return sug;
   const ideate = loadIdeateStore();
@@ -445,6 +473,7 @@ export function createFromSuggestion(
     linkedEntryCount: sug.basedOnJournalIds.length,
   };
 }
+*/
 
 export function suggestKindLabel(kind: ChatSuggestKind): string {
   if (kind === "heal") return "Heal";
@@ -454,15 +483,15 @@ export function suggestKindLabel(kind: ChatSuggestKind): string {
 }
 
 export function createButtonLabel(
-  kind: ChatSuggestKind,
-  opts?: { sensitive?: boolean },
+  _kind: ChatSuggestKind,
+  _opts?: { sensitive?: boolean },
 ): string {
-  if (kind === "heal") {
-    return opts?.sensitive ? "Set it up" : "Create Heal item";
-  }
-  if (kind === "tracker") return "Add to Tracker";
-  if (kind === "life_area") return "Create life area";
-  return "Save as journal entry";
+  void _kind;
+  void _opts;
+  // Always open the feature setup flow (consciously-chat-context-scope).
+  // Was: heal → "Create Heal item" / "Set it up"; tracker → "Add to Tracker";
+  // life_area → "Create life area"; journal → "Save as journal entry".
+  return "Set it up";
 }
 
 export function journalSourceChips(ids: string[]): ChatSourceRef[] {

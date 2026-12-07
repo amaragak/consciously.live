@@ -3,17 +3,22 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
 import { AssistantChatActionResults } from "@/components/assistant-chat-action-results";
-import { AssistantChatHealChip } from "@/components/assistant-chat-heal-chip";
+import { AssistantChatAddContextButton } from "@/components/assistant-chat-add-context";
+import { AssistantChatContextRow } from "@/components/assistant-chat-context-chips";
+// Was: mode-only Heal chip before attachments row (consciously-chat-context-scope).
+// import { AssistantChatHealChip } from "@/components/assistant-chat-heal-chip";
 import {
   AssistantChatSourceChips,
   AssistantChatSuggestionCard,
 } from "@/components/assistant-chat-suggestion-card";
 import { ChatThread } from "@/components/chat-thread";
+import { useComposerDockBottom } from "@/hooks/use-composer-dock-bottom";
 import { ASSISTANT_CHAT_PANEL_CLASSIC_STYLE } from "@/lib/assistant-chat-ui-flags";
 import {
   buildCoachSuggestionOptions,
@@ -22,14 +27,15 @@ import {
   type CoachSuggestionTypeId,
 } from "@/lib/assistant-chat-coach-suggestions";
 import {
-  isAssistantChatSessionOpenCue,
+  // isAssistantChatSessionOpenCue,
+  type AssistantChatAttachment,
   type AssistantChatThreadMode,
   type AssistantChatUiMessage,
 } from "@/lib/assistant-chat-storage";
 import type { ChatSuggestion } from "@/lib/assistant-chat-suggest";
 
 const EMPTY_HINT =
-  "Talk through anything. Chat knows what you've written and can do things across the app for you.";
+  "Talk through anything. Chat uses what you attach and can open the app’s tools for you.";
 
 function MeditateIcon({ className }: { className?: string }) {
   return (
@@ -84,8 +90,13 @@ type Props = {
     messageIndex: number,
     suggestion: ChatSuggestion,
   ) => void;
-  /** Heal talk-it-through attachment (consciously-heal-talk-it-through-chat). */
+  /** @deprecated Prefer attachments — kept for callers during context-scope rollout. */
   mode?: AssistantChatThreadMode;
+  /** Explicit context chips (heal / life area / journal). */
+  attachments?: AssistantChatAttachment[];
+  onAddAttachment?: (att: AssistantChatAttachment) => void;
+  onRemoveAttachment?: (att: AssistantChatAttachment) => void;
+  /** @deprecated Use onRemoveAttachment — clears mode-sourced heal/life_area. */
   onClearHealAttachment?: () => void;
 };
 
@@ -107,31 +118,57 @@ export function AssistantChatConversation({
   emptyHint = EMPTY_HINT,
   onSuggestionSend,
   onUpdateSuggestion,
-  mode,
-  onClearHealAttachment,
+  mode: _mode,
+  attachments = [],
+  onAddAttachment,
+  onRemoveAttachment,
+  onClearHealAttachment: _onClearHealAttachment,
 }: Props) {
+  void _mode;
+  void _onClearHealAttachment;
   /**
    * Full Chat matches Story / Shape (modern): user bubbles only, assistant plain.
    * FAB mini-chat keeps classic bubbles.
    */
   const classicBubbles = compact ? true : ASSISTANT_CHAT_PANEL_CLASSIC_STYLE;
+  /*
+   * Full-page Chat: fixed composer + native keyboard dock (same as Heal).
+   * Flex placement sat under KeyboardResize.None overlay — keyboard opened and
+   * the composer (+ tab bar, which correctly hides) vanished.
+   * FAB compact stays flex inside the drawer.
+   */
+  const useFixedComposer = !compact;
+  const dockBottom = useComposerDockBottom(useFixedComposer);
+  const composerRef = useRef<HTMLDivElement | null>(null);
+  const [composerH, setComposerH] = useState(72);
   const showTyping =
     (opening && messages.length === 0) ||
     (busy && messages[messages.length - 1]?.role === "user");
-  const healTalkId =
-    mode?.type === "heal_talk" ? mode.healItemId : null;
-  const hasRealUserMessage = messages.some(
-    (m) =>
-      m.role === "user" &&
-      m.text.trim() &&
-      !isAssistantChatSessionOpenCue(m.text),
-  );
-  const showEmptyChrome =
-    !opening && messages.length === 0 && !error && !healTalkId;
+  // Was: hide empty chrome while heal talk mode (chip-only empty).
+  // const healTalkId =
+  //   mode?.type === "heal_talk" ? mode.healItemId : null;
+  // const hasRealUserMessage = messages.some(
+  //   (m) =>
+  //     m.role === "user" &&
+  //     m.text.trim() &&
+  //     !isAssistantChatSessionOpenCue(m.text),
+  // );
+  const showEmptyChrome = !opening && messages.length === 0 && !error;
   const [showNew, setShowNew] = useState(false);
   const [selectedType, setSelectedType] = useState<CoachSuggestionTypeId | null>(
     null,
   );
+
+  useLayoutEffect(() => {
+    if (!useFixedComposer) return;
+    const el = composerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sync = () => setComposerH(el.getBoundingClientRect().height);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [useFixedComposer, attachments.length, error, showEmptyChrome, selectedType]);
 
   useEffect(() => {
     if (!showEmptyChrome) setSelectedType(null);
@@ -199,29 +236,68 @@ export function AssistantChatConversation({
       <div className="min-h-full flex-1" aria-hidden />
     ) : undefined;
 
-  const removableHealChip =
-    healTalkId && !hasRealUserMessage ? (
-      <div className="mb-2 flex justify-start">
-        <AssistantChatHealChip
-          healItemId={healTalkId}
-          removable
-          onRemove={onClearHealAttachment}
-        />
-      </div>
-    ) : null;
+  // Was: removable heal chip above composer / pinned header chip (mode-only).
+  // const removableHealChip =
+  //   healTalkId && !hasRealUserMessage ? (
+  //     <div className="mb-2 flex justify-start">
+  //       <AssistantChatHealChip
+  //         healItemId={healTalkId}
+  //         removable
+  //         onRemove={onClearHealAttachment}
+  //       />
+  //     </div>
+  //   ) : null;
+  // const pinnedHealChip =
+  //   healTalkId && hasRealUserMessage ? (
+  //     <div className={...}>
+  //       <AssistantChatHealChip healItemId={healTalkId} asLink />
+  //     </div>
+  //   ) : null;
 
-  const pinnedHealChip =
-    healTalkId && hasRealUserMessage ? (
+  /* Was: top “Context for this chat” bar under the floating chat-list button
+     (consciously-chat-chips-in-composer — chips now live inside the composer).
+  const contextHeader =
+    attachments.length > 0 ? (
       <div
         className={`shrink-0 border-b border-border/50 bg-[color:var(--chat-panel-bg)]/90 py-2 backdrop-blur-[2px] ${
           compact ? "px-3" : "px-4 sm:px-5"
         }`}
       >
-        <AssistantChatHealChip healItemId={healTalkId} asLink />
+        <AssistantChatContextRow
+          attachments={attachments}
+          removable
+          onRemove={onRemoveAttachment}
+        />
       </div>
     ) : null;
+  */
+
+  const contextInComposer =
+    attachments.length > 0 ? (
+      <AssistantChatContextRow
+        attachments={attachments}
+        removable
+        compact
+        onRemove={onRemoveAttachment}
+      />
+    ) : null;
+
+  // Scroll pad only — never pad the flex shell with keyboard height (that
+  // crushed the chat column to ~0 and hid messages above the keyboard).
+  const scrollBottomPadPx = useFixedComposer
+    ? composerH + dockBottom + 12
+    : 0;
+
+  useEffect(() => {
+    if (!useFixedComposer || dockBottom < 48) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    isAtBottomRef.current = true;
+  }, [dockBottom, useFixedComposer, scrollRef, isAtBottomRef]);
 
   return (
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     <ChatThread
       className="relative z-[1] overflow-hidden bg-transparent"
       messages={messages}
@@ -229,13 +305,16 @@ export function AssistantChatConversation({
       classicBubbles={classicBubbles}
       showEmpty={Boolean(empty)}
       empty={empty}
-      header={pinnedHealChip}
       scrollRef={scrollRef}
       messagesEndRef={messagesEndRef}
       scrollClassName={compact ? "px-3" : "px-4 sm:px-5"}
-      composerPlacement="flex"
+      composerPlacement={useFixedComposer ? "fixed" : "flex"}
+      dockBottom={dockBottom}
+      composerContainerRef={composerRef}
+      fixedComposerPad={false}
+      scrollBottomPadPx={scrollBottomPadPx}
       composerClassName={
-        compact ? "px-3 pb-2.5 pt-2" : "px-4 pb-3 pt-2 sm:px-5"
+        compact ? "px-3 pb-1.5 pt-2" : "px-4 pb-1.5 pt-2 sm:px-5"
       }
       input={input}
       onInputChange={(text) => {
@@ -251,6 +330,16 @@ export function AssistantChatConversation({
       composerPlaceholder={composerPlaceholder}
       composerStatus={error}
       composerStatusTone={error ? "danger" : "muted"}
+      composerAbove={contextInComposer}
+      composerLeadingActions={
+        onAddAttachment ? (
+          <AssistantChatAddContextButton
+            busy={busy || opening}
+            existing={attachments}
+            onAdd={onAddAttachment}
+          />
+        ) : undefined
+      }
       inputRef={chatInputRef}
       onScroll={(e) => {
         const el = e.currentTarget;
@@ -283,7 +372,7 @@ export function AssistantChatConversation({
       }}
       aboveComposer={
         <>
-          {removableHealChip}
+          {/* Was: removableHealChip above composer when no user message yet. */}
           {showEmptyChrome && selectedMeta && onSuggestionSend ? (
             <div className="mb-2.5 flex max-h-[min(42vh,22rem)] flex-col gap-2">
               <div className="flex justify-center">
@@ -353,5 +442,6 @@ export function AssistantChatConversation({
         </>
       }
     />
+    </div>
   );
 }

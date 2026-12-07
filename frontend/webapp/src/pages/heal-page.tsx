@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { HealHome, HealResolved, HealRested } from "@/components/heal/heal-home";
 import { HealItemView } from "@/components/heal/heal-item-view";
 import { HealLetterView } from "@/components/heal/heal-letter-view";
 import { HealNewThoughtChat } from "@/components/heal/heal-new-thought-chat";
 import { HealSupportView } from "@/components/heal/heal-support-view";
+import { consumeSuggestHealDraft } from "@/lib/assistant-chat-handoff";
 import {
   ensureEntityUrlSlug,
   findEntityByPathSlug,
@@ -34,12 +35,27 @@ export function HealSupportPage() {
 export function HealNewPage() {
   const router = useRouter();
   const params = useSearchParams();
-  const seedText = params.get("seed") ?? "";
+  // Chat suggestion Set it up stash (consciously-chat-context-scope) — once per mount.
+  const suggestDraftRef = useRef(
+    typeof window !== "undefined" ? consumeSuggestHealDraft() : null,
+  );
+  const suggestDraft = suggestDraftRef.current;
+  const seedText = params.get("seed") ?? suggestDraft?.title ?? "";
   const journalThemeKey = params.get("theme");
+  const initialSensitive =
+    params.get("sensitive") === "1" || suggestDraft?.sensitive === true;
+  const initialCarryingKind =
+    params.get("carryingKind")?.trim() ||
+    suggestDraft?.carryingKind ||
+    null;
+  const initialJournalIds = suggestDraft?.journalIds ?? [];
   return (
     <HealNewThoughtChat
       seedText={seedText}
       journalThemeKey={journalThemeKey}
+      initialSensitive={initialSensitive}
+      initialCarryingKind={initialCarryingKind}
+      initialJournalIds={initialJournalIds}
       onClose={() => router.push("/heal")}
       onCreated={() => {
         /* navigation to the new item happens inside the chat */

@@ -1,11 +1,13 @@
 /**
- * Colour swatch grid for life areas (consciously-lifearea-colours-heal-guides-v2).
+ * Colour swatch grid for life areas.
+ * Deep swatches (consciously-lifeareas-dark-palette) — same as Heal.
+ * Was: light pastel gradient tiles (consciously-lifearea-colours-heal-guides-v2).
  */
 
 import { Check } from "lucide-react";
 import {
   LIFE_AREA_COLOR_LIST,
-  lifeAreaCardGradient,
+  /* Was: lifeAreaCardGradient, */
   type LifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
 
@@ -36,11 +38,12 @@ export function LifeAreaColorPicker({
             >
               <span
                 className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-lg"
-                style={{ background: lifeAreaCardGradient(c.id) }}
+                /* Was: style={{ background: lifeAreaCardGradient(c.id) }} */
+                style={{ backgroundColor: c.deep }}
               >
                 {selected ? (
                   <Check
-                    className="size-4 text-foreground"
+                    className="size-4 text-[#F3EDE2]"
                     strokeWidth={2.4}
                     aria-hidden
                   />
@@ -52,7 +55,7 @@ export function LifeAreaColorPicker({
         })}
       </div>
       <p className="mt-2.5 text-[12px] leading-snug text-muted">
-        Used for this area across the app: its card, tags and vision board.
+        Used for this area across the app: its circle, tags and hero.
       </p>
     </div>
   );

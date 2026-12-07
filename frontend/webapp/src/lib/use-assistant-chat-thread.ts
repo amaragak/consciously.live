@@ -7,17 +7,25 @@ import { streamAssistantChat, generateAssistantChatTitle, isProvisionalAssistant
 import { executeAssistantActions, formatActionResultsForApiThread } from "@/lib/assistant-chat-actions";
 import { scheduleAssistantChatCloudPush } from "@/lib/assistant-chat-cloud";
 import {
-  buildAssistantChatIndex,
+  assistantChatAttachmentThreadTitle,
+  assistantChatSeedTitle,
+  buildAttachmentsSystemSupplement,
+} from "@/lib/assistant-chat-context";
+import {
+  // DISABLED — chat context scope: index is not injected; attachments only.
+  // buildAssistantChatIndex,
   compressApiThreadForCost,
 } from "@/lib/assistant-chat-index";
 import {
   ASSISTANT_HEAL_TALK_OPEN,
-  buildHealTalkSystemSupplement,
+  // DISABLED — mode-only heal supplement; attachments path uses buildAttachmentsSystemSupplement
+  // buildHealTalkSystemSupplement,
   healTalkThreadTitle,
 } from "@/lib/assistant-chat-heal";
 import {
   ASSISTANT_LIFE_AREA_IDEATE_OPEN,
-  buildLifeAreaIdeateSystemSupplement,
+  // DISABLED — mode-only life-area supplement; attachments path uses buildAttachmentsSystemSupplement
+  // buildLifeAreaIdeateSystemSupplement,
   lifeAreaIdeateThreadTitle,
 } from "@/lib/assistant-chat-life-area";
 import { parseAssistantDisplayText } from "@/lib/assistant-chat-protocol";
@@ -28,29 +36,60 @@ import {
 } from "@/lib/assistant-chat-suggest";
 import {
   ASSISTANT_CHAT_STORE_CHANGED,
-  deriveAssistantChatTitle,
-  ensureChatThreadUrlSlug,
+  assistantChatAttachmentKey,
   findChatThreadByPathSlug,
   loadAssistantChatStore,
   newAssistantChatThread,
+  normalizeAssistantChatAttachments,
   pickAssistantChatFabResumeThread,
   saveAssistantChatStore,
   threadNeedsSessionOpen,
   upsertAssistantChatThread,
   type AssistantChatApiTurn,
+  type AssistantChatAttachment,
   type AssistantChatThread,
   type AssistantChatThreadMode,
   type AssistantChatUiMessage,
 } from "@/lib/assistant-chat-storage";
 import { sanitizeAssistantChatTitle } from "@/lib/assistant-chat-title";
 
+/** True when the title is still the seed (item name / New chat) or a message clip. */
+function titleStillAwaitingUserRename(
+  title: string,
+  firstUserMessage: string,
+  seedTitle: string | null,
+): boolean {
+  const t = title.trim();
+  if (!t || t === "New chat") return true;
+  if (seedTitle && t === seedTitle) return true;
+  return isProvisionalAssistantChatTitle(t, firstUserMessage);
+}
+
 function persistThread(thread: AssistantChatThread): void {
-  const store = upsertAssistantChatThread(loadAssistantChatStore(), thread);
+  const prior = loadAssistantChatStore();
+  const existing = prior.threads.find((t) => t.id === thread.id);
+  // Always keep urlSlug/history from the stored thread when a partial persist
+  // omits them — dropping the slug made /chat/<slug> miss the thread and the
+  // workspace spawned a fresh “New chat” after the first Heal talk reply.
+  const merged: AssistantChatThread = existing
+    ? {
+        ...existing,
+        ...thread,
+        urlSlug: thread.urlSlug ?? existing.urlSlug,
+        ...(thread.urlSlugHistory ?? existing.urlSlugHistory
+          ? {
+              urlSlugHistory:
+                thread.urlSlugHistory ?? existing.urlSlugHistory,
+            }
+          : {}),
+      }
+    : thread;
+  const store = upsertAssistantChatThread(prior, merged);
   saveAssistantChatStore(store);
   scheduleAssistantChatCloudPush(store);
 }
 
-/** Replace leftover first-message titles with a Haiku summary (once per thread). */
+/** Replace seed / provisional titles with a Haiku summary from the user message. */
 const haikuHealAttempted = new Set<string>();
 
 async function healProvisionalThreadTitle(
@@ -61,40 +100,50 @@ async function healProvisionalThreadTitle(
   const store = loadAssistantChatStore();
   const thread = store.threads.find((t) => t.id === threadId);
   if (!thread || thread.titleManual) return;
-  if (thread.mode?.type === "life_area_ideate") return;
   const firstUser = thread.messages.find((m) => m.role === "user" && m.text.trim());
   if (!firstUser) return;
-  if (!isProvisionalAssistantChatTitle(thread.title, firstUser.text)) return;
+  const seed = assistantChatSeedTitle(thread.attachments, thread.mode);
+  if (!titleStillAwaitingUserRename(thread.title, firstUser.text, seed)) return;
   haikuHealAttempted.add(threadId);
+  // Titles come only from what the user wrote — never Heal background / other chats.
   const smart = await generateAssistantChatTitle(firstUser.text);
   const cleaned = smart ? sanitizeAssistantChatTitle(smart) : "";
-  if (!cleaned) return;
+  if (!cleaned || /^skip$/i.test(cleaned)) return;
   const latest = loadAssistantChatStore().threads.find((t) => t.id === threadId);
   if (!latest || latest.titleManual) return;
-  if (!isProvisionalAssistantChatTitle(latest.title, firstUser.text)) return;
+  const latestSeed = assistantChatSeedTitle(latest.attachments, latest.mode);
+  if (!titleStillAwaitingUserRename(latest.title, firstUser.text, latestSeed)) {
+    return;
+  }
   if (opts?.activeId === threadId) opts.setTitle?.(cleaned);
+  // Title only — leave urlSlug alone so /chat/… does not remount mid-stream.
   persistThread({
     ...latest,
     title: cleaned,
     updatedAt: new Date().toISOString(),
   });
-  const withSlug = ensureChatThreadUrlSlug(loadAssistantChatStore(), threadId);
-  saveAssistantChatStore(withSlug);
-  scheduleAssistantChatCloudPush(withSlug);
+  scheduleAssistantChatCloudPush(loadAssistantChatStore());
 }
 
 function resolveSystemSupplement(
   mode: AssistantChatThreadMode | undefined,
+  attachments: AssistantChatAttachment[] | undefined,
 ): string | undefined {
-  const parts: string[] = [buildAssistantChatIndex()];
-  if (mode?.type === "life_area_ideate") {
-    const life = buildLifeAreaIdeateSystemSupplement(mode.lifeAreaId);
-    if (life) parts.push(life);
-  } else if (mode?.type === "heal_talk") {
-    const heal = buildHealTalkSystemSupplement(mode.healItemId);
-    if (heal) parts.push(heal);
-  }
-  return parts.filter(Boolean).join("\n\n") || undefined;
+  // DISABLED — chat context scope: global index is not injected.
+  // Context = attachments only (+ mode seed if somehow missing from attachments).
+  // const parts: string[] = [buildAssistantChatIndex()];
+  // if (mode?.type === "life_area_ideate") {
+  //   const life = buildLifeAreaIdeateSystemSupplement(mode.lifeAreaId);
+  //   if (life) parts.push(life);
+  // } else if (mode?.type === "heal_talk") {
+  //   const heal = buildHealTalkSystemSupplement(mode.healItemId);
+  //   if (heal) parts.push(heal);
+  // }
+  // return parts.filter(Boolean).join("\n\n") || undefined;
+
+  // Prefer attachments as source of truth; if mode is set but not attached, still include.
+  const merged = normalizeAssistantChatAttachments(attachments, mode);
+  return buildAttachmentsSystemSupplement(merged);
 }
 
 function openingCueForMode(mode: AssistantChatThreadMode | undefined): string | null {
@@ -127,6 +176,9 @@ export function useAssistantChatThread(opts: {
   const [mode, setMode] = useState<AssistantChatThreadMode | undefined>(
     undefined,
   );
+  const [attachments, setAttachments] = useState<AssistantChatAttachment[]>(
+    [],
+  );
 
   const inputDraftRef = useRef("");
   const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -138,6 +190,7 @@ export function useAssistantChatThread(opts: {
   const threadMetaRef = useRef<{
     createdAt: string;
     mode?: AssistantChatThreadMode;
+    attachments?: AssistantChatAttachment[];
   } | null>(null);
   const activeIdRef = useRef<string | null>(threadId);
 
@@ -191,6 +244,7 @@ export function useAssistantChatThread(opts: {
       setApiThread([]);
       setTitle("New chat");
       setMode(undefined);
+      setAttachments([]);
       threadMetaRef.current = null;
       return null;
     }
@@ -201,17 +255,24 @@ export function useAssistantChatThread(opts: {
       setApiThread([]);
       setTitle("New chat");
       setMode(undefined);
+      setAttachments([]);
       threadMetaRef.current = null;
       return null;
     }
+    const atts = normalizeAssistantChatAttachments(
+      thread.attachments,
+      thread.mode,
+    );
     setActiveId(thread.id);
     setMessages(thread.messages);
     setApiThread(thread.apiThread);
     setTitle(thread.title);
     setMode(thread.mode);
+    setAttachments(atts);
     threadMetaRef.current = {
       createdAt: thread.createdAt,
       mode: thread.mode,
+      attachments: atts,
     };
     void healProvisionalThreadTitle(thread.id, {
       setTitle,
@@ -232,7 +293,10 @@ export function useAssistantChatThread(opts: {
       const history: AssistantChatApiTurn[] = [
         { role: "user", content: cue },
       ];
-      const systemSupplement = resolveSystemSupplement(thread.mode);
+      const systemSupplement = resolveSystemSupplement(
+        thread.mode,
+        thread.attachments,
+      );
 
       let assistantStarted = false;
       let acc = "";
@@ -373,6 +437,12 @@ export function useAssistantChatThread(opts: {
       setMessages(thread.messages);
       setApiThread(thread.apiThread);
       setTitle(thread.title);
+      setMode(thread.mode);
+      const atts = normalizeAssistantChatAttachments(
+        thread.attachments,
+        thread.mode,
+      );
+      setAttachments(atts);
     };
     window.addEventListener(ASSISTANT_CHAT_STORE_CHANGED, onStore);
     return () => window.removeEventListener(ASSISTANT_CHAT_STORE_CHANGED, onStore);
@@ -395,6 +465,7 @@ export function useAssistantChatThread(opts: {
           t.id === thread.id ||
           t.messages.length > 0 ||
           Boolean(t.mode) ||
+          (t.attachments?.length ?? 0) > 0 ||
           t.titleManual === true ||
           t.title.trim() !== "New chat",
       ),
@@ -408,7 +479,12 @@ export function useAssistantChatThread(opts: {
     setError(null);
     setInput("");
     setMode(thread.mode);
-    threadMetaRef.current = { createdAt: thread.createdAt, mode: thread.mode };
+    setAttachments([]);
+    threadMetaRef.current = {
+      createdAt: thread.createdAt,
+      mode: thread.mode,
+      attachments: [],
+    };
     requestAnimationFrame(() => chatInputRef.current?.focus());
     return thread.id;
   }, []);
@@ -421,10 +497,14 @@ export function useAssistantChatThread(opts: {
         type: "life_area_ideate",
         lifeAreaId,
       };
+      const seedAttachments: AssistantChatAttachment[] = [
+        { kind: "life_area", id: lifeAreaId },
+      ];
       const prior = loadAssistantChatStore();
       const thread = newAssistantChatThread(new Date(), {
         title: lifeAreaIdeateThreadTitle(lifeAreaId),
         mode,
+        attachments: seedAttachments,
         siblings: prior.threads,
       });
       const store = upsertAssistantChatThread(prior, thread);
@@ -437,7 +517,12 @@ export function useAssistantChatThread(opts: {
       setError(null);
       setInput("");
       setMode(mode);
-      threadMetaRef.current = { createdAt: thread.createdAt, mode };
+      setAttachments(thread.attachments ?? seedAttachments);
+      threadMetaRef.current = {
+        createdAt: thread.createdAt,
+        mode,
+        attachments: thread.attachments ?? seedAttachments,
+      };
       await runSessionOpen(thread);
       return thread.id;
     },
@@ -452,10 +537,90 @@ export function useAssistantChatThread(opts: {
         type: "heal_talk",
         healItemId,
       };
+      const seedAttachments: AssistantChatAttachment[] = [
+        { kind: "heal", id: healItemId },
+      ];
       const prior = loadAssistantChatStore();
+      // Seed with the Heal item name; Haiku retitles from the user's words later.
+      const seedTitle = healTalkThreadTitle(healItemId);
       const thread = newAssistantChatThread(new Date(), {
-        title: healTalkThreadTitle(healItemId),
+        title: seedTitle,
         mode,
+        attachments: seedAttachments,
+        siblings: prior.threads,
+      });
+      const store = upsertAssistantChatThread(prior, thread);
+      saveAssistantChatStore(store);
+      scheduleAssistantChatCloudPush(store);
+      setActiveId(thread.id);
+      setMessages([]);
+      setApiThread([]);
+      setTitle(seedTitle);
+      setError(null);
+      setInput("");
+      setMode(mode);
+      setAttachments(thread.attachments ?? seedAttachments);
+      threadMetaRef.current = {
+        createdAt: thread.createdAt,
+        mode,
+        attachments: thread.attachments ?? seedAttachments,
+      };
+      await runSessionOpen(thread);
+      return thread.id;
+    },
+    [runSessionOpen],
+  );
+
+  /**
+   * Drop mode (+ matching heal/life_area attachment) → plain chat.
+   * Kept in sync with removeAttachment for mode-sourced chips.
+   */
+  const clearThreadMode = useCallback(() => {
+    const id = activeIdRef.current;
+    if (!id) return;
+    const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
+    if (!existing?.mode && !(existing?.attachments?.length)) return;
+    const modeDrop = existing.mode;
+    let nextAtts = normalizeAssistantChatAttachments(
+      existing.attachments,
+      undefined,
+    );
+    if (modeDrop?.type === "heal_talk") {
+      nextAtts = nextAtts.filter(
+        (a) => !(a.kind === "heal" && a.id === modeDrop.healItemId),
+      );
+    } else if (modeDrop?.type === "life_area_ideate") {
+      nextAtts = nextAtts.filter(
+        (a) =>
+          !(a.kind === "life_area" && a.id === modeDrop.lifeAreaId),
+      );
+    }
+    const { mode: _drop, attachments: _a, ...rest } = existing;
+    void _drop;
+    void _a;
+    persistThread({
+      ...rest,
+      updatedAt: new Date().toISOString(),
+      ...(nextAtts.length ? { attachments: nextAtts } : {}),
+    });
+    setMode(undefined);
+    setAttachments(nextAtts);
+    threadMetaRef.current = {
+      createdAt: existing.createdAt,
+      mode: undefined,
+      attachments: nextAtts,
+    };
+  }, []);
+
+  const addAttachment = useCallback((att: AssistantChatAttachment) => {
+    const id = activeIdRef.current;
+    if (!id) {
+      // Ensure a thread exists so the chip can persist.
+      const prior = loadAssistantChatStore();
+      const seedTitle = assistantChatAttachmentThreadTitle(att);
+      const thread = newAssistantChatThread(new Date(), {
+        title: seedTitle,
+        attachments: [att],
         siblings: prior.threads,
       });
       const store = upsertAssistantChatThread(prior, thread);
@@ -465,32 +630,101 @@ export function useAssistantChatThread(opts: {
       setMessages([]);
       setApiThread([]);
       setTitle(thread.title);
-      setError(null);
-      setInput("");
-      setMode(mode);
-      threadMetaRef.current = { createdAt: thread.createdAt, mode };
-      await runSessionOpen(thread);
-      return thread.id;
-    },
-    [runSessionOpen],
-  );
+      setMode(thread.mode);
+      const atts = thread.attachments ?? [att];
+      setAttachments(atts);
+      threadMetaRef.current = {
+        createdAt: thread.createdAt,
+        mode: thread.mode,
+        attachments: atts,
+      };
+      return;
+    }
+    const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
+    if (!existing) return;
+    const prevAtts = existing.attachments ?? [];
+    const nextAtts = normalizeAssistantChatAttachments(
+      [...prevAtts, att],
+      existing.mode,
+    );
+    if (
+      nextAtts.length === prevAtts.length &&
+      nextAtts.every(
+        (a, i) =>
+          assistantChatAttachmentKey(a) ===
+          assistantChatAttachmentKey(prevAtts[i]!),
+      )
+    ) {
+      return;
+    }
+    const hasUserMsg = existing.messages.some(
+      (m) => m.role === "user" && m.text.trim(),
+    );
+    const canSeedTitle =
+      !existing.titleManual &&
+      !hasUserMsg &&
+      (!existing.title.trim() || existing.title.trim() === "New chat");
+    const nextTitle = canSeedTitle
+      ? assistantChatAttachmentThreadTitle(att)
+      : existing.title;
+    persistThread({
+      ...existing,
+      title: nextTitle,
+      attachments: nextAtts,
+      updatedAt: new Date().toISOString(),
+    });
+    if (canSeedTitle) setTitle(nextTitle);
+    setAttachments(nextAtts);
+    threadMetaRef.current = {
+      createdAt: existing.createdAt,
+      mode: existing.mode,
+      attachments: nextAtts,
+    };
+  }, []);
 
-  /** Drop heal attachment before the first user turn → plain chat. */
-  const clearThreadMode = useCallback(() => {
+  const removeAttachment = useCallback((att: AssistantChatAttachment) => {
     const id = activeIdRef.current;
     if (!id) return;
     const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
-    if (!existing?.mode) return;
-    const { mode: _drop, ...rest } = existing;
-    void _drop;
+    if (!existing) return;
+    const key = assistantChatAttachmentKey(att);
+    const nextAtts = normalizeAssistantChatAttachments(
+      (existing.attachments ?? []).filter(
+        (a) => assistantChatAttachmentKey(a) !== key,
+      ),
+      undefined,
+    );
+    let nextMode = existing.mode;
+    if (
+      nextMode?.type === "heal_talk" &&
+      att.kind === "heal" &&
+      att.id === nextMode.healItemId
+    ) {
+      nextMode = undefined;
+    } else if (
+      nextMode?.type === "life_area_ideate" &&
+      att.kind === "life_area" &&
+      att.id === nextMode.lifeAreaId
+    ) {
+      nextMode = undefined;
+    }
+    // Re-seed mode attachment if mode still set and we only removed something else.
+    const finalAtts = normalizeAssistantChatAttachments(nextAtts, nextMode);
+    const { mode: _m, attachments: _a, ...rest } = existing;
+    void _m;
+    void _a;
     persistThread({
       ...rest,
       updatedAt: new Date().toISOString(),
+      ...(nextMode ? { mode: nextMode } : {}),
+      ...(finalAtts.length ? { attachments: finalAtts } : {}),
     });
-    setMode(undefined);
+    setMode(nextMode);
+    setAttachments(finalAtts);
     threadMetaRef.current = {
       createdAt: existing.createdAt,
-      mode: undefined,
+      mode: nextMode,
+      attachments: finalAtts,
     };
   }, []);
 
@@ -521,6 +755,8 @@ export function useAssistantChatThread(opts: {
     let id = activeIdRef.current;
     let createdAt = threadMetaRef.current?.createdAt;
     let mode = threadMetaRef.current?.mode;
+    let threadAttachments =
+      threadMetaRef.current?.attachments ?? ([] as AssistantChatAttachment[]);
     let priorMessages: AssistantChatUiMessage[] = messages;
     let priorApi: AssistantChatApiTurn[] = apiThread;
 
@@ -535,10 +771,16 @@ export function useAssistantChatThread(opts: {
       id = thread.id;
       createdAt = thread.createdAt;
       mode = thread.mode;
+      threadAttachments = thread.attachments ?? [];
       priorMessages = [];
       priorApi = [];
       setActiveId(id);
-      threadMetaRef.current = { createdAt, mode };
+      setAttachments(threadAttachments);
+      threadMetaRef.current = {
+        createdAt,
+        mode,
+        attachments: threadAttachments,
+      };
       setApiThread([]);
       setMessages([]);
     } else {
@@ -549,9 +791,14 @@ export function useAssistantChatThread(opts: {
         priorApi = existing.apiThread;
         createdAt = existing.createdAt;
         mode = existing.mode ?? mode;
+        threadAttachments = normalizeAssistantChatAttachments(
+          existing.attachments,
+          existing.mode,
+        );
         threadMetaRef.current = {
           createdAt: existing.createdAt,
           mode: existing.mode,
+          attachments: threadAttachments,
         };
       }
     }
@@ -560,9 +807,14 @@ export function useAssistantChatThread(opts: {
       const existing = loadAssistantChatStore().threads.find((t) => t.id === id);
       mode = existing?.mode;
       if (existing) {
+        threadAttachments = normalizeAssistantChatAttachments(
+          existing.attachments,
+          existing.mode,
+        );
         threadMetaRef.current = {
           createdAt: existing.createdAt,
           mode: existing.mode,
+          attachments: threadAttachments,
         };
         createdAt = existing.createdAt;
       }
@@ -590,14 +842,19 @@ export function useAssistantChatThread(opts: {
     const isFirstUserTurn = !priorMessages.some(
       (m) => m.role === "user" && m.text.trim(),
     );
+    // Keep seed title (item name / “New chat”) until Haiku renames from the user.
+    const seedTitle =
+      assistantChatSeedTitle(threadAttachments, mode) ||
+      (mode?.type === "heal_talk"
+        ? healTalkThreadTitle(mode.healItemId)
+        : mode?.type === "life_area_ideate"
+          ? lifeAreaIdeateThreadTitle(mode.lifeAreaId)
+          : null);
     const midTitle = titleManual
       ? existingMid!.title
-      : mode?.type === "life_area_ideate"
-        ? lifeAreaIdeateThreadTitle(mode.lifeAreaId)
-        : mode?.type === "heal_talk"
-          ? // Keep Talk · name until Haiku returns (titled from conversation).
-            existingMid?.title || healTalkThreadTitle(mode.healItemId)
-          : deriveAssistantChatTitle(messagesAfterUser) || "New chat";
+      : existingMid?.title?.trim() && existingMid.title.trim() !== "New chat"
+        ? existingMid.title
+        : seedTitle || "New chat";
     if (!titleManual) setTitle(midTitle);
     persistThread({
       id,
@@ -611,21 +868,18 @@ export function useAssistantChatThread(opts: {
       messages: messagesAfterUser,
       apiThread: history,
       ...(mode ? { mode } : {}),
+      ...(threadAttachments.length ? { attachments: threadAttachments } : {}),
     });
 
-    // Start Haiku title in parallel with the stream — await before final persist
-    // so we never leave the first-message provisional title stuck.
-    // heal_talk: allow Haiku (titled from conversation as usual).
-    const shouldHaikuTitle =
-      isFirstUserTurn &&
-      !titleManual &&
-      mode?.type !== "life_area_ideate";
+    // Haiku titles from the user's words only. Unclear/crude → SKIP → keep seed.
+    const shouldHaikuTitle = isFirstUserTurn && !titleManual;
     const titlePromise: Promise<string | null> = shouldHaikuTitle
       ? generateAssistantChatTitle(trimmed)
           .then((smart) => {
             const cleaned = smart ? sanitizeAssistantChatTitle(smart) : "";
-            if (!cleaned) return null;
+            if (!cleaned || /^skip$/i.test(cleaned)) return null;
             // Live-update breadcrumb/sidebar as soon as Haiku returns.
+            // Keep urlSlug stable — rewriting it remounted /chat mid-stream.
             const store = loadAssistantChatStore();
             const thread = store.threads.find((t) => t.id === id);
             if (thread && !thread.titleManual) {
@@ -644,7 +898,7 @@ export function useAssistantChatThread(opts: {
     let assistantStarted = false;
     let acc = "";
     let messageUsage: AssistantChatUiMessage["usage"];
-    const systemSupplement = resolveSystemSupplement(mode);
+    const systemSupplement = resolveSystemSupplement(mode, threadAttachments);
     const sendThreadId = id;
 
     try {
@@ -706,7 +960,7 @@ export function useAssistantChatThread(opts: {
           return true;
         });
         const results = await executeAssistantActions(filteredActions, {
-          maxTools: 3,
+          maxTools: 1,
         });
         actionResults = results
           .filter((r) => !r.suggestion)
@@ -743,7 +997,8 @@ export function useAssistantChatThread(opts: {
 
       const handedOffToCreate = parsed.actions.some(
         (a) =>
-          a.name === "create_meditation" ||
+          // DISABLED — chat context scope part 1
+          // a.name === "create_meditation" ||
           a.name === "navigate_create_by_type" ||
           a.name === "navigate_create_from_journal" ||
           a.name === "navigate_create_from_idea",
@@ -783,14 +1038,7 @@ export function useAssistantChatThread(opts: {
           ?.title ?? existing?.title;
       const nextTitle = manual
         ? (storedTitle ?? existing!.title)
-        : haikuTitle ||
-          (storedTitle &&
-          storedTitle !== "New chat" &&
-          !isProvisionalAssistantChatTitle(storedTitle, trimmed)
-            ? storedTitle
-            : null) ||
-          midTitle ||
-          "New chat";
+        : haikuTitle || storedTitle || midTitle || "New chat";
       if (activeIdRef.current === sendThreadId) setTitle(nextTitle);
 
       // Always persist for this send's thread — even if UI moved to another chat.
@@ -804,6 +1052,9 @@ export function useAssistantChatThread(opts: {
         messages: nextMessages,
         apiThread: nextApi,
         ...(mode ? { mode } : {}),
+        ...(threadAttachments.length
+          ? { attachments: threadAttachments }
+          : {}),
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not reach assistant";
@@ -889,6 +1140,9 @@ export function useAssistantChatThread(opts: {
     startHealTalk,
     clearThreadMode,
     mode,
+    attachments,
+    addAttachment,
+    removeAttachment,
     selectThread,
     loadThreadById,
   };

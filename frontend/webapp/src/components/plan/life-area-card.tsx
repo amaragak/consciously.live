@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Plus, Timer } from "lucide-react";
 import {
-  lifeAreaCardGradient,
-  lifeAreaColorCssVars,
+  /* Was: lifeAreaCardGradient, lifeAreaColorCssVars — light pastels. */
   lifeAreaColorToken,
   type LifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
+import { lifeAreaIconComponent } from "@/lib/life-area-icons";
 /* Create meditation removed from overview life-area cards — MeditateIcon unused while commented.
 import { MeditateIcon } from "@/components/meditate-icon";
 */
@@ -65,6 +65,7 @@ type LifeAreaCardProps =
       onMeditate?: () => void;
       creationIndex: number;
       colorId?: LifeAreaColorId | string | null;
+      iconId?: string | null;
       /**
        * Mobile overview swipe cards: tighter copy, no date / Doing line,
        * plain empty goal (no dashed box).
@@ -86,16 +87,13 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
         ] as LifeAreaColorId)
       : "mist");
   const token = lifeAreaColorToken(colorId);
-  const style = {
-    ...lifeAreaColorCssVars(colorId),
-    background: lifeAreaCardGradient(colorId),
-  };
+  /* Was: lifeAreaCardGradient + lifeAreaColorCssVars pastel fill. */
+  const cardChrome = `${CARD_CLASS} border border-border bg-card`;
 
   if (props.loading) {
     return (
-      <div className={`${CARD_CLASS} min-h-[220px]`} style={style} aria-hidden>
-        {/* Was: multiply @ 0.22 — darkened pastels vs VB tiles. Soft overlay only. */}
-        <div className="navy-paisley-plate" style={{ opacity: 0.1 }} />
+      <div className={`${cardChrome} min-h-[220px]`} aria-hidden>
+        {/* Was: navy-paisley-plate on pastel gradient. */}
         <div className={CARD_BODY_CLASS}>
           <div className="h-7 w-[60%] animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.08)]" />
           <div className="h-3.5 w-full animate-pulse rounded-sm bg-[rgb(15_27_45_/_0.06)]" />
@@ -116,7 +114,9 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
     onFocus,
     // onMeditate — Create meditation button commented out on overview cards.
     compact = false,
+    iconId,
   } = props;
+  const Icon = lifeAreaIconComponent(iconId);
   const name = title.trim() || "Untitled";
   const pct =
     goal && goal.total > 0
@@ -124,9 +124,8 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
       : 0;
 
   return (
-    <div className={`${CARD_CLASS} ${CARD_INTERACTIVE_CLASS}`} style={style}>
-      {/* Was: multiply @ 0.22 — darkened pastels vs VB tiles. Soft overlay only. */}
-      <div className="navy-paisley-plate" style={{ opacity: 0.1 }} aria-hidden />
+    <div className={`${cardChrome} ${CARD_INTERACTIVE_CLASS}`}>
+      {/* Was: navy-paisley-plate on pastel gradient. */}
       <div
         className={
           compact
@@ -135,9 +134,16 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
         }
       >
       <div className="flex flex-col gap-2">
-        <div className="flex items-baseline justify-between gap-2.5">
+        <div className="flex items-start justify-between gap-2.5">
+          <span
+            className="mt-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: token.deep }}
+            aria-hidden
+          >
+            <Icon className="size-4" strokeWidth={2} />
+          </span>
           <h3
-            className={`min-w-0 font-display font-normal leading-[1.15] text-foreground ${
+            className={`min-w-0 flex-1 font-display font-normal leading-[1.15] text-foreground ${
               compact ? "text-[22px]" : "text-[26px]"
             }`}
           >

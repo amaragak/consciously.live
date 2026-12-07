@@ -8,7 +8,11 @@ import {
 import type { UserSettingsV1 } from "@/lib/user-settings";
 import { SettingsPlaceholder } from "@/components/loading-placeholder";
 
-const SECTION_IDS = new Set<string>(SETTINGS_NAV.map((n) => n.id));
+/* custom-rules is linked from Meditate, not listed in the left nav. */
+const SECTION_IDS = new Set<string>([
+  ...SETTINGS_NAV.map((n) => n.id),
+  "custom-rules",
+]);
 
 export function parseSettingsSection(
   raw: string | undefined,

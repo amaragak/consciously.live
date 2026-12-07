@@ -1,14 +1,16 @@
 /**
- * Chat suggestion cards: Create / Not now / Undo / Tracker picker
- * (consciously-chat-suggest-items-cost-v2).
+ * Chat suggestion cards: Set it up / Not now / Undo / Tracker picker
+ * (consciously-chat-suggest-items-cost-v2 → context-scope handoffs).
  */
 
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { Link } from "@/lib/spa-nav";
+import { Link, useRouter } from "@/lib/spa-nav";
+import { openSuggestionSetupHref } from "@/lib/assistant-chat-handoff";
 import {
   createButtonLabel,
-  createFromSuggestion,
+  // DISABLED (context-scope): createFromSuggestion,
+  // createFromSuggestion,
   dismissSuggestionKey,
   lifeAreaPickerOptions,
   rememberTrackerCorrection,
@@ -25,6 +27,7 @@ export function AssistantChatSuggestionCard({
   suggestion: ChatSuggestion;
   onChange: (next: ChatSuggestion) => void;
 }) {
+  const router = useRouter();
   const [areaId, setAreaId] = useState(suggestion.lifeAreaId ?? "");
   const [parentId, setParentId] = useState(suggestion.parentTaskId ?? "");
   const options = lifeAreaPickerOptions();
@@ -51,6 +54,8 @@ export function AssistantChatSuggestionCard({
     );
   }
 
+  /* DISABLED (consciously-chat-context-scope): Created state UI — Chat no longer
+     creates entities from the card.
   if (suggestion.state === "created") {
     return (
       <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 shadow-[0_1px_3px_rgb(15_27_45_/_0.04)]">
@@ -74,6 +79,7 @@ export function AssistantChatSuggestionCard({
       </div>
     );
   }
+  */
 
   return (
     <div className="mt-2 rounded-2xl border border-border bg-card px-3.5 py-3.5 shadow-[0_2px_10px_rgb(15_27_45_/_0.05)]">
@@ -137,10 +143,18 @@ export function AssistantChatSuggestionCard({
           disabled={!canAddTracker}
           className="inline-flex h-9 cursor-pointer items-center justify-center rounded-full px-4 text-sm font-semibold accent-fill-gradient disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => {
-            const created = createFromSuggestion(suggestion, {
-              lifeAreaId: areaId || null,
-              parentTaskId: parentId || null,
-            });
+            const nextSug: ChatSuggestion = {
+              ...suggestion,
+              ...(suggestion.kind === "tracker"
+                ? {
+                    lifeAreaId: areaId || null,
+                    parentTaskId: parentId || null,
+                    lifeAreaTitle:
+                      options.find((o) => o.lifeAreaId === areaId)
+                        ?.lifeAreaTitle ?? suggestion.lifeAreaTitle,
+                  }
+                : {}),
+            };
             if (
               suggestion.kind === "tracker" &&
               areaId &&
@@ -158,7 +172,12 @@ export function AssistantChatSuggestionCard({
                     ?.title || null,
               });
             }
-            onChange(created);
+            // DISABLED: createFromSuggestion — open setup flow instead.
+            // const created = createFromSuggestion(nextSug, { … });
+            // onChange(created);
+            const href = openSuggestionSetupHref(nextSug);
+            onChange({ ...nextSug, state: "pending" });
+            router.push(href);
           }}
         >
           {createButtonLabel(suggestion.kind, {

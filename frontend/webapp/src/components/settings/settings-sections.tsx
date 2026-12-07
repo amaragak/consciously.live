@@ -1,6 +1,15 @@
 import { Link } from "react-router-dom";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { JournalVoiceAllowanceBar } from "@/components/journal-voice-allowance-bar";
+import { CustomRulesSection } from "@/components/settings/custom-rules-section";
 import {
   SettingsCard,
   SettingsRow,
@@ -9,6 +18,13 @@ import {
   SettingsSwitch,
   settingsRowDisabled,
 } from "@/components/settings/settings-primitives";
+import { SelectChevron } from "@/components/select-chevron";
+import {
+  customRulesCountLabel,
+  loadCustomRulesStore,
+  setUseCustomRulesInEveryNew,
+  subscribeCustomRules,
+} from "@/lib/custom-rules";
 import { SETTINGS_STATUS } from "@/lib/settings-status";
 import { AI_PROVIDERS, SHOW_AI_TRAINING_CLAIM } from "@/lib/ai-providers";
 import {
@@ -76,7 +92,7 @@ import {
 } from "@/lib/support-country";
 import {
   defaultUserSettings,
-  type ChatActionMode,
+  // type ChatActionMode, // DISABLED with ai.chatActionMode row (context-scope)
   type MeditationVisibility,
   type MeditateType,
   type NudgeStyle,
@@ -93,6 +109,7 @@ export type SettingsSectionId =
   | "notifications"
   | "email"
   | "meditate"
+  | "custom-rules"
   | "focus"
   | "general";
 
@@ -994,11 +1011,13 @@ function AiSection({ settings, onPatch }: SectionProps) {
   const [clearOpen, setClearOpen] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
 
+  /* DISABLED with ai.chatActionMode row (consciously-chat-context-scope)
   const chatModes: { value: ChatActionMode; label: string }[] = [
     { value: "suggest", label: "Suggest only" },
     { value: "ask", label: "Ask first" },
     { value: "act", label: "Act" },
   ];
+  */
 
   const providerBlock = shouldShowSettingsRow("ai.providers") ? (
     <SettingsCard>
@@ -1074,6 +1093,9 @@ function AiSection({ settings, onPatch }: SectionProps) {
     );
   }
 
+  /* DISABLED (consciously-chat-context-scope): Chat no longer writes — link cards
+     + Set it up handoffs supersede suggest/ask/act. Type kept in user-settings for
+     persistence compat; row hidden.
   if (shouldShowSettingsRow("ai.chatActionMode")) {
     prefRows.push(
       <SettingsRow
@@ -1097,6 +1119,7 @@ function AiSection({ settings, onPatch }: SectionProps) {
       />,
     );
   }
+  */
 
   const actionRows: ReactNode[] = [];
 
@@ -1864,6 +1887,11 @@ function MeditateSection({ settings, onPatch }: SectionProps) {
   const [voiceDraft, setVoiceDraft] = useState(
     settings.meditate.defaultVoiceId ?? "",
   );
+  const customRules = useSyncExternalStore(
+    subscribeCustomRules,
+    loadCustomRulesStore,
+    loadCustomRulesStore,
+  );
 
   useEffect(() => {
     setVoiceDraft(settings.meditate.defaultVoiceId ?? "");
@@ -2020,11 +2048,43 @@ function MeditateSection({ settings, onPatch }: SectionProps) {
     );
   }
 
-  if (!rows.length) return null;
+  const customRulesRows: ReactNode[] = [
+    <Link
+      key="custom-rules-link"
+      to="/settings/custom-rules"
+      className="flex items-center justify-between gap-3 border-t border-border/60 px-4 py-4 first:border-t-0 sm:px-5"
+    >
+      <span className="min-w-0">
+        <span className="block text-base font-semibold text-foreground">
+          Custom rules
+        </span>
+        <span className="mt-1 block text-sm text-muted">
+          {customRulesCountLabel(customRules.rules.length)}
+        </span>
+      </span>
+      <SelectChevron direction="right" className="shrink-0" />
+    </Link>,
+    <SettingsRow
+      key="custom-rules-toggle"
+      settingsKey="meditate.useCustomRules"
+      title="Use custom rules in every new meditation"
+      helper="Off: add them yourself from + Add in Create."
+      control={
+        <SettingsSwitch
+          aria-label="Use custom rules in every new meditation"
+          checked={customRules.useInEveryNewMeditation}
+          onCheckedChange={(v) => setUseCustomRulesInEveryNew(v)}
+        />
+      }
+    />,
+  ];
+
+  if (!rows.length && !customRulesRows.length) return null;
 
   return (
     <>
-      <SettingsCard>{rows}</SettingsCard>
+      {rows.length ? <SettingsCard>{rows}</SettingsCard> : null}
+      <SettingsCard>{customRulesRows}</SettingsCard>
     </>
   );
 }
@@ -2514,6 +2574,8 @@ export function SettingsSectionContent({
       return <TodaySection {...props} />;
     case "meditate":
       return <MeditateSection {...props} />;
+    case "custom-rules":
+      return <CustomRulesSection />;
     case "focus":
       return <FocusSection {...props} />;
     case "general":

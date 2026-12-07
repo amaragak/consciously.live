@@ -50,6 +50,8 @@
   --heal-accent: #3d5a80;
   --heal-tint: #eef3f9;
   --heal-border: #d5e2f0;
+  /** Overview full-bleed hero navy (consciously-heroes-fullbleed-all). Was: #0F1B2D. */
+  --overview-hero-navy: #1E232E;
   color-scheme: light;
 }
 
@@ -256,9 +258,19 @@
     background-color: transparent;
     background-image: none;
   }
-  /* Nested back: same filled circle as the account avatar (consciously-heal-journal-steps). */
+  /*
+   * Nested back: mist accent circle (primary button mist).
+   * Must beat .app-header-home-btn transparent wipe. Not cream, not gold.
+   */
   .app-header-home-btn.app-header-back-btn {
     overflow: visible;
+    background-color: var(--accent-button) !important;
+    background-image: var(--accent-gradient-button) !important;
+    color: var(--on-accent);
+  }
+  .app-header-home-btn.app-header-back-btn:hover,
+  .app-header-home-btn.app-header-back-btn:active {
+    opacity: 0.9;
   }
   .app-header-home-btn .app-header-home-icon {
     display: block;
@@ -715,6 +727,20 @@ body {
   background-repeat: repeat;
   background-size: 640px 640px;
   opacity: 0.52;
+}
+
+/**
+ * Linear fade over overview hero paisley: solid navy at the top (status / top bar)
+ * → fully transparent further down (consciously-heroes-fullbleed-all). Never radial.
+ */
+.overview-hero-paisley-fade {
+  background: linear-gradient(
+    to bottom,
+    var(--overview-hero-navy, #1E232E) 0%,
+    color-mix(in srgb, var(--overview-hero-navy, #1E232E) 72%, transparent) 28%,
+    color-mix(in srgb, var(--overview-hero-navy, #1E232E) 28%, transparent) 58%,
+    transparent 100%
+  );
 }
 
 
@@ -1478,6 +1504,29 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
   box-shadow: 0 -10px 28px -6px rgb(0 0 0 / 0.34);
 }
 
+/**
+ * Keyboard chrome motion — match iOS keyboard (~280ms, UIKit-ish ease).
+ * Used by fixed composers + scroll pad so they rise/fall with the keyboard.
+ */
+:root {
+  --keyboard-dock-duration: 280ms;
+  --keyboard-dock-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+.app-keyboard-dock {
+  transition: bottom var(--keyboard-dock-duration) var(--keyboard-dock-ease);
+  will-change: bottom;
+}
+.app-keyboard-dock-pad {
+  transition: padding-bottom var(--keyboard-dock-duration) var(--keyboard-dock-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-keyboard-dock,
+  .app-keyboard-dock-pad {
+    transition: none;
+    will-change: auto;
+  }
+}
+
 /* SPA mobile — floating capsule header height (safe-area + gap + pill + gap). */
 @media (max-width: 767px) {
   :root {
@@ -1486,6 +1535,23 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
   /* Grow when the second header pill (tabs / create stepper) is mounted. */
   :root:has(.app-top-bar--with-subpill) {
     --app-header-h: calc(4rem + 3.25rem + env(safe-area-inset-top, 0px));
+  }
+  /*
+   * Overview full-bleed heroes: scroll-root navy ONLY while at page top
+   * (top rubber-band). Hook sets data-overview-hero-navy only when scrollTop≈0.
+   * Was: navy for as long as any hero pixel was on screen — painted under
+   * Affirmations / Foundations on tall manifesto+story heroes.
+   */
+  html[data-overview-hero-navy="1"] [data-app-scroll-root],
+  html[data-manifest-hero-navy="1"] [data-app-scroll-root] {
+    background-color: var(--overview-hero-navy, #1e232e);
+  }
+  /*
+   * Heal item full-bleed hero: rubber-band above the page shows the item's
+   * dark colour (consciously-heal-item-hero-fullbleed).
+   */
+  html[data-heal-item-hero="1"] [data-app-scroll-root] {
+    background-color: var(--heal-item-hero-overscroll, #1e232e);
   }
 }
 

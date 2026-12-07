@@ -28,6 +28,8 @@ export type CreateFlowContextKind =
   | "journal"
   | "goal"
   | "heal"
+  | "customRules"
+  | "chat"
   | "start";
 
 export type HealMeditationFocus = "sit_with_it" | "move_towards" | "both";
@@ -108,6 +110,14 @@ export type CreateFlowStyleAttachment = {
   id: MeditationStyleLabel;
 };
 
+/** Chat thread attached from assistant link card (consciously-chat-context-scope). */
+export type CreateFlowChatAttachment = {
+  threadId: string;
+  title: string;
+  /** Plain transcript for coach context. */
+  transcriptPlain?: string | null;
+};
+
 export type CreateOneFlowState = {
   v: 1;
   prompt: string;
@@ -116,6 +126,13 @@ export type CreateOneFlowState = {
   journals: CreateFlowJournalAttachment[];
   goal: CreateFlowGoalAttachment | null;
   heal: CreateFlowHealAttachment | null;
+  /**
+   * Attach the user's Custom rules to this meditation
+   * (consciously-custom-rules-vb-collapse).
+   */
+  customRulesAttached: boolean;
+  /** Optional Consciously Chat thread attached with this handoff. */
+  chatAttachment: CreateFlowChatAttachment | null;
   chat: CreateFlowChatTurn[];
   /** Style-question answers keyed by question index or id. */
   answers: Record<string, string>;
@@ -207,6 +224,8 @@ export function emptyCreateOneFlowState(
     journals: [],
     goal: null,
     heal: null,
+    customRulesAttached: false,
+    chatAttachment: null,
     chat: [],
     answers: {},
     lengthMinutes: coerceLength(lengthMinutes),

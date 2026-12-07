@@ -10,9 +10,13 @@ import { CreateOneFlowPickerShell } from "@/components/create-one-flow-picker-sh
 import { CreateProgramPicker } from "@/components/create-program-picker";
 import { DictationMicButton } from "@/components/dictation-mic-button";
 import { HealAvatar, useHealStore } from "@/components/heal/heal-bits";
+import {
+  loadCustomRulesStore,
+} from "@/lib/custom-rules";
 import { JournalReflectPicker } from "@/components/journal-reflect-picker";
 import { ManifestGoalPicker } from "@/components/manifest-goal-picker";
 import { MeditationLengthSelect } from "@/components/meditation-length-select";
+import { OverviewHeroFullBleed } from "@/components/overview-hero-fullbleed";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { getMedimadeSessionJwt } from "@/lib/auth-session";
@@ -64,7 +68,8 @@ type PickerKind =
   | "program"
   | "journal"
   | "goal"
-  | "heal";
+  | "heal"
+  | "customRules";
 
 function isStyleLabel(s: string): s is MeditationStyleLabel {
   return (MEDITATION_STYLE_LABELS as readonly string[]).includes(s);
@@ -75,6 +80,7 @@ function contextAttachmentCount(state: CreateOneFlowState): number {
   let n = state.journals.length;
   if (state.goal) n += 1;
   if (state.heal) n += 1;
+  if (state.customRulesAttached) n += 1;
   return n;
 }
 
@@ -164,6 +170,14 @@ export function MeditateOverviewCreateHero() {
   const [healStore] = useHealStore();
 
   useEffect(() => {
+    const store = loadCustomRulesStore();
+    if (!store.useInEveryNewMeditation || store.rules.length === 0) return;
+    setState((p) =>
+      p.customRulesAttached ? p : { ...p, customRulesAttached: true },
+    );
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     void listLibraryPrograms()
       .then((list) => {
@@ -247,6 +261,17 @@ export function MeditateOverviewCreateHero() {
       setDraftGoalId(state.goal?.goalId ?? null);
     }
     if (kind === "heal") setDraftHealId(state.heal?.itemId ?? null);
+    if (kind === "customRules") {
+      const store = loadCustomRulesStore();
+      if (store.rules.length === 0) {
+        setPicker(null);
+        router.push("/settings/custom-rules");
+        return;
+      }
+      setState((p) => ({ ...p, customRulesAttached: true }));
+      setPicker(null);
+      return;
+    }
     setPicker(kind);
   }
 
@@ -406,6 +431,14 @@ export function MeditateOverviewCreateHero() {
           onRemove={() => setState((p) => ({ ...p, heal: null }))}
         />
       ) : null}
+      {state.customRulesAttached ? (
+        <TokenChip
+          label={`Custom rules · ${loadCustomRulesStore().rules.length}`}
+          onRemove={() =>
+            setState((p) => ({ ...p, customRulesAttached: false }))
+          }
+        />
+      ) : null}
     </>
   );
 
@@ -438,6 +471,14 @@ export function MeditateOverviewCreateHero() {
         <TokenChip
           label={state.heal.title}
           onRemove={() => setState((p) => ({ ...p, heal: null }))}
+        />
+      ) : null}
+      {state.customRulesAttached ? (
+        <TokenChip
+          label={`Custom rules · ${loadCustomRulesStore().rules.length}`}
+          onRemove={() =>
+            setState((p) => ({ ...p, customRulesAttached: false }))
+          }
         />
       ) : null}
     </>
@@ -475,8 +516,9 @@ export function MeditateOverviewCreateHero() {
     },
   ];
 
+  const rulesStore = loadCustomRulesStore();
   const contextMenuItems: Array<{
-    kind: "journal" | "goal" | "heal";
+    kind: "journal" | "goal" | "heal" | "customRules";
     title: string;
     line: string;
   }> = [
@@ -494,6 +536,14 @@ export function MeditateOverviewCreateHero() {
       kind: "heal",
       title: "Heal",
       line: "Something you're carrying",
+    },
+    {
+      kind: "customRules",
+      title: "Custom rules",
+      line:
+        rulesStore.rules.length > 0
+          ? `Your ${rulesStore.rules.length} rules`
+          : "Add rules every meditation follows",
     },
   ];
 
@@ -519,13 +569,19 @@ export function MeditateOverviewCreateHero() {
 
   return (
     <>
+      {/*
+      Was: inset rounded-[22px] #0F1B2D card
+      (consciously-heroes-fullbleed-all → full-bleed #1E232E + paisley fade).
       <section
         data-dash-reveal
-        className="relative flex flex-col overflow-hidden rounded-[22px] p-4 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:p-5"
+        className="relative flex flex-col overflow-hidden rounded-[22px] p-4 …"
         style={{ backgroundColor: "#0F1B2D" }}
       >
         <div className="navy-paisley-plate" aria-hidden />
-        <div className="relative flex flex-col gap-3 md:gap-3.5">
+        …
+      </section>
+      */}
+      <OverviewHeroFullBleed contentClassName="flex flex-col gap-3 md:gap-3.5">
           <h1 className="truncate font-display text-[20px] leading-[1.15] text-[#F3EDE2] md:text-[24px]">
             What do you need right now?
           </h1>
@@ -702,8 +758,7 @@ export function MeditateOverviewCreateHero() {
           Previous single Mist CTA (quick-create v1).
           <button ... Create meditation </button>
           */}
-        </div>
-      </section>
+      </OverviewHeroFullBleed>
 
       <CreateOneFlowPickerShell
         open={picker === "format-menu"}

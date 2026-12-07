@@ -45,10 +45,10 @@ export function useComposerDockBottom(enabled: boolean): number {
         return;
       }
       const tab = getAppMobileTabBarState();
+      // offsetPx is already mobileTabContentClearancePx() (includes GAP once).
+      // Don't add GAP again — that left a wasted cream strip above the tab pill.
       setBottom(
-        tab.visible
-          ? tab.offsetPx + APP_MOBILE_TAB_BAR_GAP_PX
-          : mobileTabContentClearancePx(),
+        tab.visible ? tab.offsetPx : mobileTabContentClearancePx(),
       );
     };
     sync();

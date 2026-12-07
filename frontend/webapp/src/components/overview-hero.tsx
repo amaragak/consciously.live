@@ -44,10 +44,14 @@ export function OverviewHero({
 
   return (
     <section
+      /* Legacy inset hero — overview pages use OverviewHeroFullBleed now
+         (consciously-heroes-fullbleed-all). Navy token kept in sync. */
       className="relative flex flex-col gap-2.5 overflow-hidden rounded-[22px] px-4 py-3.5 shadow-[0_12px_34px_rgba(15,27,45,0.18)] md:gap-3.5 md:px-7 md:pb-[22px] md:pt-6"
-      style={{ backgroundColor: "#0F1B2D" }}
+      style={{ backgroundColor: "var(--overview-hero-navy, #1E232E)" }}
     >
       <div className="navy-paisley-plate" aria-hidden />
+      <div className="overview-hero-paisley-fade pointer-events-none absolute inset-0" aria-hidden />
+      {/* Was: radial gold glow — replaced by linear paisley fade (fullbleed-all).
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -56,6 +60,7 @@ export function OverviewHero({
         }}
         aria-hidden
       />
+      */}
       <div className="relative flex flex-col gap-2.5 md:gap-3.5">
         <div className="flex flex-nowrap items-center justify-between gap-x-3 gap-y-2">
           <h1 className="min-w-0 flex-1 truncate font-display text-[22px] leading-[1.15] text-[#F3EDE2] md:whitespace-normal md:text-[32px]">

@@ -1,17 +1,26 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { IconLoader2, IconPencil } from "@tabler/icons-react";
-import { Plus, Star } from "lucide-react";
+import { IconLoader2 } from "@tabler/icons-react";
+import { Pencil, Plus, Star } from "lucide-react";
 import {
   LIGHT_ACCENT_BORDER,
   LIGHT_ACCENT_TEXT,
   MANIFESTO_EYEBROW_CLASS,
 } from "@/components/plan/manifesto-section";
 import {
+  ManifestHeroStoryBlock,
+  type ManifestStoryCardModel,
+} from "@/components/plan/manifest-overview-story-card";
+import {
   VisionBoardEmptyPreview,
   type VisionBoardPreviewArea,
 } from "@/components/plan/vision-board-empty-preview";
 import { SelectChevron } from "@/components/select-chevron";
+import {
+  loadManifestVisionBoardCollapsed,
+  saveManifestVisionBoardCollapsed,
+} from "@/lib/manifest-vision-board-collapse";
+import { useOverviewHeroChrome } from "@/hooks/use-overview-hero-chrome";
 import {
   readAccountLocalStorage,
   writeAccountLocalStorage,
@@ -75,24 +84,15 @@ function dayLargeId(pool: VisionBoardItem[]): string | null {
   return pool[index]?.id ?? null;
 }
 
+/* Was: hero poster CTA icon (consciously-manifest-hero-order).
 function PosterFrameIcon({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      className={className}
-    >
-      <rect x="4" y="3" width="16" height="18" rx="1.5" />
-      <rect x="7.5" y="6.5" width="9" height="7" />
-      <path d="M7.5 17h9" />
+    <svg viewBox="0 0 24 24" … className={className}>
+      <rect … /><rect … /><path … />
     </svg>
   );
 }
+*/
 
 const TILE = "relative block h-full min-h-0 min-w-0 overflow-hidden rounded-[10px]";
 const PLAIN = "h-full min-h-0 min-w-0 rounded-[10px] bg-accent-soft";
@@ -380,7 +380,8 @@ export function ManifestoHeroBento({
   addBusy,
   addError,
   onToggleFavourite,
-  storySlot,
+  storySlot: _storySlot,
+  storyModel,
   lifeAreas = [],
 }: {
   items: VisionBoardItem[];
@@ -398,11 +399,13 @@ export function ManifestoHeroBento({
   addBusy: boolean;
   addError: string | null;
   onToggleFavourite: (id: string) => void;
-  /** Always-on Story card — sits after manifesto, before vision board. */
+  /** @deprecated Story is inside the navy hero (consciously-manifest-hero-order). */
   storySlot?: ReactNode;
+  storyModel: ManifestStoryCardModel;
   /** Empty mosaic preview tiles (manifest-order-focus-vb). */
   lifeAreas?: VisionBoardPreviewArea[];
 }) {
+  void _storySlot;
   const ordered = useMemo(
     () => visionPickOrder(items).map((item) => toHero(item, urls)),
     [items, urls],
@@ -442,27 +445,50 @@ export function ManifestoHeroBento({
   };
 
   const hasStatement = Boolean(statement);
+  const heroRef = useRef<HTMLDivElement>(null);
+  useOverviewHeroChrome(heroRef);
+  const [vbCollapsed, setVbCollapsed] = useState(() =>
+    loadManifestVisionBoardCollapsed(),
+  );
+  function toggleVbCollapsed() {
+    setVbCollapsed((v) => {
+      const next = !v;
+      saveManifestVisionBoardCollapsed(next);
+      return next;
+    });
+  }
 
   return (
-    <section aria-label="Vision board" className="flex flex-col gap-3.5">
+    <section aria-label="Manifesto and vision board" className="flex flex-col gap-3.5">
       <style>{`@keyframes hero-tile-fade{from{opacity:0}to{opacity:1}}`}</style>
       <h1 className="sr-only">Manifesto</h1>
-      <div className="relative overflow-hidden rounded-2xl bg-[var(--deep)] text-white">
+      {/* Full width of the content column (consciously-manifest-hero-fullbleed).
+          Was: rounded-2xl inset inside max-w-6xl.
+          Navy #1E232E + paisley fade (consciously-heroes-fullbleed-all). */}
+      <div
+        ref={heroRef}
+        data-manifest-hero-fullbleed
+        data-overview-hero-fullbleed
+        className="relative w-full overflow-hidden rounded-none bg-[var(--overview-hero-navy,#1E232E)] text-white"
+      >
         <div className="navy-paisley-plate" aria-hidden />
-        <div className="relative z-[1] flex flex-col justify-center gap-4 px-5 py-[22px] md:px-8 md:py-[30px]">
-          {hasStatement ? (
-            <button
-              type="button"
-              onClick={onBeginEdit}
-              aria-label="Edit statement"
-              className="absolute right-[14px] top-[14px] inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/[0.14] text-white"
-            >
-              <IconPencil size={13} stroke={1.8} aria-hidden />
-            </button>
-          ) : null}
-          <span className={`${MANIFESTO_EYEBROW_CLASS} ${LIGHT_ACCENT_TEXT}`}>
-            My manifesto
-          </span>
+        <div className="overview-hero-paisley-fade pointer-events-none absolute inset-0 z-[1]" aria-hidden />
+        <div className="relative z-[2] mx-auto flex w-full max-w-6xl flex-col justify-center gap-4 px-4 pb-[22px] pt-6 sm:px-6 sm:pt-8 md:px-8 md:pb-[30px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className={`${MANIFESTO_EYEBROW_CLASS} ${LIGHT_ACCENT_TEXT}`}>
+              My manifesto
+            </span>
+            {!editing ? (
+              <button
+                type="button"
+                onClick={hasStatement ? onBeginEdit : onBeginWrite}
+                aria-label="Edit"
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[rgb(243_237_226_/_0.28)] bg-[rgb(243_237_226_/_0.12)] text-[#F3EDE2]"
+              >
+                <Pencil className="size-3.5" strokeWidth={2} aria-hidden />
+              </button>
+            ) : null}
+          </div>
           {editing ? (
             <form
               className="flex flex-col gap-2.5"
@@ -489,7 +515,7 @@ export function ManifestoHeroBento({
                     onCancelEdit();
                   }
                 }}
-                className="w-full resize-none rounded-xl border border-white/35 bg-black/35 px-3 py-2.5 text-left font-display text-[20px] font-normal italic leading-[1.38] text-white outline-none ring-white/25 focus:ring-2 md:text-[24px]"
+                className="w-full resize-none rounded-xl border border-white/35 bg-black/35 px-3 py-2.5 text-left text-[22px] font-semibold leading-[1.3] text-white outline-none ring-white/25 focus:ring-2 md:text-[26px]"
               />
               <div className="flex items-center gap-2">
                 <span
@@ -518,10 +544,8 @@ export function ManifestoHeroBento({
               </div>
             </form>
           ) : hasStatement ? (
-            <p className="line-clamp-6 pr-8 font-display text-[20px] font-normal italic leading-[1.38] text-white md:line-clamp-5 md:text-[24px]">
-              <span className="mr-1 font-display text-[1.35em] not-italic leading-none text-[var(--header-gold,#d9b87c)]">
-                “
-              </span>
+            /* Was: italic serif + quote mark (consciously-manifest-hero-order → sans). */
+            <p className="text-[22px] font-semibold leading-[1.3] text-white md:text-[26px]">
               {statement.trim().replace(/^[“"]\s*/, "")}
             </p>
           ) : loading ? (
@@ -531,69 +555,91 @@ export function ManifestoHeroBento({
               <span className="mm-skeleton block h-6 w-[64%] rounded-sm bg-white/15" />
             </div>
           ) : (
-            <p className="font-display text-[20px] font-normal italic leading-[1.38] text-white/60 md:text-[24px]">
+            <p className="text-[22px] font-semibold leading-[1.3] text-white/60 md:text-[26px]">
               Write the one sentence you want to live by.
             </p>
           )}
-          {!editing && hasStatement ? (
-            <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap">
-              <Link
-                to="/manifest/poster"
-                className="accent-fill-gradient inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-[18px] text-sm font-semibold text-on-accent md:w-auto"
-              >
-                <PosterFrameIcon className="size-4" />
-                View as poster
-              </Link>
-              <Link
-                to="/manifest/vision-board"
-                className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-full border border-white/70 px-4 text-sm font-semibold text-white md:w-auto"
-              >
-                Vision board →
-              </Link>
-            </div>
-          ) : null}
+          {/* Was: View as poster / Vision board CTAs inside hero. */}
           {!editing && !hasStatement && !loading ? (
-            <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap">
-              <button
-                type="button"
-                onClick={onBeginWrite}
-                className="accent-fill-gradient inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-full px-[18px] text-sm font-semibold text-on-accent md:w-auto"
-              >
-                Write your statement
-              </button>
-              <Link
-                to="/manifest/poster"
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-white/70 px-4 text-sm font-semibold text-white md:w-auto"
-              >
-                <PosterFrameIcon className="size-4" />
-                View as poster
-              </Link>
-            </div>
+            <button
+              type="button"
+              onClick={onBeginWrite}
+              className="accent-fill-gradient inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-full px-[18px] text-sm font-semibold text-on-accent md:w-auto"
+            >
+              Write your statement
+            </button>
+          ) : null}
+          {!editing ? (
+            <>
+              <div className="h-px w-full bg-white/20" aria-hidden />
+              <ManifestHeroStoryBlock model={storyModel} />
+            </>
           ) : null}
         </div>
       </div>
 
-      {storySlot}
+      {/* Was: {storySlot} separate Your story card. */}
 
-      <div className="flex flex-col gap-1.5">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-1.5 px-4 sm:px-6">
         <div className="flex items-center justify-between gap-3 px-0.5">
           <h2 className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#8A6424]">
             Your vision board
           </h2>
-          {/* Was: always Open. Hidden when empty (manifest-order-focus-vb). */}
-          {ordered.length > 0 || loading ? (
-            <Link
-              to="/manifest/vision-board"
-              className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-full border border-border bg-card pl-3.5 pr-2 text-[13px] font-semibold text-foreground"
+          {/* Was: Open pill. Collapse control when board has pictures. */}
+          {!loading && ordered.length > 0 ? (
+            <button
+              type="button"
+              aria-label={vbCollapsed ? "Expand vision board" : "Collapse vision board"}
+              aria-expanded={!vbCollapsed}
+              onClick={toggleVbCollapsed}
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground"
             >
-              Open
-              <SelectChevron direction="right" />
-            </Link>
+              <SelectChevron open={!vbCollapsed} />
+            </button>
           ) : null}
         </div>
         {!loading && ordered.length === 0 ? (
-          /* Was: dashed Add tiles / Start placeholder via BentoSlots empty. */
+          /* Was: mosaic empty preview (consciously-manifest-hero-order → compact row). */
           <VisionBoardEmptyPreview areas={lifeAreas} />
+        ) : vbCollapsed && !loading ? (
+          <Link
+            to="/manifest/vision-board"
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+          >
+            <span className="flex shrink-0 gap-1" aria-hidden>
+              {shown.slice(0, 3).map((item) => (
+                <span
+                  key={item.id}
+                  className="relative size-11 overflow-hidden rounded-[10px]"
+                  style={{ background: item.color || "var(--accent-soft)" }}
+                >
+                  {item.src ? (
+                    <img
+                      src={item.src}
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover"
+                      style={{
+                        filter: visionBoardPhotoFilter(
+                          "grayscale(16%) sepia(11%) contrast(0.94) brightness(0.91) saturate(0.85)",
+                        ),
+                      }}
+                    />
+                  ) : null}
+                </span>
+              ))}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-semibold text-foreground">
+                Open your vision board
+              </span>
+              <span className="block text-[13px] text-muted">
+                {ordered.length === 1
+                  ? "1 picture"
+                  : `${ordered.length} pictures`}
+              </span>
+            </span>
+            <SelectChevron direction="right" className="shrink-0" />
+          </Link>
         ) : (
           <>
             <BentoSlots
@@ -616,12 +662,12 @@ export function ManifestoHeroBento({
             />
           </>
         )}
+        {addError ? (
+          <p role="alert" className="mt-2 text-sm text-red-700/80 dark:text-red-300/90">
+            {addError}
+          </p>
+        ) : null}
       </div>
-      {addError ? (
-        <p role="alert" className="mt-2 text-sm text-red-700/80 dark:text-red-300/90">
-          {addError}
-        </p>
-      ) : null}
     </section>
   );
 }

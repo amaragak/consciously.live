@@ -10,7 +10,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { HealNameChip } from "@/components/heal/heal-name-chip";
 import { readCachedInsight } from "@/components/plan/life-area/insights";
 import { useMvpFlags } from "@/lib/mvp-flags";
+/* Was: DreamPoster light pastel hero (consciously-lifeareas-dark-palette).
 import { DreamPoster } from "@/components/plan/life-area/poster";
+*/
+/* Was: LifeAreaHeroPage wrap + tabTrack under hero cream sheet
+   (consciously-lifearea-tabs-hero — hero/tabs owned by shell).
+import { LifeAreaHeroPage } from "@/components/plan/life-area-hero";
+*/
 import {
   AREA_LABEL,
   InsightText,
@@ -33,7 +39,7 @@ import {
   loadHealStore,
   type HealItem,
 } from "@/lib/heal-store";
-import { queueTrackerFocus } from "@/lib/focus-ideate-link";
+import { voidTrackerFocus } from "@/lib/focus-ideate-link";
 import {
   descendantsOf,
   ensureTracker,
@@ -47,11 +53,18 @@ import {
   listLibraryMeditations,
   type LibraryMeditationItem,
 } from "@/lib/medimade-api";
+/* Was: Colour/Icon rows on Overview (consciously-lifearea-tabs-hero — now in Edit).
 import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
+import { LifeAreaIconPicker } from "@/components/plan/life-area-icon-picker";
 import {
   isLifeAreaColorId,
   type LifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
+import {
+  isLifeAreaIconId,
+  type LifeAreaIconId,
+} from "@/lib/life-area-icons";
+*/
 import {
   newDreamId,
   type PlanDream,
@@ -107,10 +120,15 @@ export function LifeAreaOverview({
   const hasSide = hasOthers || showInsight;
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-4">
-      <DreamPoster dream={dream} onPatch={onPatch} onCheckIn={onCheckIn} />
+    <div className="flex flex-col gap-4">
+      {/* Was: LifeAreaHeroPage + tabTrack (consciously-lifearea-tabs-hero). */}
+      {/* Was: <DreamPoster … /> light pastel inset hero. */}
       <ScopeSummaryLine dream={dream} onPatch={onPatch} />
+      {/* Was: Colour + Icon rows on Overview — now in hero Edit
+         (consciously-lifearea-tabs-hero).
       <LifeAreaColourRow dream={dream} onPatch={onPatch} />
+      <LifeAreaIconRow dream={dream} onPatch={onPatch} />
+      */}
       {dream.visionSuggestion ? (
         <VisionSuggestion dream={dream} onPatch={onPatch} />
       ) : null}
@@ -182,6 +200,7 @@ export function LifeAreaOverview({
   );
 }
 
+/* Was: Colour + Icon rows on Overview (consciously-lifearea-tabs-hero).
 function LifeAreaColourRow({
   dream,
   onPatch,
@@ -214,6 +233,38 @@ function LifeAreaColourRow({
     </div>
   );
 }
+
+function LifeAreaIconRow({
+  dream,
+  onPatch,
+}: {
+  dream: PlanDream;
+  onPatch: (partial: Partial<PlanDream>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const value = isLifeAreaIconId(dream.iconId) ? dream.iconId : "sparkles";
+  return (
+    <div className="rounded-2xl border border-border bg-card px-4 py-3.5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <button
+        type="button"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="text-[13px] font-semibold text-foreground">Icon</span>
+        <span className="text-[12px] text-muted">{open ? "Hide" : "Edit"}</span>
+      </button>
+      {open ? (
+        <div className="mt-3">
+          <LifeAreaIconPicker
+            value={value}
+            onChange={(id: LifeAreaIconId) => onPatch({ iconId: id })}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+*/
 
 function ScopeSummaryLine({
   dream,

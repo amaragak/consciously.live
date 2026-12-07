@@ -91,6 +91,11 @@ export type JournalEntry = {
   /** Links to meditations, life areas, and Heal items. */
   links?: JournalLink[];
   /**
+   * Short 1–2 line preview for Chat context (heal-linked summaries, chips).
+   * Derived from plain text; refreshed on save when missing or content changed.
+   */
+  chatSummary?: string;
+  /**
    * Readable URL segment (e.g. `2026-10-29-morning-pages`). Stable until
    * title/date change; previous values live in `urlSlugHistory` for redirects.
    */
@@ -231,6 +236,58 @@ export function stripHtmlToText(html: string): string {
     .replace(/<[^>]+>/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const JOURNAL_CHAT_SUMMARY_MAX = 220;
+
+/**
+ * 1–2 line Chat preview from an entry’s plain text (first ~220 chars /
+ * first two sentences). Used for heal-linked journal summaries.
+ */
+export function deriveJournalChatSummary(entry: JournalEntry): string {
+  let plain = "";
+  if (entry.kind === "gratitude") {
+    const lines = (entry.gratitude ?? [])
+      .map((l) => l.trim())
+      .filter(Boolean);
+    plain = lines.length
+      ? `Grateful for: ${lines.join("; ")}`
+      : stripHtmlToText(entry.contentHtml || "");
+  } else {
+    plain = stripHtmlToText(expandVoiceClipTranscriptsForPlainText(entry.contentHtml || ""));
+  }
+  plain = plain.replace(/\s+/g, " ").trim();
+  if (!plain) {
+    const title = entry.title?.trim();
+    return title || "";
+  }
+  // Prefer first two sentence-ish chunks, then hard-cap length.
+  const sentenceBits: string[] = [];
+  {
+    const re = /[^.!?]+[.!?]+|[^.!?]+$/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(plain)) && sentenceBits.length < 3) {
+      const bit = m[0].trim();
+      if (bit) sentenceBits.push(bit);
+    }
+  }
+  let summary =
+    sentenceBits.length >= 2
+      ? `${sentenceBits[0]} ${sentenceBits[1]}`.trim()
+      : sentenceBits[0] || plain;
+  if (summary.length > JOURNAL_CHAT_SUMMARY_MAX) {
+    summary = `${summary.slice(0, JOURNAL_CHAT_SUMMARY_MAX - 1).trimEnd()}…`;
+  }
+  return summary;
+}
+
+/** Ensure `chatSummary` matches current content (or fill when missing). */
+export function ensureJournalEntryChatSummary(
+  entry: JournalEntry,
+): JournalEntry {
+  const next = deriveJournalChatSummary(entry);
+  if ((entry.chatSummary ?? "") === next) return entry;
+  return next ? { ...entry, chatSummary: next } : { ...entry, chatSummary: undefined };
 }
 
 function decodeVoiceClipTranscriptAttr(raw: string | null): string | null {
@@ -1066,6 +1123,10 @@ function normalizeEntry(e: JournalEntry): JournalEntry {
         .map((x) => x.trim().slice(0, 80))
         .slice(0, 24)
     : undefined;
+  const chatSummary =
+    typeof e.chatSummary === "string" && e.chatSummary.trim()
+      ? e.chatSummary.trim().slice(0, JOURNAL_CHAT_SUMMARY_MAX + 1)
+      : undefined;
   return {
     ...e,
     createdAt,
@@ -1086,6 +1147,7 @@ function normalizeEntry(e: JournalEntry): JournalEntry {
     ...(nextSource ? { meditationSource: nextSource } : { meditationSource: undefined }),
     ...(nextSnapshot ? { meditationSnapshot: nextSnapshot } : { meditationSnapshot: undefined }),
     ...(links ? { links } : { links: undefined }),
+    ...(chatSummary ? { chatSummary } : { chatSummary: undefined }),
     ...(urlSlug ? { urlSlug } : { urlSlug: undefined }),
     ...(urlSlugHistory?.length ? { urlSlugHistory } : { urlSlugHistory: undefined }),
   };
@@ -1244,8 +1306,15 @@ export function saveJournalStore(
   store: JournalStoreV2,
   opts?: { source?: string },
 ) {
+  // Refresh chatSummary when missing or content changed (chat context scope).
+  const entries = store.entries.map(ensureJournalEntryChatSummary);
+  const nextStore =
+    entries === store.entries ||
+    entries.every((e, i) => e === store.entries[i])
+      ? store
+      : { ...store, entries };
   try {
-    writeAccountLocalStorage(STORE_KEY, JSON.stringify(store));
+    writeAccountLocalStorage(STORE_KEY, JSON.stringify(nextStore));
   } catch {
     /* */
   }

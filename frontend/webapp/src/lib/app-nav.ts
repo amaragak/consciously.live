@@ -4,7 +4,10 @@ import {
   parseCreateMeditationPathname,
 } from "@/lib/create-meditation-path";
 import { resolveCreateOpenOrigin } from "@/lib/create-open-origin";
-import { loadAssistantChatStore } from "@/lib/assistant-chat-storage";
+import {
+  findChatThreadByPathSlug,
+  loadAssistantChatStore,
+} from "@/lib/assistant-chat-storage";
 import { peekGuideTitle } from "@/content/guides";
 import { libraryDetailIdFromPathname } from "@/lib/library-meditation-detail";
 import {
@@ -637,16 +640,19 @@ export function buildAppBreadcrumbs(
     let title = "New chat";
     if (typeof window !== "undefined" && id) {
       try {
-        const t = loadAssistantChatStore().threads.find(
-          (x) => x.id === decodeURIComponent(id),
+        const t = findChatThreadByPathSlug(
+          loadAssistantChatStore().threads,
+          id,
         );
         if (t?.title?.trim()) title = t.title.trim();
       } catch {
         /* */
       }
     }
+    // Parent href null: /chat bounce-opens a thread, so breadcrumb “Chat”
+    // must not push /chat (phone back uses history / Heal origin instead).
     return [
-      { label: "Chat", href: "/chat" },
+      { label: "Chat", href: null },
       { label: title, href: null },
     ];
   }
@@ -1123,16 +1129,24 @@ export function buildAppBreadcrumbs(
             account: "Account",
             ai: "AI & data",
             privacy: "Privacy",
+            journal: "Journal",
             notifications: "Notifications",
             email: "Email",
+            today: "Daily to-dos",
             meditate: "Meditate",
+            "custom-rules": "Custom rules",
             focus: "Focus",
             general: "General",
           } as Record<string, string>
         )[sectionId] ?? sectionId;
       return [
         { label: "Settings", href: "/settings" },
-        { label: sectionLabel, href: null },
+        ...(sectionId === "custom-rules"
+          ? [
+              { label: "Meditate", href: "/settings/meditate" as string | null },
+              { label: sectionLabel, href: null as string | null },
+            ]
+          : [{ label: sectionLabel, href: null as string | null }]),
       ];
     }
     return [{ label: "Settings", href: null }];

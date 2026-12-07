@@ -12,23 +12,88 @@ import {
 import { FEELING_STATE_SHORT } from "@/lib/heal-let-it-rest";
 import { checkInLabelsForItem } from "@/lib/heal-setup-kinds";
 import {
-  findingDisplayText,
-  findingEntriesForItem,
+  // Was: findingDisplayText / findingEntriesForItem (Finding the feelings again).
   healItemById,
+  helpThingsForItem,
+  helpTriesForThing,
   latestCheckin,
   loadHealStore,
   qualityFeelingState,
   qualityLabel,
 } from "@/lib/heal-store";
+import {
+  ensureJournalEntryChatSummary,
+  formatJournalEntryCrumbDate,
+  loadJournalStore,
+  saveJournalStore,
+  type JournalEntry,
+} from "@/lib/journal-storage";
 
 /** Hidden user cue — not shown in the bubble UI. */
 export const ASSISTANT_HEAL_TALK_OPEN = "[[HEAL_TALK_OPEN]]";
 
+function journalEntryDateMs(entry: JournalEntry): number {
+  const t = Date.parse(entry.entryDate || entry.createdAt);
+  return Number.isFinite(t) ? t : 0;
+}
+
+/**
+ * Summaries for journals linked on a Heal item (10 most recent by entry date).
+ * Backfills `chatSummary` when missing.
+ */
+export function linkedJournalSummariesForHeal(healItemId: string): string {
+  const heal = loadHealStore();
+  const item = healItemById(heal, healItemId);
+  const ids = item?.journalEntryIds ?? [];
+  if (!ids.length) return "";
+
+  const journal = loadJournalStore();
+  const byId = new Map(journal.entries.map((e) => [e.id, e]));
+  const linked = ids
+    .map((id) => byId.get(id))
+    .filter((e): e is JournalEntry => Boolean(e))
+    .sort((a, b) => journalEntryDateMs(b) - journalEntryDateMs(a))
+    .slice(0, 10);
+
+  if (!linked.length) return "";
+
+  let dirty = false;
+  const lines: string[] = [];
+  const nextEntries = journal.entries.slice();
+  for (const entry of linked) {
+    const ensured = ensureJournalEntryChatSummary(entry);
+    if (ensured !== entry) {
+      dirty = true;
+      const idx = nextEntries.findIndex((e) => e.id === entry.id);
+      if (idx >= 0) nextEntries[idx] = ensured;
+    }
+    const date = formatJournalEntryCrumbDate(
+      ensured.entryDate || ensured.createdAt,
+    );
+    const summary =
+      ensured.chatSummary?.trim() ||
+      ensured.title?.trim() ||
+      "(no summary)";
+    lines.push(`- ${date}: ${summary}`);
+  }
+  if (dirty) {
+    saveJournalStore(
+      { ...journal, entries: nextEntries },
+      { source: "chat-heal-link-summary-backfill" },
+    );
+  }
+
+  return [
+    "Linked journal entry summaries (most recent first; cite by date):",
+    ...lines,
+  ].join("\n");
+}
+
+/** Thread title when a chat is opened from / attached to this Heal item. */
 export function healTalkThreadTitle(healItemId: string): string {
   const item = healItemById(loadHealStore(), healItemId);
   const title = item?.title.trim() || "Heal";
-  const short = title.length > 36 ? `${title.slice(0, 35).trimEnd()}…` : title;
-  return `Talk · ${short}`;
+  return title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title;
 }
 
 /**
@@ -72,18 +137,30 @@ export function buildHealTalkSystemSupplement(healItemId: string): string | null
     netChangeLine(moodEventsForItem(store, item.id), "month") ||
     "Not enough mood history for a month change.";
 
-  const findings = findingEntriesForItem(store, item.id);
-  const useOwn = Boolean(item.useOwnWords);
-  const worked = findings
-    .filter((f) => f.status === "worked")
-    .map((f) => findingDisplayText(f, useOwn).trim())
-    .filter(Boolean)
-    .slice(0, 12);
-  const toTry = findings
-    .filter((f) => f.status === "to_try")
-    .map((f) => findingDisplayText(f, useOwn).trim())
-    .filter(Boolean)
-    .slice(0, 12);
+  // What helps (consciously-heal-what-helps).
+  // Was: findingEntries Worked / To try (Finding the feelings again).
+  const helpThings = helpThingsForItem(store, item.id);
+  const helpLines: string[] = [];
+  for (const thing of helpThings.slice(0, 8)) {
+    const open = helpTriesForThing(store, thing.id).filter(
+      (t) => t.status === "to_try",
+    );
+    const gives = thing.feelingIds
+      .map((id) => {
+        const q = item.qualities.find((x) => x.id === id);
+        return q ? qualityLabel(item, q) : "";
+      })
+      .filter(Boolean)
+      .join(", ");
+    helpLines.push(
+      `- ${thing.text.trim()}${gives ? ` (gives: ${gives})` : ""}${
+        open.length ? ` · ${open.length} to try` : ""
+      }`,
+    );
+    for (const t of open.slice(0, 4)) {
+      helpLines.push(`  · try: ${t.text.trim()}`);
+    }
+  }
 
   const feelingLines: string[] = [];
   if (item.sensitive) {
@@ -110,14 +187,18 @@ export function buildHealTalkSystemSupplement(healItemId: string): string | null
   }
 
   const findingBlock = [
-    "Finding the feelings again:",
-    worked.length
-      ? `Worked:\n${worked.map((t) => `- ${t}`).join("\n")}`
-      : "Worked: (none)",
-    toTry.length
-      ? `To try:\n${toTry.map((t) => `- ${t}`).join("\n")}`
-      : "To try: (none)",
+    "What helps:",
+    helpLines.length ? helpLines.join("\n") : "(none yet)",
   ].join("\n");
+  /* Was:
+  const findingBlock = [
+    "Finding the feelings again:",
+    worked.length ? `Worked:\n…` : "Worked: (none)",
+    toTry.length ? `To try:\n…` : "To try: (none)",
+  ].join("\n");
+  */
+
+  const linkedJournals = linkedJournalSummariesForHeal(healItemId);
 
   return [
     "Mode: heal talk-it-through (temporary add-on to your usual instructions).",
@@ -127,7 +208,7 @@ export function buildHealTalkSystemSupplement(healItemId: string): string | null
       ? "This is a sensitive / carrying-it item. Do not quote their private writing. Do not suggest moving on, letting go, replacing what was lost, or “getting over it.” Stay with support and what they want from the conversation today."
       : "Do not quote their private writing back at length. Reflect only what they bring into this chat.",
     "",
-    `When the user message is exactly ${ASSISTANT_HEAL_TALK_OPEN}, open with ONE short sentence that names the item (“${title}”) and asks what’s on their mind about it today. No ACTION markers. No summary of the fields below.`,
+    `When the user message is exactly ${ASSISTANT_HEAL_TALK_OPEN}, open with one short, natural sentence about this Heal item in your own words (you may allude to “${title}”; do not lead with “${title}.” as a label before a fixed question), then one open question about what's on their mind today, worded freshly for this chat. Never either/or questions, never suggested directions or examples, never assumptions about their situation, nothing after the question. No ACTION markers. No summary of the fields below. After they reply, follow wherever they take it.`,
     "",
     `Heal item id: ${healItemId}`,
     `Name: ${title}`,
@@ -138,7 +219,12 @@ export function buildHealTalkSystemSupplement(healItemId: string): string | null
     moodLine,
     monthChange,
     findingBlock,
+    linkedJournals,
   ]
     .filter(Boolean)
     .join("\n");
 }
+
+// Was: healTalkTitleSeed(healItemId, firstUserMessage) — mixed Heal background into
+// Haiku titles (“Imposter feelings around pricing…”). Titles now come only from
+// what the user wrote in this chat (see ASSISTANT_CHAT_TITLE_SYSTEM).

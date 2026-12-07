@@ -13,8 +13,8 @@ const cards = [
     Icon: IconHeartHandshake,
   },
   {
-    title: "Do things in the app",
-    body: "Log a gratitude, add a goal to a life area, or open Create Meditation — without hunting through menus.",
+    title: "Opens the right tool",
+    body: "Chat uses what you attach, then opens Create, Journal, Heal, or Manifest so you finish the setup there — it doesn’t write for you.",
     Icon: IconSparkles,
   },
   {
@@ -24,7 +24,7 @@ const cards = [
   },
   {
     title: "Talk it through",
-    body: "Vent, reflect, or simply say “I don’t know what I need.” Presence first — actions only when they serve you.",
+    body: "Vent, reflect, or simply say “I don’t know what I need.” Presence first — handoffs only when they serve you.",
     Icon: IconMessageCircle,
   },
 ] as const;
@@ -41,12 +41,12 @@ export function EnhancedChatPage() {
             Chat
           </p>
           <h1 className="mt-3 max-w-3xl font-display text-3xl font-medium leading-tight tracking-tight text-marketing-ink sm:text-4xl md:text-[2.75rem]">
-            A life coach that can also move the app.
+            A life coach that opens the right tool.
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-marketing-body sm:text-lg">
-            Talk through what&apos;s heavy — or ask Consciously to log a
-            gratitude, shape a next step, or start a meditation. One
-            conversation for reflection and action.
+            Talk through what&apos;s heavy. When a practice would help, Chat
+            attaches this conversation and opens Create, Journal, Heal, or
+            Manifest — you finish the setup there.
           </p>
 
           <ul className="mt-10 grid w-full max-w-6xl grid-cols-1 gap-3 sm:mt-12 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
@@ -76,9 +76,8 @@ export function EnhancedChatPage() {
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-marketing-muted sm:text-lg">
             Share what&apos;s on your mind without rushing to a fix. When a
-            small action would serve you — a gratitude line, a goal on a life
-            area, a guided session — Chat can do it in place, still in the same
-            thread.
+            tool would serve you — Create Meditation, a journal page, Heal, or
+            Manifest — Chat opens it with this conversation attached.
           </p>
         </div>
       </section>

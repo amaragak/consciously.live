@@ -50,7 +50,7 @@ export function HealItemTypeCircle({
 }
 
 export const HEAL_PAGE =
-  "mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-4 pb-28 pt-6 sm:px-6 sm:pb-10";
+  "mx-auto w-full min-w-0 max-w-6xl overflow-x-hidden px-4 pb-28 pt-3 sm:px-6 sm:pb-10 sm:pt-4";
 
 export const HEAL_PRIMARY =
   "inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold accent-fill-gradient disabled:cursor-not-allowed disabled:opacity-40";

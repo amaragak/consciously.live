@@ -50,29 +50,38 @@ function persistDream(next: PlanDream) {
 type Props = { dreamId: string };
 
 export function PlanGoalWorkspace({ dreamId }: Props) {
-  const [dream, setDream] = useState<PlanDream | null>(null);
+  /**
+   * Paint from local Ideate as soon as the dream is there (Heal-style).
+   * Do NOT mark missing until cloud is ready — empty local before pull used
+   * to flash "isn't here anymore" and block the page.
+   * Was: wait on cloudReady before any load (eternal skeleton when pull stalled).
+   * Was: missing=true on first empty local read (false "gone" before hydrate).
+   */
+  const { ready: cloudReady, revision } = useIdeateCloud();
+  const [dream, setDream] = useState<PlanDream | null>(() => {
+    return loadIdeateStore().dreams.find((x) => x.id === dreamId) ?? null;
+  });
   const [missing, setMissing] = useState(false);
   const [storeTick, setStoreTick] = useState(0);
-  const { ready: cloudReady, revision } = useIdeateCloud();
 
   const load = useCallback(() => {
     const d = loadIdeateStore().dreams.find((x) => x.id === dreamId);
-    if (!d) {
-      setMissing(true);
-      setDream(null);
+    if (d) {
+      setMissing(false);
+      setDream(d);
+      setStoreTick((t) => t + 1);
       return;
     }
-    setMissing(false);
-    setDream(d);
-    setStoreTick((t) => t + 1);
-  }, [dreamId]);
+    setDream(null);
+    // Guest, or signed-in after cloud has had a chance — then it's really gone.
+    if (!isMedimadeSessionActive() || cloudReady) {
+      setMissing(true);
+    }
+  }, [dreamId, cloudReady]);
 
   useEffect(() => {
-    // Guests can load from local demos immediately; signed-in waits for cloud ready
-    // so we don't flash empty before pull.
-    if (isMedimadeSessionActive() && !cloudReady) return;
     load();
-  }, [load, cloudReady, revision]);
+  }, [load, revision, cloudReady]);
 
   useEffect(() => {
     return subscribeIdeateCloud(() => load());
@@ -96,22 +105,23 @@ export function PlanGoalWorkspace({ dreamId }: Props) {
     setDream(next);
   }, [dreamId]);
 
-  if ((isMedimadeSessionActive() && !cloudReady) || missing || !dream) {
-    if (missing) {
-      return (
-        <div className="mx-auto max-w-2xl px-4 py-20 sm:px-6">
-          <p className="text-muted">
-            This project isn’t here anymore—or the link is old.
-          </p>
-          <Link
-            to="/manifest"
-            className="mt-6 inline-block text-sm font-semibold text-accent-link underline-offset-2 hover:underline"
-          >
-            Back to Manifest
-          </Link>
-        </div>
-      );
-    }
+  if (missing) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 sm:px-6">
+        <p className="text-muted">
+          This project isn’t here anymore—or the link is old.
+        </p>
+        <Link
+          to="/manifest"
+          className="mt-6 inline-block text-sm font-semibold text-accent-link underline-offset-2 hover:underline"
+        >
+          Back to Manifest
+        </Link>
+      </div>
+    );
+  }
+
+  if (!dream) {
     return <PlanGoalWorkspaceSkeleton />;
   }
 
