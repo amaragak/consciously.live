@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   applyVisionBoardRefinement,
@@ -6,6 +6,7 @@ import {
   insertVisionItemInLibrary,
   loadIdeateVisionBoardStore,
   MAX_VISION_EXTRA_REFERENCES,
+  MAX_VISION_SELF_REFERENCES,
   pickVisionSwatchColor,
   placeVisionItemInComposeSlot,
   removeVisionBoardItem,
@@ -17,6 +18,7 @@ import {
   setVisionItemFavourite,
   setVisionItemFeatured,
   setVisionItemLifeAreaIds,
+  showStylePicture,
   stashVisionBoardTake,
   upsertVisionBoardItem,
   moveVisionItemToArea,
@@ -24,6 +26,8 @@ import {
   shortCaption,
   stampActiveStyle,
   visionAreaId,
+  visionSelfReferences,
+  withVisionSelfReferences,
   resolvedVisionImageStyle,
   visionImageStyleOf,
   visionItemHasImage,
@@ -33,6 +37,7 @@ import {
   type VisionCrop,
   type VisionExtraReference,
   type VisionSelfReference,
+  type VisionStylePicture,
 } from "@/lib/ideate-vision-board";
 import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
 import { MIST, OUTLINE } from "@/components/plan/life-area/kit";
@@ -57,6 +62,16 @@ import {
 } from "@/lib/medimade-api";
 import { useIdeateCloud } from "@/components/plan/ideate-cloud-provider";
 import { VisionBoardLayout } from "@/components/plan/vision-board-layout";
+import { VisionBoardPhotosOfYou } from "@/components/plan/vision-board-photos-of-you";
+import { VisionBoardCreateImage } from "@/components/plan/vision-board-create-image";
+import { VisionBoardUpload } from "@/components/plan/vision-board-upload";
+import { VisionBoardPicture } from "@/components/plan/vision-board-picture";
+import type { VisionBoardPendingTile } from "@/components/plan/vision-board-loading-tile";
+import { setAppMobileSubpage } from "@/lib/app-mobile-subpage";
+import {
+  notifyMeditationGenerationComplete,
+  notifyMeditationGenerationFailed,
+} from "@/lib/meditation-generation-notifications";
 import {
   hasVisionLikeness,
   illustratedNeedsLikeness,
@@ -66,12 +81,20 @@ import {
   subscribeVisionFrames,
   switchVisionImageStyle,
   takePendingStyleRedraw,
+  viewVisionImageStyle,
   visionHasUploads,
 } from "@/lib/vision-image-jobs";
 import {
   VisionBoardImage,
   VisionBoardImageSkeleton,
 } from "@/components/plan/vision-board-image";
+
+type VisionBoardView =
+  | { kind: "board" }
+  | { kind: "photos"; next?: "create" | "board" }
+  | { kind: "create" }
+  | { kind: "upload" }
+  | { kind: "picture"; itemId: string };
 
 const SECTION_LABEL =
   "text-sm font-medium uppercase tracking-widest text-[#8A7566]";
@@ -175,13 +198,26 @@ export function IdeateVisionBoardClient() {
   const [styleConfirm, setStyleConfirm] = useState<VisionImageStyle | null>(null);
   const [undoMove, setUndoMove] = useState<{ label: string; apply: () => void } | null>(null);
   const [selfRef, setSelfRef] = useState<VisionSelfReference | null>(null);
+  const [selfRefs, setSelfRefs] = useState<VisionSelfReference[]>([]);
   const [extraRefs, setExtraRefs] = useState<VisionExtraReference[]>([]);
   const [selfPreviewUrl, setSelfPreviewUrl] = useState<string | null>(null);
+  const [selfPreviewUrls, setSelfPreviewUrls] = useState<string[]>([]);
   const [extraPreviewUrls, setExtraPreviewUrls] = useState<
     Record<string, string>
   >({});
   const [tileUrls, setTileUrls] = useState<Record<string, string>>({});
   const [scenePrompt, setScenePrompt] = useState("");
+  const [createAreaId, setCreateAreaId] = useState<string | null>(null);
+  const [uploadAreaId, setUploadAreaId] = useState<string | null>(null);
+  const [view, setView] = useState<VisionBoardView>({ kind: "board" });
+  const [pendingTiles, setPendingTiles] = useState<VisionBoardPendingTile[]>(
+    [],
+  );
+  const [uploadingPhotoSlot, setUploadingPhotoSlot] = useState<number | null>(
+    null,
+  );
+  const photoSlotRef = useRef(0);
+  const selfBlobUrlsRef = useRef<string[]>([]);
   const [busy, setBusy] = useState<"ref" | "gen" | "extra" | "upload" | null>(
     null,
   );
@@ -194,7 +230,7 @@ export function IdeateVisionBoardClient() {
   const [composeDragOver, setComposeDragOver] = useState<number | null>(null);
   const [draggingTileId, setDraggingTileId] = useState<string | null>(null);
   const [lifeAreas, setLifeAreas] = useState<
-    { id: string; title: string; visionText: string }[]
+    { id: string; title: string; visionText: string; colorId?: string | null }[]
   >(() =>
     loadIdeateStore()
       .dreams.filter((d) => !isDemoIdeateDream(d))
@@ -202,6 +238,7 @@ export function IdeateVisionBoardClient() {
         id: d.id,
         title: d.title.trim() || "Untitled",
         visionText: d.visionText?.trim() ?? "",
+        colorId: d.colorId ?? d.cardColor ?? null,
       })),
   );
   const [freshId, setFreshId] = useState<string | null>(null);
@@ -260,7 +297,8 @@ export function IdeateVisionBoardClient() {
         .map((d) => ({
           id: d.id,
           title: d.title.trim() || "Untitled",
-        visionText: d.visionText?.trim() ?? "",
+          visionText: d.visionText?.trim() ?? "",
+          colorId: d.colorId ?? d.cardColor ?? null,
         })),
     );
   }, []);
@@ -303,21 +341,30 @@ export function IdeateVisionBoardClient() {
       .then(() => setItems(loadIdeateVisionBoardStore().items))
       .catch(() => undefined);
     setImageStyle(resolvedVisionImageStyle(store));
-    setSelfRef(store.selfReference ?? null);
+    const selves = visionSelfReferences(store);
+    setSelfRefs(selves);
+    setSelfRef(selves[0] ?? null);
     setExtraRefs(store.extraReferences ?? []);
 
     revokePreview();
+    for (const u of selfBlobUrlsRef.current) {
+      if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+    }
+    selfBlobUrlsRef.current = [];
     for (const u of Object.values(extraPreviewUrlsRef.current)) {
       if (u.startsWith("blob:")) URL.revokeObjectURL(u);
     }
     extraPreviewUrlsRef.current = {};
 
     const nextExtraPreviews: Record<string, string> = {};
+    const nextSelfPreviews: string[] = [];
 
     if (signedIn) {
-      if (store.selfReference?.url) {
-        setSelfPreviewUrl(store.selfReference.url);
+      for (const ref of selves) {
+        if (ref.url) nextSelfPreviews.push(ref.url);
       }
+      setSelfPreviewUrls(nextSelfPreviews);
+      setSelfPreviewUrl(nextSelfPreviews[0] ?? null);
       for (const xr of store.extraReferences ?? []) {
         if (xr.url) nextExtraPreviews[xr.id] = xr.url;
       }
@@ -331,16 +378,21 @@ export function IdeateVisionBoardClient() {
       tileUrlsRef.current = nextTiles;
       setTileUrls(nextTiles);
     } else {
-      if (store.selfReference?.url) {
-        setSelfPreviewUrl(store.selfReference.url);
-      } else if (store.selfReference?.mediaId) {
-        const rec = await getVisionMedia(store.selfReference.mediaId);
-        if (rec) {
-          const url = visionMediaToObjectUrl(rec);
-          previewUrlRef.current = url;
-          setSelfPreviewUrl(url);
+      for (const ref of selves) {
+        if (ref.url) {
+          nextSelfPreviews.push(ref.url);
+          continue;
         }
+        if (!ref.mediaId) continue;
+        const rec = await getVisionMedia(ref.mediaId);
+        if (!rec) continue;
+        const url = visionMediaToObjectUrl(rec);
+        selfBlobUrlsRef.current.push(url);
+        nextSelfPreviews.push(url);
       }
+      setSelfPreviewUrls(nextSelfPreviews);
+      setSelfPreviewUrl(nextSelfPreviews[0] ?? null);
+      if (nextSelfPreviews[0]) previewUrlRef.current = nextSelfPreviews[0];
 
       for (const xr of store.extraReferences ?? []) {
         if (xr.url) {
@@ -473,6 +525,9 @@ export function IdeateVisionBoardClient() {
       continuityMediaId?: string;
       style?: VisionImageStyle;
       skipLikeness?: boolean;
+      sceneKey?: string;
+      sceneBase64?: string;
+      sceneMimeType?: string;
     }) => {
       await import("@/lib/auth-session").then((m) =>
         m.ensureMedimadeSession({ force: false }),
@@ -486,8 +541,9 @@ export function IdeateVisionBoardClient() {
       const store = loadIdeateVisionBoardStore();
       const style = params.style ?? visionImageStyleOf(store.imageStyle);
       const skipLikeness = style !== "illustrated" && params.skipLikeness === true;
-      const refMeta = store.selfReference;
-      if (!skipLikeness && !refMeta) {
+      const selves = visionSelfReferences(store);
+      const refMeta = selves[0] ?? store.selfReference ?? null;
+      if (!skipLikeness && !refMeta && !params.sceneKey && !params.sceneBase64) {
         throw new Error("Upload a clear photo of yourself first.");
       }
 
@@ -497,6 +553,13 @@ export function IdeateVisionBoardClient() {
           ? { changeRequest: params.changeRequest }
           : {}),
         ...(params.polishPrompt === false ? { polishPrompt: false } : {}),
+        ...(params.sceneKey ? { sceneKey: params.sceneKey } : {}),
+        ...(params.sceneBase64
+          ? {
+              sceneBase64: params.sceneBase64,
+              sceneMimeType: params.sceneMimeType,
+            }
+          : {}),
       };
 
       const jwt = Boolean(auth.getMedimadeSessionJwt());
@@ -505,11 +568,12 @@ export function IdeateVisionBoardClient() {
 
       // Persist recovered key so later generates don't need URL parsing.
       if (jwt && referenceKey && refMeta && !refMeta.key) {
-        await persistBoard({
-          ...store,
-          v: 2,
-          selfReference: { ...refMeta, key: referenceKey },
-        });
+        await persistBoard(
+          withVisionSelfReferences(store, [
+            { ...refMeta, key: referenceKey },
+            ...selves.slice(1),
+          ]),
+        );
       }
 
       const buildExtras = async (): Promise<
@@ -526,7 +590,39 @@ export function IdeateVisionBoardClient() {
           referenceBase64?: string;
           mimeType?: string;
         }> = [];
+        for (const extra of selves.slice(1)) {
+          if (out.length >= MAX_VISION_EXTRA_REFERENCES) break;
+          const xKey = extra.key?.trim() || visionKeyFromUrl(extra.url) || "";
+          const description = "Another clear photo of the same person";
+          if (jwt && xKey) {
+            out.push({
+              description,
+              referenceKey: xKey,
+              mimeType: extra.mimeType,
+            });
+            continue;
+          }
+          if (extra.mediaId) {
+            const rec = await getVisionMedia(extra.mediaId);
+            if (!rec) continue;
+            const blob = new Blob([rec.bytes], { type: rec.mimeType });
+            const prepared = await resizeImageFileForApi(blob, 1280, 0.88);
+            const apiBuf = await blobToArrayBuffer(prepared.blob);
+            const referenceBase64 = await visionMediaToBase64({
+              id: "tmp",
+              mimeType: prepared.mimeType,
+              bytes: apiBuf,
+              updatedAt: new Date().toISOString(),
+            });
+            out.push({
+              description,
+              referenceBase64,
+              mimeType: prepared.mimeType,
+            });
+          }
+        }
         for (const xr of store.extraReferences ?? []) {
+          if (out.length >= MAX_VISION_EXTRA_REFERENCES) break;
           const description = xr.description.trim();
           if (!description) continue;
           const xKey = xr.key?.trim() || visionKeyFromUrl(xr.url) || "";
@@ -591,12 +687,16 @@ export function IdeateVisionBoardClient() {
       const extraReferences = await buildExtras();
 
       // Cloud path: Lambda reads the object from S3 (no browser CORS to CloudFront).
-      if (jwt && referenceKey) {
+      if (jwt && (referenceKey || params.sceneKey || skipLikeness)) {
         try {
           return await generateVisionBoardScene({
             ...common,
             style,
-            ...(skipLikeness ? { skipLikeness: true } : { referenceKey, mimeType: refMeta?.mimeType }),
+            ...(skipLikeness
+              ? { skipLikeness: true }
+              : referenceKey
+                ? { referenceKey, mimeType: refMeta?.mimeType }
+                : {}),
             ...(extraReferences.length ? { extraReferences } : {}),
           });
         } catch (e) {
@@ -634,11 +734,11 @@ export function IdeateVisionBoardClient() {
         });
       }
 
-      if (skipLikeness) {
+      if (skipLikeness || params.sceneBase64 || params.sceneKey) {
         return generateVisionBoardScene({
           ...common,
           style,
-          skipLikeness: true,
+          ...(skipLikeness ? { skipLikeness: true } : {}),
         });
       }
 
@@ -663,6 +763,11 @@ export function IdeateVisionBoardClient() {
       }
       setError(null);
       setBusy("ref");
+      const slot = Math.max(
+        0,
+        Math.min(MAX_VISION_SELF_REFERENCES - 1, photoSlotRef.current),
+      );
+      setUploadingPhotoSlot(slot);
       try {
         if (!file.type.startsWith("image/")) {
           throw new Error("Choose a photo (JPEG, PNG, or HEIC).");
@@ -676,7 +781,12 @@ export function IdeateVisionBoardClient() {
         const height = probe.height;
         probe.close();
 
-        const prev = loadIdeateVisionBoardStore().selfReference;
+        const store = loadIdeateVisionBoardStore();
+        const slots: (VisionSelfReference | null)[] = Array.from(
+          { length: MAX_VISION_SELF_REFERENCES },
+          (_, i) => visionSelfReferences(store)[i] ?? null,
+        );
+        const prev = slots[slot];
 
         if (signedIn) {
           const prepared = await resizeImageFileForApi(file, 2048, 0.92);
@@ -703,12 +813,8 @@ export function IdeateVisionBoardClient() {
             byteLength: uploaded.byteLength ?? apiBuf.byteLength,
             updatedAt: new Date().toISOString(),
           };
-          const store = loadIdeateVisionBoardStore();
-          await persistBoard({
-            ...store,
-            v: 2,
-            selfReference: meta,
-          });
+          slots[slot] = meta;
+          await persistBoard(withVisionSelfReferences(store, slots));
         } else {
           const fullBuf = await blobToArrayBuffer(file);
           const mediaId = newVisionMediaId("self");
@@ -728,37 +834,43 @@ export function IdeateVisionBoardClient() {
             byteLength: fullBuf.byteLength,
             updatedAt: new Date().toISOString(),
           };
-          const store = loadIdeateVisionBoardStore();
-          await persistBoard({
-            ...store,
-            v: 2,
-            selfReference: meta,
-          });
+          slots[slot] = meta;
+          await persistBoard(withVisionSelfReferences(store, slots));
         }
         await refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not save that photo");
       } finally {
         setBusy(null);
+        setUploadingPhotoSlot(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     },
     [persistBoard, refresh, signedIn],
   );
 
+  const clearReferenceSlot = useCallback(
+    async (slotIndex: number) => {
+      setError(null);
+      const store = loadIdeateVisionBoardStore();
+      const slots: (VisionSelfReference | null)[] = Array.from(
+        { length: MAX_VISION_SELF_REFERENCES },
+        (_, i) => visionSelfReferences(store)[i] ?? null,
+      );
+      const prev = slots[slotIndex];
+      if (!signedIn && prev?.mediaId) {
+        await deleteVisionMedia(prev.mediaId);
+      }
+      slots[slotIndex] = null;
+      await persistBoard(withVisionSelfReferences(store, slots));
+      await refresh();
+    },
+    [persistBoard, refresh, signedIn],
+  );
+
   const clearReference = useCallback(async () => {
-    setError(null);
-    const store = loadIdeateVisionBoardStore();
-    if (!signedIn && store.selfReference?.mediaId) {
-      await deleteVisionMedia(store.selfReference.mediaId);
-    }
-    await persistBoard({
-      ...store,
-      v: 2,
-      selfReference: null,
-    });
-    await refresh();
-  }, [persistBoard, refresh, signedIn]);
+    await clearReferenceSlot(0);
+  }, [clearReferenceSlot]);
 
   const onPickExtraReference = useCallback(
     async (file: File | null) => {
@@ -897,93 +1009,220 @@ export function IdeateVisionBoardClient() {
       setError("Describe the scene you want to step into.");
       return;
     }
-
-    setBusy("gen");
-    try {
-      const result = await runGenerate({ prompt });
-      const finalPrompt = result.prompt?.trim() || prompt;
-      const area = areaId ? { lifeAreaIds: [areaId] } : {};
-
-      if (signedIn) {
-        if (!result.url) {
-          throw new Error("Generated image did not sync to the cloud.");
-        }
-        const item: VisionBoardItem = {
-          id: newTileId(),
-          color: pickVisionSwatchColor(finalPrompt),
-          label: visionLabelFromPrompt(finalPrompt),
-          kind: "image",
-          imageUrl: result.url,
-          ...(result.key ? { mediaKey: result.key } : {}),
-          prompt: finalPrompt,
-          caption: result.caption?.trim() || shortCaption(finalPrompt),
-          imageStyle: visionImageStyleOf(loadIdeateVisionBoardStore().imageStyle),
-          createdAt: new Date().toISOString(),
-          ...area,
-        };
-        setFreshId(item.id);
-        await persistBoard(
-          insertVisionItemInLibrary(loadIdeateVisionBoardStore(), stampActiveStyle(item)),
-        );
-      } else {
-        const outBytes = Uint8Array.from(atob(result.imageBase64), (c) =>
-          c.charCodeAt(0),
-        );
-        const mediaId = newVisionMediaId("scene");
-        await putVisionMedia({
-          id: mediaId,
-          mimeType: result.mimeType,
-          bytes: outBytes.buffer.slice(
-            outBytes.byteOffset,
-            outBytes.byteOffset + outBytes.byteLength,
-          ),
-          updatedAt: new Date().toISOString(),
-        });
-        const item: VisionBoardItem = {
-          id: mediaId.replace(/^scene_/, "tile_"),
-          color: pickVisionSwatchColor(finalPrompt),
-          label: visionLabelFromPrompt(finalPrompt),
-          kind: "image",
-          mediaId,
-          ...(result.url ? { imageUrl: result.url } : {}),
-          ...(result.key ? { mediaKey: result.key } : {}),
-          prompt: finalPrompt,
-          caption: result.caption?.trim() || shortCaption(finalPrompt),
-          imageStyle: visionImageStyleOf(loadIdeateVisionBoardStore().imageStyle),
-          createdAt: new Date().toISOString(),
-          ...area,
-        };
-        setFreshId(item.id);
-        await persistBoard(
-          insertVisionItemInLibrary(loadIdeateVisionBoardStore(), stampActiveStyle(item)),
-        );
-      }
-      setScenePrompt("");
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Generation failed");
-    } finally {
-      setBusy(null);
+    if (!hasVisionLikeness()) {
+      setView({ kind: "photos", next: "create" });
+      return;
     }
-  }, [persistBoard, refresh, runGenerate, scenePrompt, signedIn]);
+
+    const resolvedArea = areaId === undefined ? createAreaId : areaId;
+    const pendingId = newTileId();
+    const areaIds = lifeAreas.map((area) => area.id);
+    setBusy("gen");
+    // Pack: show Creating… briefly, then return to the board while work continues.
+    await new Promise((resolve) => window.setTimeout(resolve, 900));
+    setPendingTiles((prev) => [
+      {
+        id: pendingId,
+        lifeAreaId: resolvedArea,
+        phase: "creating",
+      },
+      ...prev,
+    ]);
+    setScenePrompt("");
+    setCreateAreaId(null);
+    setView({ kind: "board" });
+    setBusy(null);
+
+    void (async () => {
+      try {
+        const result = await runGenerate({ prompt, style: "realistic" });
+        const finalPrompt = result.prompt?.trim() || prompt;
+        const viewing = visionImageStyleOf(
+          loadIdeateVisionBoardStore().imageStyle,
+        );
+
+        let item: VisionBoardItem;
+        if (signedIn) {
+          if (!result.url) {
+            throw new Error("Generated image did not sync to the cloud.");
+          }
+          item = {
+            id: pendingId,
+            color: pickVisionSwatchColor(finalPrompt),
+            label: visionLabelFromPrompt(finalPrompt),
+            kind: "image",
+            imageUrl: result.url,
+            ...(result.key ? { mediaKey: result.key } : {}),
+            prompt: finalPrompt,
+            caption: result.caption?.trim() || shortCaption(finalPrompt),
+            imageStyle: "realistic",
+            createdAt: new Date().toISOString(),
+            ...(resolvedArea ? { lifeAreaIds: [resolvedArea] } : {}),
+          };
+        } else {
+          const outBytes = Uint8Array.from(atob(result.imageBase64), (c) =>
+            c.charCodeAt(0),
+          );
+          const mediaId = newVisionMediaId("scene");
+          await putVisionMedia({
+            id: mediaId,
+            mimeType: result.mimeType,
+            bytes: outBytes.buffer.slice(
+              outBytes.byteOffset,
+              outBytes.byteOffset + outBytes.byteLength,
+            ),
+            updatedAt: new Date().toISOString(),
+          });
+          item = {
+            id: pendingId,
+            color: pickVisionSwatchColor(finalPrompt),
+            label: visionLabelFromPrompt(finalPrompt),
+            kind: "image",
+            mediaId,
+            ...(result.url ? { imageUrl: result.url } : {}),
+            ...(result.key ? { mediaKey: result.key } : {}),
+            prompt: finalPrompt,
+            caption: result.caption?.trim() || shortCaption(finalPrompt),
+            imageStyle: "realistic",
+            createdAt: new Date().toISOString(),
+            ...(resolvedArea ? { lifeAreaIds: [resolvedArea] } : {}),
+          };
+        }
+
+        let stamped = stampActiveStyle(item);
+        const sceneKey =
+          result.key?.trim() || visionKeyFromUrl(result.url) || "";
+        try {
+          const illustrated = await runGenerate({
+            prompt: finalPrompt,
+            style: "illustrated",
+            polishPrompt: false,
+            ...(sceneKey
+              ? { sceneKey }
+              : !signedIn && stamped.mediaId
+                ? {
+                    sceneBase64: result.imageBase64,
+                    sceneMimeType: result.mimeType,
+                  }
+                : {}),
+          });
+          let illustratedPicture: VisionStylePicture;
+          if (signedIn) {
+            if (!illustrated.url) {
+              throw new Error("Illustrated image did not sync to the cloud.");
+            }
+            illustratedPicture = {
+              imageUrl: illustrated.url,
+              ...(illustrated.key ? { mediaKey: illustrated.key } : {}),
+              sourceKey: sceneKey ? `scene:${sceneKey}` : undefined,
+            };
+          } else {
+            const outBytes = Uint8Array.from(
+              atob(illustrated.imageBase64),
+              (c) => c.charCodeAt(0),
+            );
+            const mediaId = newVisionMediaId("scene");
+            await putVisionMedia({
+              id: mediaId,
+              mimeType: illustrated.mimeType,
+              bytes: outBytes.buffer.slice(
+                outBytes.byteOffset,
+                outBytes.byteOffset + outBytes.byteLength,
+              ),
+              updatedAt: new Date().toISOString(),
+            });
+            illustratedPicture = {
+              mediaId,
+              ...(illustrated.url ? { imageUrl: illustrated.url } : {}),
+              ...(illustrated.key ? { mediaKey: illustrated.key } : {}),
+              sourceKey: stamped.mediaId
+                ? `scene:${stamped.mediaId}`
+                : sceneKey
+                  ? `scene:${sceneKey}`
+                  : undefined,
+            };
+          }
+          stamped = {
+            ...stamped,
+            styles: { ...stamped.styles, illustrated: illustratedPicture },
+          };
+          if (viewing === "illustrated") {
+            stamped = showStylePicture(
+              stamped,
+              "illustrated",
+              illustratedPicture,
+            );
+          }
+        } catch {
+          /* Photorealistic still lands; illustrated can be filled later. */
+        }
+
+        let next = upsertVisionBoardItem(loadIdeateVisionBoardStore(), stamped);
+        next = moveVisionItemToArea(
+          next,
+          stamped.id,
+          resolvedArea ?? null,
+          0,
+          areaIds,
+        );
+        setFreshId(stamped.id);
+        await persistBoard(next);
+        setPendingTiles((prev) => prev.filter((tile) => tile.id !== pendingId));
+        await refresh();
+        notifyMeditationGenerationComplete({
+          jobId: pendingId,
+          title: stamped.caption || stamped.label || "Your vision picture",
+          href: "/manifest/vision-board",
+        });
+      } catch (e) {
+        setPendingTiles((prev) => prev.filter((tile) => tile.id !== pendingId));
+        const message =
+          e instanceof Error ? e.message : "Generation failed";
+        notifyMeditationGenerationFailed({
+          jobId: pendingId,
+          title: "Vision picture",
+          error: message,
+        });
+        setError(message);
+      }
+    })();
+  }, [
+    createAreaId,
+    lifeAreas,
+    persistBoard,
+    refresh,
+    runGenerate,
+    scenePrompt,
+    signedIn,
+  ]);
 
   const onUploadBoardImage = useCallback(
     async (file: File | null) => {
       if (!file) return;
       setError(null);
+      if (!file.type.startsWith("image/")) {
+        setError("Choose a photo or image file.");
+        return;
+      }
+      if (signedIn && !getMedimadeApiBase()) {
+        setError("API URL is not configured.");
+        return;
+      }
+
+      const label =
+        file.name.replace(/\.[^.]+$/, "").trim().slice(0, 48) || "Uploaded";
+      const id = newTileId();
+      const areaId = uploadAreaId;
+      const areaIds = lifeAreas.map((area) => area.id);
       setBusy("upload");
+      setPendingTiles((prev) => [
+        { id, lifeAreaId: areaId, phase: "uploading" },
+        ...prev,
+      ]);
+      setUploadAreaId(null);
+      setView({ kind: "board" });
+
       try {
-        if (!file.type.startsWith("image/")) {
-          throw new Error("Choose a photo or image file.");
-        }
-        if (signedIn && !getMedimadeApiBase()) {
-          throw new Error("API URL is not configured.");
-        }
-
-        const label =
-          file.name.replace(/\.[^.]+$/, "").trim().slice(0, 48) || "Uploaded";
-        const id = newTileId();
-
         if (signedIn) {
           const prepared = await resizeImageFileForApi(file, 2048, 0.92);
           const apiBuf = await blobToArrayBuffer(prepared.blob);
@@ -1006,11 +1245,12 @@ export function IdeateVisionBoardClient() {
             imageUrl: uploaded.url,
             mediaKey: uploaded.key,
             createdAt: new Date().toISOString(),
+            ...(areaId ? { lifeAreaIds: [areaId] } : {}),
           };
           setFreshId(item.id);
-          await persistBoard(
-            insertVisionItemInLibrary(loadIdeateVisionBoardStore(), item),
-          );
+          let next = upsertVisionBoardItem(loadIdeateVisionBoardStore(), item);
+          next = moveVisionItemToArea(next, item.id, areaId, 0, areaIds);
+          await persistBoard(next);
         } else {
           const fullBuf = await blobToArrayBuffer(file);
           const mediaId = newVisionMediaId("tile");
@@ -1027,21 +1267,31 @@ export function IdeateVisionBoardClient() {
             kind: "image",
             mediaId,
             createdAt: new Date().toISOString(),
+            ...(areaId ? { lifeAreaIds: [areaId] } : {}),
           };
           setFreshId(item.id);
-          await persistBoard(
-            insertVisionItemInLibrary(loadIdeateVisionBoardStore(), item),
-          );
+          let next = upsertVisionBoardItem(loadIdeateVisionBoardStore(), item);
+          next = moveVisionItemToArea(next, item.id, areaId, 0, areaIds);
+          await persistBoard(next);
         }
+        setPendingTiles((prev) => prev.filter((tile) => tile.id !== id));
         await refresh();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not add that image");
+        setPendingTiles((prev) => prev.filter((tile) => tile.id !== id));
+        const message =
+          e instanceof Error ? e.message : "Could not add that image";
+        notifyMeditationGenerationFailed({
+          jobId: id,
+          title: "Vision upload",
+          error: message,
+        });
+        setError(message);
       } finally {
         setBusy(null);
         if (boardFileInputRef.current) boardFileInputRef.current.value = "";
       }
     },
-    [persistBoard, refresh, signedIn],
+    [lifeAreas, persistBoard, refresh, signedIn, uploadAreaId],
   );
 
   const onRemoveTile = useCallback(
@@ -1404,10 +1654,52 @@ export function IdeateVisionBoardClient() {
 
   const beginStyleSwitch = useCallback((next: VisionImageStyle, opts?: { skipLikeness?: boolean }) => {
     setImageStyle(next);
-    void switchVisionImageStyle(next, opts).catch((e) =>
-      setError(e instanceof Error ? e.message : "Couldn't switch image style"),
-    );
+    /* Board toggle is view-only; opts path kept for photo-ask backfill. */
+    if (opts) {
+      void switchVisionImageStyle(next, opts).catch((e) =>
+        setError(e instanceof Error ? e.message : "Couldn't switch image style"),
+      );
+      return;
+    }
+    viewVisionImageStyle(next);
   }, []);
+
+  useLayoutEffect(() => {
+    if (view.kind === "board") {
+      setAppMobileSubpage(null);
+      return () => setAppMobileSubpage(null);
+    }
+    if (view.kind === "photos") {
+      setAppMobileSubpage({
+        parent: "Vision board",
+        title: "Photos of you",
+        onBack: () => setView({ kind: "board" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (view.kind === "create") {
+      setAppMobileSubpage({
+        parent: "Vision board",
+        title: "Create image",
+        onBack: () => setView({ kind: "board" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (view.kind === "upload") {
+      setAppMobileSubpage({
+        parent: "Vision board",
+        title: "Upload",
+        onBack: () => setView({ kind: "board" }),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    setAppMobileSubpage({
+      parent: "Vision board",
+      title: "Picture",
+      onBack: () => setView({ kind: "board" }),
+    });
+    return () => setAppMobileSubpage(null);
+  }, [view]);
 
   useEffect(() => {
     return subscribeVisionFrames(() => {
@@ -1510,16 +1802,111 @@ export function IdeateVisionBoardClient() {
         className="hidden"
         onChange={(e) => void onUploadBoardImage(e.target.files?.[0] ?? null)}
       />
+      {view.kind === "photos" ? (
+        <VisionBoardPhotosOfYou
+          previewUrls={Array.from(
+            { length: MAX_VISION_SELF_REFERENCES },
+            (_, i) => selfPreviewUrls[i] ?? null,
+          )}
+          busy={busy === "ref"}
+          uploadingSlot={uploadingPhotoSlot}
+          onPick={(slot) => {
+            photoSlotRef.current = slot;
+            fileInputRef.current?.click();
+          }}
+          onClear={(slot) => void clearReferenceSlot(slot)}
+          canContinue={selfRefs.length > 0 && uploadingPhotoSlot === null}
+          onContinue={() => {
+            if (view.next === "create") {
+              setView({ kind: "create" });
+              return;
+            }
+            setView({ kind: "board" });
+          }}
+        />
+      ) : null}
+      {view.kind === "create" ? (
+        <VisionBoardCreateImage
+          lifeAreas={lifeAreas}
+          selectedAreaId={createAreaId}
+          onSelectArea={setCreateAreaId}
+          prompt={scenePrompt}
+          onPrompt={setScenePrompt}
+          onCreate={() => void onGenerate(createAreaId)}
+          busy={busy === "gen"}
+          error={error}
+        />
+      ) : null}
+      {view.kind === "upload" ? (
+        <VisionBoardUpload
+          lifeAreas={lifeAreas}
+          selectedAreaId={uploadAreaId}
+          onSelectArea={setUploadAreaId}
+          onChooseFile={() => boardFileInputRef.current?.click()}
+          busy={busy === "upload"}
+          error={error}
+        />
+      ) : null}
+      {view.kind === "picture"
+        ? (() => {
+            const item = items.find((row) => row.id === view.itemId);
+            if (!item) return null;
+            const url = tileUrls[item.id] || item.imageUrl || null;
+            return (
+              <VisionBoardPicture
+                item={item}
+                url={url}
+                lifeAreas={lifeAreas}
+                onSelectArea={(areaId) => {
+                  const next = moveVisionItemToArea(
+                    loadIdeateVisionBoardStore(),
+                    item.id,
+                    areaId,
+                    999,
+                    lifeAreas.map((area) => area.id),
+                  );
+                  void persistBoard(next).then(() => setItems(next.items));
+                }}
+              >
+                <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
+                  <div className="flex flex-wrap gap-2">
+                    {item.prompt?.trim() ? (
+                      <button
+                        type="button"
+                        className="h-10 cursor-pointer rounded-full border border-border px-3.5 text-sm font-semibold"
+                        onClick={() => void onNewTake(item)}
+                      >
+                        New take
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="h-10 cursor-pointer rounded-full border border-border px-3.5 text-sm font-semibold"
+                      onClick={() => void onToggleFavourite(item)}
+                    >
+                      {item.favourite ? "Unfavourite" : "Favourite"}
+                    </button>
+                    <button
+                      type="button"
+                      className="h-10 cursor-pointer rounded-full border border-border px-3.5 text-sm font-semibold"
+                      onClick={() => {
+                        void onRemoveFromBoard(item);
+                        setView({ kind: "board" });
+                      }}
+                    >
+                      Remove from board
+                    </button>
+                  </div>
+                </div>
+              </VisionBoardPicture>
+            );
+          })()
+        : null}
+      {view.kind === "board" ? (
       <VisionBoardLayout
         items={items}
         imageStyle={imageStyle}
-        onStyle={(next) => {
-          if (missingStyleIds(items, next).length === 0) {
-            beginStyleSwitch(next);
-            return;
-          }
-          setStyleConfirm(next);
-        }}
+        onStyle={(next) => beginStyleSwitch(next)}
         onDropImage={(itemId, areaId, index) => {
           const store = loadIdeateVisionBoardStore();
           const item = store.items.find((entry) => entry.id === itemId);
@@ -1570,7 +1957,10 @@ export function IdeateVisionBoardClient() {
         scenePrompt={scenePrompt}
         onScenePrompt={setScenePrompt}
         onGenerate={(areaId) => void onGenerate(areaId)}
-        onUploadClick={() => boardFileInputRef.current?.click()}
+        onUploadClick={() => {
+          setUploadAreaId(null);
+          setView({ kind: "upload" });
+        }}
         onToggleFavourite={(item) => void onToggleFavourite(item)}
         onPlace={(itemId, slot) => void onPlaceInCompose(itemId, slot)}
         onRemoveFromBoard={(item) => void onRemoveFromBoard(item)}
@@ -1581,17 +1971,34 @@ export function IdeateVisionBoardClient() {
         onNewTake={onNewTake}
         onUseVersion={(item, versionId) => void onUseVersion(item, versionId)}
         freshId={freshId}
+        pendingTiles={pendingTiles}
         selfPreviewUrl={selfPreviewUrl}
+        selfPreviewUrls={selfPreviewUrls}
         hasReference={hasReference}
+        hasSelfPhotos={selfRefs.length > 0}
         extraRefs={extraRefs}
         extraPreviewUrls={extraPreviewUrls}
-        onPickSelf={() => fileInputRef.current?.click()}
+        onPickSelf={() => {
+          photoSlotRef.current = 0;
+          fileInputRef.current?.click();
+        }}
         onClearSelf={() => void clearReference()}
         onPickExtra={() => extraFileInputRef.current?.click()}
         onClearExtra={(id) => void clearExtraReference(id)}
         onExtraDescription={(id, value) => void updateExtraDescription(id, value)}
         selfFileName={selfRef?.fileName ?? null}
+        onEditPhotos={() => setView({ kind: "photos", next: "board" })}
+        onOpenCreate={() => {
+          if (!hasReference) {
+            setView({ kind: "photos", next: "create" });
+            return;
+          }
+          setCreateAreaId(null);
+          setView({ kind: "create" });
+        }}
+        onOpenPicture={(item) => setView({ kind: "picture", itemId: item.id })}
       />
+      ) : null}
       {styleConfirm ? (
         <StyleConfirm
           style={styleConfirm}

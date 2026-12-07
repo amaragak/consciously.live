@@ -148,6 +148,11 @@ export type IdeateVisionBoardStoreV1 = {
   v: 1 | 2;
   items: VisionBoardItem[];
   selfReference?: VisionSelfReference | null;
+  /**
+   * Photos of you for likeness (consciously-vision-board-start-flow).
+   * Slot 0 is also mirrored on `selfReference` for older generate paths.
+   */
+  selfReferences?: VisionSelfReference[];
   /** Optional supporting photos (mum, dog, etc.), max 3. */
   extraReferences?: VisionExtraReference[];
   /** How new vision-board images are made. Omitted means realistic. */
@@ -264,6 +269,8 @@ export function shortCaption(prompt: string): string {
 
 const LS_KEY = "mm_ideate_vision_board_v1";
 export const MAX_VISION_EXTRA_REFERENCES = 3;
+/** Photos of you slots on the vision board start flow. */
+export const MAX_VISION_SELF_REFERENCES = 3;
 
 /** Signed-in session copy — never written to localStorage. */
 let memoryStore: IdeateVisionBoardStoreV1 | null = null;
@@ -279,7 +286,43 @@ const SWATCH_COLORS = [
 ] as const;
 
 function emptyBoard(): IdeateVisionBoardStoreV1 {
-  return { v: 2, items: [], selfReference: null, extraReferences: [] };
+  return {
+    v: 2,
+    items: [],
+    selfReference: null,
+    selfReferences: [],
+    extraReferences: [],
+  };
+}
+
+/** Up to three photos of you. Falls back to legacy `selfReference`. */
+export function visionSelfReferences(
+  store: Pick<IdeateVisionBoardStoreV1, "selfReference" | "selfReferences">,
+): VisionSelfReference[] {
+  const listed = (store.selfReferences ?? [])
+    .map((ref) => normalizeSelfRef(ref))
+    .filter((ref): ref is VisionSelfReference => Boolean(ref))
+    .slice(0, MAX_VISION_SELF_REFERENCES);
+  if (listed.length) return listed;
+  const legacy = normalizeSelfRef(store.selfReference);
+  return legacy ? [legacy] : [];
+}
+
+/** Persist photos of you and keep `selfReference` as the first slot. */
+export function withVisionSelfReferences(
+  store: IdeateVisionBoardStoreV1,
+  refs: readonly (VisionSelfReference | null | undefined)[],
+): IdeateVisionBoardStoreV1 {
+  const next = refs
+    .map((ref) => (ref ? normalizeSelfRef(ref) : null))
+    .filter((ref): ref is VisionSelfReference => Boolean(ref))
+    .slice(0, MAX_VISION_SELF_REFERENCES);
+  return {
+    ...store,
+    v: 2,
+    selfReference: next[0] ?? null,
+    selfReferences: next,
+  };
 }
 
 function isSignedIn(): boolean {
@@ -621,6 +664,7 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
     v?: number;
     items?: unknown[];
     selfReference?: unknown;
+    selfReferences?: unknown[];
     extraReferences?: unknown[];
     imageStyle?: unknown;
     boardGrouped?: unknown;
@@ -628,13 +672,26 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
   if ((parsed?.v !== 1 && parsed?.v !== 2) || !Array.isArray(parsed.items)) {
     return emptyBoard();
   }
+  const selfReferences = Array.isArray(parsed.selfReferences)
+    ? parsed.selfReferences
+        .map(normalizeSelfRef)
+        .filter((r): r is VisionSelfReference => Boolean(r))
+        .slice(0, MAX_VISION_SELF_REFERENCES)
+    : [];
+  const selfReference =
+    selfReferences[0] ?? normalizeSelfRef(parsed.selfReference);
   return {
     v: 2,
     items: parsed.items
       .map(normalizeItem)
       .filter((i): i is VisionBoardItem => Boolean(i))
       .slice(0, 48),
-    selfReference: normalizeSelfRef(parsed.selfReference),
+    selfReference,
+    selfReferences: selfReferences.length
+      ? selfReferences
+      : selfReference
+        ? [selfReference]
+        : [],
     extraReferences: Array.isArray(parsed.extraReferences)
       ? parsed.extraReferences
           .map(normalizeExtraRef)
@@ -668,10 +725,12 @@ export function loadIdeateVisionBoardStore(): IdeateVisionBoardStoreV1 {
  */
 export function saveIdeateVisionBoardStoreLocal(store: IdeateVisionBoardStoreV1) {
   if (typeof window === "undefined") return;
+  const selfReferences = visionSelfReferences(store);
   const normalized: IdeateVisionBoardStoreV1 = {
     v: 2,
     items: store.items.slice(0, 48),
-    selfReference: store.selfReference ?? null,
+    selfReference: selfReferences[0] ?? null,
+    selfReferences,
     ...(store.imageStyle === "illustrated" || store.imageStyle === "realistic"
       ? { imageStyle: store.imageStyle }
       : {}),

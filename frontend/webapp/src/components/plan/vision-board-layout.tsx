@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { LIGHT_ACCENT_BORDER } from "@/components/plan/manifesto-section";
 import { VisionBoardAreas } from "@/components/plan/vision-board-areas";
+import type { VisionBoardPendingTile } from "@/components/plan/vision-board-loading-tile";
 import type { VisionImageStyle } from "@/lib/ideate-vision-board";
 import {
   boardVisionItems,
@@ -69,8 +70,11 @@ export function VisionBoardLayout({
   onNewTake,
   onUseVersion,
   freshId,
+  pendingTiles,
   selfPreviewUrl,
+  selfPreviewUrls,
   hasReference,
+  hasSelfPhotos,
   extraRefs,
   extraPreviewUrls,
   onPickSelf,
@@ -79,6 +83,9 @@ export function VisionBoardLayout({
   onClearExtra,
   onExtraDescription,
   selfFileName,
+  onEditPhotos,
+  onOpenCreate,
+  onOpenPicture,
 }: {
   items: VisionBoardItem[];
   imageStyle: VisionImageStyle;
@@ -105,8 +112,11 @@ export function VisionBoardLayout({
   onNewTake: (item: VisionBoardItem) => Promise<{ versionId: string } | null>;
   onUseVersion: (item: VisionBoardItem, versionId: string) => void;
   freshId: string | null;
+  pendingTiles: VisionBoardPendingTile[];
   selfPreviewUrl: string | null;
+  selfPreviewUrls: string[];
   hasReference: boolean;
+  hasSelfPhotos: boolean;
   extraRefs: VisionExtraReference[];
   extraPreviewUrls: Record<string, string>;
   onPickSelf: () => void;
@@ -115,15 +125,20 @@ export function VisionBoardLayout({
   onClearExtra: (id: string) => void;
   onExtraDescription: (id: string, value: string) => void;
   selfFileName: string | null;
+  onEditPhotos: () => void;
+  onOpenCreate: () => void;
+  onOpenPicture: (item: VisionBoardItem) => void;
 }) {
   const images = items.filter(visionItemHasImage);
   const board = boardVisionItems(items);
   const [versionsFor, setVersionsFor] = useState<string | null>(null);
+  /* Was: create / refs sheets (consciously-vision-board-start-flow → sub-pages).
   const [createOpen, setCreateOpen] = useState(false);
   const [refsOpen, setRefsOpen] = useState(false);
   const [createArea, setCreateArea] = useState<string | null>(null);
   const [drafted, setDrafted] = useState(false);
   const [draftAreaName, setDraftAreaName] = useState("");
+  */
   const [search, setSearch] = useSearchParams();
   const launchedCreate = useRef(false);
   const [take, setTake] = useState<{
@@ -135,27 +150,19 @@ export function VisionBoardLayout({
 
   useEffect(() => {
     if (search.get("refs") !== "1") return;
-    setRefsOpen(true);
+    onEditPhotos();
     const next = new URLSearchParams(search);
     next.delete("refs");
     setSearch(next, { replace: true });
-  }, [search, setSearch]);
+  }, [onEditPhotos, search, setSearch]);
 
-  const openCreate = (area: VisionArea | null, prefill: boolean) => {
-    setCreateArea(area?.id ?? null);
-    if (prefill && area) {
-      const names = [
-        ...(hasReference ? ["you"] : []),
-        ...extraRefs.map((ref) => ref.description.trim()).filter(Boolean),
-      ];
-      onScenePrompt(draftScene(area, names));
-      setDrafted(true);
-      setDraftAreaName(area.title);
-    } else {
-      setDrafted(false);
-    }
-    setCreateOpen(true);
-  };
+  useEffect(() => {
+    if (search.get("reference") !== "1") return;
+    onEditPhotos();
+    const next = new URLSearchParams(search);
+    next.delete("reference");
+    setSearch(next, { replace: true });
+  }, [onEditPhotos, search, setSearch]);
 
   useEffect(() => {
     if (launchedCreate.current || !hydrated) return;
@@ -163,11 +170,41 @@ export function VisionBoardLayout({
     if (!id) return;
     launchedCreate.current = true;
     const area = lifeAreas.find((row) => row.id === id) ?? null;
-    openCreate(area, Boolean(area));
+    if (area) {
+      const names = [
+        ...(hasReference ? ["you"] : []),
+        ...extraRefs.map((ref) => ref.description.trim()).filter(Boolean),
+      ];
+      onScenePrompt(draftScene(area, names));
+    }
+    onOpenCreate();
     const next = new URLSearchParams(search);
     next.delete("createArea");
     setSearch(next, { replace: true });
-  }, [hydrated, lifeAreas, search, setSearch]);
+  }, [
+    extraRefs,
+    hasReference,
+    hydrated,
+    lifeAreas,
+    onOpenCreate,
+    onScenePrompt,
+    search,
+    setSearch,
+  ]);
+
+  void busy;
+  void error;
+  void scenePrompt;
+  void onGenerate;
+  void onPlace;
+  void onFeature;
+  void selfPreviewUrl;
+  void onPickSelf;
+  void onClearSelf;
+  void onPickExtra;
+  void onClearExtra;
+  void onExtraDescription;
+  void selfFileName;
 
   const startTake = async (item: VisionBoardItem) => {
     setTake({
@@ -205,15 +242,15 @@ export function VisionBoardLayout({
         imageStyle={imageStyle}
         hydrated={hydrated}
         freshId={freshId}
+        pendingTiles={pendingTiles}
+        selfPreviewUrls={selfPreviewUrls}
+        hasSelfPhotos={hasSelfPhotos}
         onStyle={onStyle}
         onUpload={onUploadClick}
-        onCreate={() => openCreate(null, false)}
-        onCreateForArea={(area) =>
-          openCreate(
-            { id: area.id, title: area.title, visionText: area.visionText ?? "" },
-            true,
-          )
-        }
+        onCreate={onOpenCreate}
+        onCreateForArea={() => onOpenCreate()}
+        onEditPhotos={onEditPhotos}
+        onOpenPicture={onOpenPicture}
         onToggleFavourite={onToggleFavourite}
         onAdd={onAddToBoard}
         onRemove={onRemoveFromBoard}
@@ -226,51 +263,31 @@ export function VisionBoardLayout({
         onCaption={onCaption}
       />
 
-      {createOpen ? (
-        <Sheet title="Create an image" onClose={() => setCreateOpen(false)}>
+      {/* Was: create / refs sheets → Photos of you + Create image sub-pages. */}
+      {false && (
+        <>
+      {false ? (
+        <Sheet title="Create an image" onClose={() => undefined}>
           <label className="block text-[13px] font-semibold text-foreground">
             Describe the scene
           </label>
           <textarea
             value={scenePrompt}
-            onChange={(e) => {
-              onScenePrompt(e.target.value);
-              setDrafted(false);
-            }}
+            onChange={(e) => onScenePrompt(e.target.value)}
             rows={4}
             placeholder="e.g. Me sitting on a large pile of money in a sunny room"
-            className={`mt-2 min-h-24 w-full rounded-xl border px-3.5 py-3 text-base leading-normal outline-none ${
-              drafted
-                ? "border-accent bg-accent-soft"
-                : "border-border bg-card"
-            }`}
+            className="mt-2 min-h-24 w-full rounded-xl border border-border bg-card px-3.5 py-3 text-base leading-normal outline-none"
           />
-          {drafted ? (
-            <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-accent-link">
-              <Sparkles className="size-3.5" strokeWidth={1.8} />
-              Drafted from your {draftAreaName} vision · edit freely
-            </p>
-          ) : (
-            <p className="mt-1.5 text-xs text-muted">
-              Mention people or pets by their reference names.
-            </p>
-          )}
+          <p className="mt-1.5 text-xs text-muted">
+            Mention people or pets by their reference names.
+          </p>
           <p className="mt-5 text-[13px] font-semibold text-foreground">Life area</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setCreateArea(null)}
-              className={createArea === null ? CHIP_ON : CHIP_OFF}
-            >
+            <button type="button" className={CHIP_OFF}>
               None
             </button>
             {lifeAreas.map((area) => (
-              <button
-                key={area.id}
-                type="button"
-                onClick={() => setCreateArea(area.id)}
-                className={createArea === area.id ? CHIP_ON : CHIP_OFF}
-              >
+              <button key={area.id} type="button" className={CHIP_OFF}>
                 {area.title}
               </button>
             ))}
@@ -279,7 +296,7 @@ export function VisionBoardLayout({
           <div className="mt-2 flex flex-wrap gap-2">
             {hasReference && selfPreviewUrl ? (
               <span className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-card pr-3">
-                <img src={selfPreviewUrl} alt="" className="size-8 rounded-full object-cover" />
+                <img src={selfPreviewUrl ?? undefined} alt="" className="size-8 rounded-full object-cover" />
                 You
               </span>
             ) : null}
@@ -310,7 +327,7 @@ export function VisionBoardLayout({
           </div>
           <button
             type="button"
-            onClick={() => setRefsOpen(true)}
+            onClick={() => undefined}
             className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[13px] font-semibold text-accent-link"
           >
             Manage references
@@ -324,15 +341,11 @@ export function VisionBoardLayout({
           <div className="mt-auto pt-6">
             <button
               type="button"
-              disabled={
-                busy !== null ||
-                scenePrompt.trim().length < 3 ||
-                !hasReference
-              }
-              onClick={() => onGenerate(createArea)}
+              disabled
+              onClick={() => onGenerate(null)}
               className="accent-fill-gradient inline-flex h-[46px] w-full cursor-pointer items-center justify-center rounded-full text-sm font-semibold text-on-accent disabled:opacity-40"
             >
-              {busy === "gen" ? "Generating…" : "Generate"}
+              Generate
             </button>
             <p className="mt-2 text-center text-xs text-muted">
               New images go to your library. Add them to your board from there.
@@ -341,13 +354,13 @@ export function VisionBoardLayout({
         </Sheet>
       ) : null}
 
-      {refsOpen
+      {false
         ? createPortal(
         <div className="fixed inset-0 z-[150] flex items-end justify-center bg-black/40 sm:items-center">
           <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-[20px] bg-card p-6 sm:max-w-md sm:rounded-[20px]">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-2xl">References</h2>
-              <button type="button" aria-label="Close" onClick={() => setRefsOpen(false)}>
+              <button type="button" aria-label="Close" onClick={() => undefined}>
                 <X className="size-5" />
               </button>
             </div>
@@ -368,7 +381,7 @@ export function VisionBoardLayout({
             <p className="mb-3 text-xs text-muted">Don't like AI images of yourself? Use illustrations instead.</p>
             <p className="mt-3 text-sm font-semibold">You</p>
             {selfPreviewUrl ? (
-              <img src={selfPreviewUrl} alt="" className="mt-2 h-40 w-full rounded-lg object-cover" />
+              <img src={selfPreviewUrl ?? undefined} alt="" className="mt-2 h-40 w-full rounded-lg object-cover" />
             ) : (
               <p className="mt-2 text-sm text-muted">No photo yet. A clear, front-facing photo works best.</p>
             )}
@@ -428,6 +441,8 @@ export function VisionBoardLayout({
         document.body,
         )
         : null}
+        </>
+      )}
 
       {versionsFor ? (
         <VersionsDialog

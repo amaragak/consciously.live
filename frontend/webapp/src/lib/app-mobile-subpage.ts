@@ -2,8 +2,8 @@
  * Optional mobile top-bar override for in-page subviews (exercises, Insights)
  * that don't change the URL (consciously-heal-item-page-v5).
  *
- * Scoped to Heal item routes only — never hijack Journal / Create / other
- * breadcrumb back handlers after leaving Heal.
+ * Also used on `/manifest/vision-board` for Photos of you / Create / Picture
+ * (consciously-vision-board-start-flow). Cleared when leaving those paths.
  */
 
 export type AppMobileSubpage = {
@@ -17,6 +17,12 @@ const listeners = new Set<() => void>();
 
 /** In-page Heal modes live under `/heal/<item>`; hub paths have no override. */
 export function isAppMobileSubpagePath(pathname: string): boolean {
+  if (
+    pathname === "/manifest/vision-board" ||
+    pathname.startsWith("/manifest/vision-board/")
+  ) {
+    return true;
+  }
   if (!pathname.startsWith("/heal/")) return false;
   const rest = pathname.slice("/heal/".length).split("/")[0] ?? "";
   if (!rest) return false;

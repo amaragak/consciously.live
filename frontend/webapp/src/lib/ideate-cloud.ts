@@ -230,7 +230,13 @@ function emptyIdeate(): IdeateStoreV2 {
 }
 
 function emptyVision(): IdeateVisionBoardStoreV1 {
-  return { v: 2, items: [], selfReference: null, extraReferences: [] };
+  return {
+    v: 2,
+    items: [],
+    selfReference: null,
+    selfReferences: [],
+    extraReferences: [],
+  };
 }
 
 /** Cloud never stores device IndexedDB ids — only CloudFront url/key. */
@@ -275,13 +281,23 @@ function cloudVisionItem(item: VisionBoardItem): VisionBoardItem | null {
 function stripVisionForCloud(
   board: IdeateVisionBoardStoreV1,
 ): IdeateVisionBoardStoreV1 {
+  const selfReferences = (board.selfReferences?.length
+    ? board.selfReferences
+    : board.selfReference
+      ? [board.selfReference]
+      : []
+  )
+    .map(cloudSelfReference)
+    .filter((r): r is VisionSelfReference => Boolean(r))
+    .slice(0, 3);
   return {
     v: 2,
     items: board.items
       .map(cloudVisionItem)
       .filter((i): i is VisionBoardItem => Boolean(i))
       .slice(0, 48),
-    selfReference: cloudSelfReference(board.selfReference),
+    selfReference: selfReferences[0] ?? null,
+    selfReferences,
     ...(board.imageStyle === "illustrated" || board.imageStyle === "realistic"
       ? { imageStyle: board.imageStyle }
       : {}),
@@ -411,10 +427,16 @@ export function applyIdeateCloudBundle(bundle: IdeateCloudBundle): void {
     // Apply vision as stored in cloud — do not re-strip (that is PUT-only).
     const rawVision =
       (bundle.visionBoard as IdeateVisionBoardStoreV1) ?? emptyVision();
+    const cloudSelfRefs = Array.isArray(rawVision.selfReferences)
+      ? rawVision.selfReferences.slice(0, 3)
+      : rawVision.selfReference
+        ? [rawVision.selfReference]
+        : [];
     saveIdeateVisionBoardStoreLocal({
       v: 2,
       items: Array.isArray(rawVision.items) ? rawVision.items.slice(0, 48) : [],
-      selfReference: rawVision.selfReference ?? null,
+      selfReference: cloudSelfRefs[0] ?? rawVision.selfReference ?? null,
+      selfReferences: cloudSelfRefs,
       extraReferences: Array.isArray(rawVision.extraReferences)
         ? rawVision.extraReferences.slice(0, 3)
         : [],

@@ -259,7 +259,9 @@ export function visionHasUploads(items: VisionBoardItem[]): boolean {
 }
 
 export function hasVisionLikeness(): boolean {
-  const ref = loadIdeateVisionBoardStore().selfReference;
+  const store = loadIdeateVisionBoardStore();
+  const ref =
+    store.selfReferences?.[0] ?? store.selfReference ?? null;
   if (!ref) return false;
   if (isMedimadeSessionActive()) {
     return Boolean(ref.url && (ref.key || visionKeyFromUrl(ref.url)));
@@ -674,9 +676,19 @@ function enqueueStyleVersions(
 }
 
 /**
+ * Board style switcher: only change which stored style is shown.
+ * Never regenerates (consciously-vision-board-start-flow).
+ */
+export function viewVisionImageStyle(style: VisionImageStyle): void {
+  applyStyleView(style);
+  if (isMedimadeSessionActive()) void flushIdeateCloudNow();
+}
+
+/**
  * Save the user's style, show versions that already exist, and generate the rest.
  * Generation keeps running if the user leaves or switches back.
  * Returns how many images were queued.
+ * Prefer `viewVisionImageStyle` for the board toggle; use this for backfill jobs.
  */
 export function switchVisionImageStyle(
   style: VisionImageStyle,

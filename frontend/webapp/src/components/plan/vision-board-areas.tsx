@@ -11,16 +11,23 @@ import {
   Pause,
   Play,
   Plus,
-  Sparkles,
+  /* Sparkles, Upload — was Create/Upload action bar
+     (consciously-vision-board-add-image). */
   Star,
-  Upload,
   X,
 } from "lucide-react";
 import { Link } from "@/lib/spa-nav";
+import { SelectChevron } from "@/components/select-chevron";
 import { MIST } from "@/components/plan/life-area/kit";
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import { listLibraryMeditations, type LibraryMeditationItem } from "@/lib/medimade-api";
 import { CropDialog } from "@/components/plan/vision-board-mosaic";
+import { VisionBoardStartCard } from "@/components/plan/vision-board-start-card";
+import { VisionBoardAddImageSheet } from "@/components/plan/vision-board-add-image-sheet";
+import {
+  VisionBoardLoadingTile,
+  type VisionBoardPendingTile,
+} from "@/components/plan/vision-board-loading-tile";
 import {
   boardVisionItems,
   visionAreaId,
@@ -39,7 +46,11 @@ import { lifeAreaHref } from "@/lib/entity-href";
 
 export type VisionBoardArea = { id: string; title: string; visionText: string };
 
+/* Was: always-on style help (consciously-vision-board-start-flow → both-styles copy).
 const HELP = "Don't like AI images of yourself? Use illustrations instead.";
+*/
+const STYLE_HELP =
+  "Every picture comes in both styles. Switch to see the other.";
 
 function cropStyle(crop: VisionCrop | null | undefined): CSSProperties {
   if (!crop || crop.w <= 0 || crop.h <= 0) {
@@ -70,10 +81,15 @@ export function VisionBoardAreas({
   imageStyle,
   hydrated,
   freshId,
+  pendingTiles,
+  selfPreviewUrls,
+  hasSelfPhotos,
   onStyle,
   onUpload,
   onCreate,
   onCreateForArea,
+  onEditPhotos,
+  onOpenPicture,
   onToggleFavourite,
   onAdd,
   onRemove,
@@ -91,10 +107,15 @@ export function VisionBoardAreas({
   imageStyle: VisionImageStyle;
   hydrated: boolean;
   freshId: string | null;
+  pendingTiles: VisionBoardPendingTile[];
+  selfPreviewUrls: string[];
+  hasSelfPhotos: boolean;
   onStyle: (style: VisionImageStyle) => void;
   onUpload: () => void;
   onCreate: () => void;
   onCreateForArea: (area: VisionBoardArea) => void;
+  onEditPhotos: () => void;
+  onOpenPicture: (item: VisionBoardItem) => void;
   onToggleFavourite: (item: VisionBoardItem) => void;
   onAdd: (item: VisionBoardItem) => void;
   onRemove: (item: VisionBoardItem) => void;
@@ -106,11 +127,14 @@ export function VisionBoardAreas({
   onVersions: (item: VisionBoardItem) => void;
   onCaption: (item: VisionBoardItem, caption: string) => void;
 }) {
+  void onCreateForArea;
   const board = boardVisionItems(items);
   const library = items.filter(
     (item) => item.imageUrl?.trim() || item.mediaId?.trim() || tileUrls[item.id],
   );
   const [arrange, setArrange] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  /* Was: Library drawer on the action bar (consciously-vision-board-start-flow). */
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [full, setFull] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -130,178 +154,269 @@ export function VisionBoardAreas({
     return () => window.removeEventListener("pointerdown", close);
   }, [menuId]);
 
+  const pendingFor = (areaId: string | null) =>
+    pendingTiles.filter((tile) => tile.lifeAreaId === areaId);
+
   const inArea = (areaId: string | null) =>
     board.filter((item) => visionAreaId(item) === areaId);
 
-  const loose = board.filter((item) => !visionAreaId(item) || !lifeAreas.some((area) => area.id === visionAreaId(item)));
+  const loose = board.filter(
+    (item) =>
+      !visionAreaId(item) ||
+      !lifeAreas.some((area) => area.id === visionAreaId(item)),
+  );
+  const areasWithPictures = lifeAreas.filter(
+    (area) => inArea(area.id).length > 0 || pendingFor(area.id).length > 0,
+  );
+  const hasPictures = board.length > 0 || pendingTiles.length > 0;
+  const hasCreated =
+    board.some((item) => Boolean(item.prompt?.trim())) ||
+    pendingTiles.some((tile) => tile.phase === "creating");
+  const emptyStart =
+    hydrated && !hasSelfPhotos && !hasPictures && pendingTiles.length === 0;
+  const showLoose =
+    loose.length > 0 ||
+    pendingFor(null).length > 0 ||
+    (arrange && hasPictures);
+
+  const sectionProps = {
+    tileUrls,
+    arrange,
+    menuId,
+    dragId,
+    dropAt,
+    freshId,
+    redrawing: shimmering,
+    onMoveArea,
+    onOpenMenu: setMenuId,
+    onFavourite: onToggleFavourite,
+    onCrop: setCropFor,
+    onRemove,
+    onNewTake,
+    onVersions,
+    onCaption: setCaptionFor,
+    onMeasure,
+    onOpenPicture,
+    onDragStart: setDragId,
+    onDragEnd: () => {
+      setDragId(null);
+      setDropAt(null);
+    },
+    onOver: setDropAt,
+    onDrop: () => {
+      if (dragId && dropAt) onDropImage(dragId, dropAt.areaId, dropAt.index);
+      setDragId(null);
+      setDropAt(null);
+    },
+  };
 
   return (
     <>
-      <div className="rounded-[20px] border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        <div className="flex flex-wrap items-center gap-3.5 px-5 pb-3.5 pt-4 sm:px-7">
-          <div className="inline-flex rounded-xl bg-accent-soft p-[3px]" role="group" aria-label="Vision board images">
-            {(["realistic", "illustrated"] as const).map((style) => (
-              <button
-                key={style}
-                type="button"
-                onClick={() => style !== imageStyle && onStyle(style)}
-                className={`h-8 cursor-pointer rounded-[9px] px-3.5 text-[13px] font-semibold ${
-                  imageStyle === style ? "bg-card text-foreground shadow-sm" : "text-foreground/70"
-                }`}
-              >
-                {style === "realistic" ? "Photorealistic" : "Illustrated"}
-              </button>
-            ))}
-          </div>
-          <p className="min-w-0 flex-1 text-[12.5px] text-foreground/80">{HELP}</p>
-          {progress && progress.total > 0 ? (
-            <p className="text-xs font-semibold text-accent-link">
-              {progress.style === "illustrated" ? "Illustrating" : "Making"} {progress.done} of {progress.total}
-              {progress.style === "illustrated" ? "…" : " photorealistic…"}
-            </p>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => setFull(true)}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-semibold"
-          >
-            <Maximize2 className="size-3.5" />
-            View full screen
-          </button>
-        </div>
+      {!hydrated ? (
+        <div className="h-40 animate-pulse rounded-[20px] bg-accent-soft" />
+      ) : emptyStart ? (
+        <VisionBoardStartCard onAddPhoto={onEditPhotos} onUpload={onUpload} />
+      ) : (
+        <div className="flex flex-col gap-3.5">
+          {hasSelfPhotos ? (
+            <button
+              type="button"
+              onClick={onEditPhotos}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-[20px] border border-border bg-card px-5 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6"
+            >
+              <div className="flex -space-x-2">
+                {selfPreviewUrls.slice(0, 3).map((url) => (
+                  <img
+                    key={url}
+                    src={url}
+                    alt=""
+                    className="size-9 rounded-lg border-2 border-card object-cover"
+                  />
+                ))}
+              </div>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
+                  Photos of you
+                </span>
+                <span className="mt-0.5 block text-[14px] font-semibold text-foreground">
+                  {selfPreviewUrls.length === 1
+                    ? "1 photo"
+                    : `${selfPreviewUrls.length} photos`}
+                </span>
+              </span>
+              <span className="text-[13px] font-semibold text-accent-link">Edit</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onEditPhotos}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-[20px] border border-border bg-card px-5 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-foreground">
+                  Add a photo of you
+                </span>
+                <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+                  So we can create pictures with you in them.
+                </span>
+              </span>
+              <SelectChevron direction="right" />
+            </button>
+          )}
 
-        {!hydrated ? (
-          <div className="mx-5 mb-5 h-40 animate-pulse rounded-lg bg-accent-soft sm:mx-7" />
-        ) : (
-          <>
-            {lifeAreas.map((area, areaIndex) => (
-              <AreaSection
-                key={area.id}
-                area={area}
-                items={inArea(area.id)}
-                tileUrls={tileUrls}
-                arrange={arrange}
-                areaIndex={areaIndex}
-                areaCount={lifeAreas.length}
-                menuId={menuId}
-                dragId={dragId}
-                dropAt={dropAt}
-                freshId={freshId}
-                redrawing={shimmering}
-                onCreate={() => onCreateForArea(area)}
-                onMoveArea={onMoveArea}
-                onOpenMenu={setMenuId}
-                onFavourite={onToggleFavourite}
-                onCrop={setCropFor}
-                onRemove={onRemove}
-                onNewTake={onNewTake}
-                onVersions={onVersions}
-                onCaption={setCaptionFor}
-                onMeasure={onMeasure}
-                onDragStart={setDragId}
-                onDragEnd={() => {
-                  setDragId(null);
-                  setDropAt(null);
-                }}
-                onOver={setDropAt}
-                onDrop={() => {
-                  if (dragId && dropAt) onDropImage(dragId, dropAt.areaId, dropAt.index);
-                  setDragId(null);
-                  setDropAt(null);
-                }}
-              />
-            ))}
-            {loose.length > 0 || arrange ? (
+          {hasCreated ? (
+            <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
+              <div className="inline-flex rounded-xl bg-accent-soft p-[3px]" role="group" aria-label="Vision board images">
+                {(["realistic", "illustrated"] as const).map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => style !== imageStyle && onStyle(style)}
+                    className={`h-8 cursor-pointer rounded-[9px] px-3.5 text-[13px] font-semibold ${
+                      imageStyle === style
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-foreground/70"
+                    }`}
+                  >
+                    {style === "realistic" ? "Photorealistic" : "Illustrated"}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[12.5px] text-foreground/80">{STYLE_HELP}</p>
+              {progress && progress.total > 0 ? (
+                <p className="mt-2 text-xs font-semibold text-accent-link">
+                  {progress.style === "illustrated" ? "Illustrating" : "Making"}{" "}
+                  {progress.done} of {progress.total}
+                  {progress.style === "illustrated" ? "…" : " photorealistic…"}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setFull(true)}
+                className="mt-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-semibold"
+              >
+                <Maximize2 className="size-3.5" />
+                View full screen
+              </button>
+            </div>
+          ) : hasPictures ? (
+            <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
+              <button
+                type="button"
+                onClick={() => setFull(true)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-semibold"
+              >
+                <Maximize2 className="size-3.5" />
+                View full screen
+              </button>
+            </div>
+          ) : null}
+
+          {!hasPictures && hasSelfPhotos ? (
+            <div className="rounded-[20px] border border-border bg-card px-5 py-5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
+              <p className="text-[15px] font-semibold text-foreground">No pictures yet</p>
+              <p className="mt-1 text-[13px] leading-snug text-muted">
+                {/* Was: Tap Create image to make your first one.
+                    (consciously-vision-board-add-image) */}
+                Tap Add image to make or upload your first one.
+              </p>
+            </div>
+          ) : null}
+
+          {showLoose ? (
+            <div className="rounded-[20px] border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
               <AreaSection
                 area={null}
                 items={loose}
-                tileUrls={tileUrls}
-                arrange={arrange}
+                pending={pendingFor(null)}
                 areaIndex={-1}
                 areaCount={0}
-                menuId={menuId}
-                dragId={dragId}
-                dropAt={dropAt}
-                freshId={freshId}
-                redrawing={shimmering}
-                onCreate={() => onCreate()}
-                onMoveArea={onMoveArea}
-                onOpenMenu={setMenuId}
-                onFavourite={onToggleFavourite}
-                onCrop={setCropFor}
-                onRemove={onRemove}
-                onNewTake={onNewTake}
-                onVersions={onVersions}
-                onCaption={setCaptionFor}
-                onMeasure={onMeasure}
-                onDragStart={setDragId}
-                onDragEnd={() => {
-                  setDragId(null);
-                  setDropAt(null);
-                }}
-                onOver={setDropAt}
-                onDrop={() => {
-                  if (dragId && dropAt) onDropImage(dragId, dropAt.areaId, dropAt.index);
-                  setDragId(null);
-                  setDropAt(null);
-                }}
+                headingMode="count-only"
+                {...sectionProps}
               />
-            ) : null}
-          </>
-        )}
-      </div>
+            </div>
+          ) : null}
 
-      <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-30 flex max-w-[calc(100%-28px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full border border-border bg-card px-2 py-2 shadow-[0_8px_24px_rgb(15_27_45_/_0.12)] md:bottom-6">
-        {arrange ? (
-          <>
-            <p className="whitespace-nowrap px-3 text-[13px] text-foreground/80">
-              Drag images within or between areas · reorder areas with the handles
-            </p>
-            <button
-              type="button"
-              onClick={() => setArrange(false)}
-              className="h-9 shrink-0 cursor-pointer rounded-full bg-foreground px-4 text-[13px] font-semibold text-background"
+          {areasWithPictures.map((area, areaIndex) => (
+            <div
+              key={area.id}
+              className="rounded-[20px] border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
             >
-              Done
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              onClick={onCreate}
-              className="accent-fill-gradient inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent"
-            >
-              <Sparkles className="size-4" />
-              Create image
-            </button>
-            <button
-              type="button"
-              onClick={onUpload}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-semibold"
-            >
-              <Upload className="size-4" />
-              Upload
-            </button>
-            <button
-              type="button"
-              onClick={() => setArrange(true)}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-semibold"
-            >
-              <GripVertical className="size-4" />
-              Arrange
-            </button>
-            <span className="h-6 w-px shrink-0 bg-border" />
-            <button
-              type="button"
-              onClick={() => setLibraryOpen(true)}
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full px-3 text-sm font-semibold"
-            >
-              Library · {library.length}
-            </button>
-          </>
-        )}
-      </div>
+              <AreaSection
+                area={area}
+                items={inArea(area.id)}
+                pending={pendingFor(area.id)}
+                areaIndex={areaIndex}
+                areaCount={areasWithPictures.length}
+                headingMode="eyebrow"
+                {...sectionProps}
+              />
+            </div>
+          ))}
+
+          {/* Was: always render every life area with empty "Create an image for …"
+              placeholders + single mega-card style toggle
+              (consciously-vision-board-start-flow). */}
+        </div>
+      )}
+
+      {!emptyStart ? (
+        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-30 flex max-w-[calc(100%-28px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full border border-border bg-card px-2 py-2 shadow-[0_8px_24px_rgb(15_27_45_/_0.12)] md:bottom-6">
+          {arrange ? (
+            <>
+              <p className="whitespace-nowrap px-3 text-[13px] text-foreground/80">
+                Drag images within or between areas
+              </p>
+              <button
+                type="button"
+                onClick={() => setArrange(false)}
+                className="h-9 shrink-0 cursor-pointer rounded-full bg-foreground px-4 text-[13px] font-semibold text-background"
+              >
+                Done
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Was: separate Create image + Upload
+                  (consciously-vision-board-add-image → single Add image).
+              <button type="button" onClick={onCreate} className="accent-fill-gradient …">
+                <Sparkles /> Create image
+              </button>
+              <button type="button" onClick={onUpload} className="…">
+                <Upload /> Upload
+              </button>
+              */}
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                className="accent-fill-gradient inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent"
+              >
+                <Plus className="size-4" strokeWidth={2} />
+                Add image
+              </button>
+              {hasPictures ? (
+                <button
+                  type="button"
+                  onClick={() => setArrange(true)}
+                  className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold"
+                >
+                  <GripVertical className="size-4" />
+                  Arrange
+                </button>
+              ) : null}
+              {/* Was: Library · N on the action bar. */}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {addOpen ? (
+        <VisionBoardAddImageSheet
+          onClose={() => setAddOpen(false)}
+          onCreate={onCreate}
+          onUpload={onUpload}
+        />
+      ) : null}
 
       {libraryOpen ? (
         <LibraryDrawer
@@ -353,6 +468,7 @@ export function VisionBoardAreas({
 function AreaSection({
   area,
   items,
+  pending = [],
   tileUrls,
   arrange,
   areaIndex,
@@ -362,7 +478,7 @@ function AreaSection({
   dropAt,
   freshId,
   redrawing,
-  onCreate,
+  headingMode = "eyebrow",
   onMoveArea,
   onOpenMenu,
   onFavourite,
@@ -372,6 +488,7 @@ function AreaSection({
   onVersions,
   onCaption,
   onMeasure,
+  onOpenPicture,
   onDragStart,
   onDragEnd,
   onOver,
@@ -379,6 +496,7 @@ function AreaSection({
 }: {
   area: VisionBoardArea | null;
   items: VisionBoardItem[];
+  pending?: VisionBoardPendingTile[];
   tileUrls: Record<string, string>;
   arrange: boolean;
   areaIndex: number;
@@ -388,7 +506,7 @@ function AreaSection({
   dropAt: { areaId: string | null; index: number } | null;
   freshId: string | null;
   redrawing: string[];
-  onCreate: () => void;
+  headingMode?: "eyebrow" | "count-only";
   onMoveArea: (areaId: string, direction: -1 | 1) => void;
   onOpenMenu: (id: string | null) => void;
   onFavourite: (item: VisionBoardItem) => void;
@@ -398,20 +516,20 @@ function AreaSection({
   onVersions: (item: VisionBoardItem) => void;
   onCaption: (item: VisionBoardItem) => void;
   onMeasure: (item: VisionBoardItem, width: number, height: number) => void;
+  onOpenPicture: (item: VisionBoardItem) => void;
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
   onOver: (target: { areaId: string | null; index: number }) => void;
   onDrop: () => void;
 }) {
   const areaId = area?.id ?? null;
-  const lead = items[0] ?? null;
-  const rest = items.slice(1);
-  const stacked = rest.length >= 4;
   const showBar = dropAt?.areaId === areaId;
+  const totalCount = items.length + pending.length;
+  void freshId;
 
   return (
     <section
-      className="border-t border-border px-5 py-[22px] first:border-t-0 sm:px-7 lg:flex lg:gap-6"
+      className="px-5 py-[18px] sm:px-7"
       onDragOver={(event) => {
         if (!dragId) return;
         event.preventDefault();
@@ -422,8 +540,8 @@ function AreaSection({
         onDrop();
       }}
     >
-      {area ? (
-        <div className="mb-3 w-full shrink-0 lg:mb-0 lg:w-[300px]">
+      {area && headingMode === "eyebrow" ? (
+        <div className="mb-3 w-full shrink-0">
           {arrange ? (
             <div className="mb-2 flex items-center gap-1">
               <span className="inline-flex size-7 items-center justify-center rounded-md border border-border">
@@ -447,115 +565,60 @@ function AreaSection({
               </button>
             </div>
           ) : null}
-          <Link
-            href={lifeAreaHref(area)}
-            className="inline-flex items-center gap-0.5 text-[12px] font-bold uppercase tracking-[1.6px] text-accent-link"
-          >
-            {area.title}
-            <ChevronRight className="size-3.5" strokeWidth={2} />
-          </Link>
-          {area.visionText ? (
-            <p className="mt-2 font-display text-lg leading-[1.3] text-foreground sm:text-[22px]">
-              {area.visionText}
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              href={lifeAreaHref(area)}
+              className="inline-flex items-center gap-0.5 text-[12px] font-bold uppercase tracking-[1.6px] text-accent-link"
+            >
+              {area.title}
+              <ChevronRight className="size-3.5" strokeWidth={2} />
+            </Link>
+            <p className="text-xs text-muted">
+              {totalCount === 1 ? "1 image" : `${totalCount} images`}
             </p>
-          ) : null}
-          <p className="mt-2 text-xs text-muted">
-            {items.length === 1 ? "1 image" : `${items.length} images`}
-          </p>
+          </div>
+          {/* Was: vision text under the life-area heading on the board. */}
         </div>
       ) : (
-        <div className="mb-3 lg:hidden" />
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-xs text-muted">
+            {totalCount === 1 ? "1 image" : `${totalCount} images`}
+          </p>
+        </div>
       )}
 
       <div className="min-w-0 flex-1">
-        {items.length === 0 && area ? (
-          <button
-            type="button"
-            onClick={onCreate}
-            className="flex h-[150px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-dashed border-accent text-[13px]"
-          >
-            <Sparkles className="size-[18px]" strokeWidth={1.8} />
-            <span className="font-semibold text-foreground">Create an image for {area.title}</span>
-            <span className="text-xs text-muted">or add one from your library</span>
-          </button>
-        ) : (
-          <div className="flex flex-wrap gap-2">
+        {/* Was: empty dashed "Create an image for {area.title}" placeholder
+            + lead/wide mosaic layout (consciously-vision-board-loading → square grid). */}
+        {totalCount === 0 ? null : (
+          <div className="grid grid-cols-2 gap-2">
             {showBar && dropAt?.index === 0 ? <DropBar /> : null}
-            {lead ? (
+            {pending.map((tile) => (
+              <VisionBoardLoadingTile key={tile.id} phase={tile.phase} />
+            ))}
+            {items.map((item, index) => (
               <BoardTile
-                item={lead}
-                url={tileUrls[lead.id] || lead.imageUrl}
-                lead
-                wide
+                key={item.id}
+                item={item}
+                url={tileUrls[item.id] || item.imageUrl}
                 arrange={arrange}
-                fresh={freshId === lead.id}
-                busy={redrawing.includes(lead.id)}
-                menuOpen={menuId === lead.id}
-                onOpenMenu={() => onOpenMenu(menuId === lead.id ? null : lead.id)}
-                onFavourite={() => onFavourite(lead)}
-                onCrop={() => onCrop(lead.id)}
-                onRemove={() => onRemove(lead)}
-                onNewTake={() => onNewTake(lead)}
-                onVersions={() => onVersions(lead)}
-                onCaption={() => onCaption(lead)}
+                busy={redrawing.includes(item.id)}
+                menuOpen={menuId === item.id}
+                onOpenMenu={() => onOpenMenu(menuId === item.id ? null : item.id)}
+                onOpenPicture={() => onOpenPicture(item)}
+                onFavourite={() => onFavourite(item)}
+                onCrop={() => onCrop(item.id)}
+                onRemove={() => onRemove(item)}
+                onNewTake={() => onNewTake(item)}
+                onVersions={() => onVersions(item)}
+                onCaption={() => onCaption(item)}
                 onMeasure={onMeasure}
-                onDragStart={() => onDragStart(lead.id)}
+                onDragStart={() => onDragStart(item.id)}
                 onDragEnd={onDragEnd}
-                dragging={dragId === lead.id}
+                dragging={dragId === item.id}
+                onOver={() => onOver({ areaId, index })}
               />
-            ) : null}
-            {stacked
-              ? chunk(rest, 2).map((pair, column) => (
-                  <div key={pair[0]!.id} className="flex flex-col gap-2">
-                    {pair.map((item, row) => (
-                      <BoardTile
-                        key={item.id}
-                        item={item}
-                        url={tileUrls[item.id] || item.imageUrl}
-                        square
-                        arrange={arrange}
-                        fresh={freshId === item.id}
-                        busy={redrawing.includes(item.id)}
-                        menuOpen={menuId === item.id}
-                        onOpenMenu={() => onOpenMenu(menuId === item.id ? null : item.id)}
-                        onFavourite={() => onFavourite(item)}
-                        onCrop={() => onCrop(item.id)}
-                        onRemove={() => onRemove(item)}
-                        onNewTake={() => onNewTake(item)}
-                        onVersions={() => onVersions(item)}
-                        onCaption={() => onCaption(item)}
-                        onMeasure={onMeasure}
-                        onDragStart={() => onDragStart(item.id)}
-                        onDragEnd={onDragEnd}
-                        dragging={dragId === item.id}
-                        onOver={() => onOver({ areaId, index: 1 + column * 2 + row })}
-                      />
-                    ))}
-                  </div>
-                ))
-              : rest.map((item, index) => (
-                  <BoardTile
-                    key={item.id}
-                    item={item}
-                    url={tileUrls[item.id] || item.imageUrl}
-                    arrange={arrange}
-                    fresh={freshId === item.id}
-                    busy={redrawing.includes(item.id)}
-                    menuOpen={menuId === item.id}
-                    onOpenMenu={() => onOpenMenu(menuId === item.id ? null : item.id)}
-                    onFavourite={() => onFavourite(item)}
-                    onCrop={() => onCrop(item.id)}
-                    onRemove={() => onRemove(item)}
-                    onNewTake={() => onNewTake(item)}
-                    onVersions={() => onVersions(item)}
-                    onCaption={() => onCaption(item)}
-                    onMeasure={onMeasure}
-                    onDragStart={() => onDragStart(item.id)}
-                    onDragEnd={onDragEnd}
-                    dragging={dragId === item.id}
-                    onOver={() => onOver({ areaId, index: index + 1 })}
-                  />
-                ))}
+            ))}
             {showBar && dropAt && dropAt.index >= items.length ? <DropBar /> : null}
           </div>
         )}
@@ -568,24 +631,17 @@ function DropBar() {
   return <span className="h-1 w-8 self-center rounded-full bg-accent" />;
 }
 
-function chunk<T>(list: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
+/* Was: chunk() helper for stacked mosaic columns. */
 
 function BoardTile({
   item,
   url,
-  lead,
-  wide,
-  square,
   arrange,
-  fresh,
   busy,
   menuOpen,
   dragging,
   onOpenMenu,
+  onOpenPicture,
   onFavourite,
   onCrop,
   onRemove,
@@ -599,15 +655,12 @@ function BoardTile({
 }: {
   item: VisionBoardItem;
   url?: string;
-  lead?: boolean;
-  wide?: boolean;
-  square?: boolean;
   arrange: boolean;
-  fresh: boolean;
   busy: boolean;
   menuOpen: boolean;
   dragging: boolean;
   onOpenMenu: () => void;
+  onOpenPicture: () => void;
   onFavourite: () => void;
   onCrop: () => void;
   onRemove: () => void;
@@ -619,26 +672,35 @@ function BoardTile({
   onDragEnd: () => void;
   onOver?: () => void;
 }) {
-  const size = square
-    ? "h-[100px] w-[calc(50%-4px)] sm:h-[116px] sm:w-[116px]"
-    : wide
-      ? "h-[190px] w-full sm:h-[240px] sm:w-[320px]"
-      : "h-[100px] w-[calc(50%-4px)] sm:h-[240px] sm:w-[180px]";
+  /* Was: lead/wide sizes + fresh ring + caption overlays
+     (consciously-vision-board-loading → square tiles only). */
   return (
     <div
       id={`vision-tile-${item.id}`}
+      role={arrange ? undefined : "button"}
+      tabIndex={arrange ? undefined : 0}
       draggable={arrange}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onClick={() => {
+        if (!arrange && !menuOpen) onOpenPicture();
+      }}
+      onKeyDown={(event) => {
+        if (arrange || menuOpen) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpenPicture();
+        }
+      }}
       onDragOver={(event) => {
         if (!onOver) return;
         event.preventDefault();
         event.stopPropagation();
         onOver();
       }}
-      className={`group relative shrink-0 overflow-hidden rounded-[10px] ${size} ${
-        fresh ? "ring-2 ring-accent" : "hover:ring-2 hover:ring-accent"
-      } ${dragging ? "opacity-40" : ""}`}
+      className={`group relative aspect-square w-full overflow-hidden rounded-[10px] ${
+        dragging ? "opacity-40" : ""
+      } ${arrange ? "" : "cursor-pointer"}`}
     >
       {url ? (
         <img
@@ -659,21 +721,11 @@ function BoardTile({
       {item.favourite ? (
         <Star className="absolute right-2 top-2 size-5 fill-accent text-accent" />
       ) : null}
-      {lead && arrange ? (
-        <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">
-          ★ Leads
-        </span>
-      ) : null}
-      {(lead || arrange) && item.caption ? (
-        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-2.5 pb-2 pt-6 text-sm font-semibold text-white">
-          {item.caption}
-        </p>
-      ) : item.caption ? (
-        <p className="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-gradient-to-t from-black/55 to-transparent px-2 pb-1.5 pt-5 text-xs font-semibold text-white group-hover:block">
-          {item.caption}
-        </p>
-      ) : null}
-      <div className={`absolute right-1.5 top-1.5 flex gap-1 ${arrange || menuOpen ? "" : "hidden group-hover:flex"}`}>
+      {/* Was: caption overlays on board tiles. */}
+      <div
+        className={`absolute right-1.5 top-1.5 flex gap-1 ${arrange || menuOpen ? "" : "hidden group-hover:flex"}`}
+        onClick={(event) => event.stopPropagation()}
+      >
         {arrange ? (
           <button type="button" aria-label="Crop" onClick={onCrop} className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md bg-white/90">
             <CropIcon className="size-3.5" />
