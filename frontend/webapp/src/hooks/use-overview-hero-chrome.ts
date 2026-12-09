@@ -101,13 +101,15 @@ export function useOverviewHeroChrome(
       if (on) {
         document.documentElement.dataset.overviewHeroNavy = "1";
         document.documentElement.dataset.manifestHeroNavy = "1";
-        /* Inline too — attribute CSS can lose a frame to Tailwind bg-background
-           during rubber-band, which reads as a cream flash. */
+        /* Was: inline rootEl.style.backgroundColor = navy (rubber-band flash
+           workaround). Survived navigation because cleanup never cleared it —
+           Library / detail opened navy (consciously-navy-background-fix).
         if (rootEl) rootEl.style.backgroundColor = OVERVIEW_HERO_NAVY;
+        */
       } else {
         delete document.documentElement.dataset.overviewHeroNavy;
         delete document.documentElement.dataset.manifestHeroNavy;
-        if (rootEl) rootEl.style.backgroundColor = "";
+        /* if (rootEl) rootEl.style.backgroundColor = ""; */
       }
     };
 
@@ -204,6 +206,8 @@ export function useOverviewHeroChrome(
       releaseDark?.();
       delete document.documentElement.dataset.overviewHeroNavy;
       delete document.documentElement.dataset.manifestHeroNavy;
+      /* Clear any leftover inline navy from the commented-out workaround. */
+      if (rootEl) rootEl.style.backgroundColor = "";
       if (prevTheme) meta.setAttribute("content", prevTheme);
       else meta.setAttribute("content", creamThemeColor());
     };

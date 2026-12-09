@@ -53,7 +53,10 @@ import {
   firstVisionArtworkForLifeArea,
 } from "@/lib/story-slideshow";
 import { StorySlideshow } from "@/components/plan/story-slideshow";
+import { MeditationNowPlaying } from "@/components/meditation-now-playing";
+/* Was: strip arrow navigated to detail (consciously-meditation-now-playing → viewer).
 import { libraryMeditationDetailHref } from "@/lib/library-meditation-detail";
+*/
 import {
   APP_MOBILE_TAB_BAR_CHANGED,
   APP_MOBILE_TAB_BAR_GAP_PX,
@@ -125,6 +128,8 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
   const [nowPlayingItem, setNowPlayingItem] =
     useState<LibraryMeditationItem | null>(null);
   const [storySlideshowOpen, setStorySlideshowOpen] = useState(false);
+  const [meditationNowPlayingOpen, setMeditationNowPlayingOpen] =
+    useState(false);
   const [playingS3Key, setPlayingS3Key] = useState<string | null>(null);
   const [playbackTimeSeconds, setPlaybackTimeSeconds] = useState(0);
   const [playbackToggleNonce, setPlaybackToggleNonce] = useState(0);
@@ -257,6 +262,7 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
     setNowPlaying(null);
     setNowPlayingItem(null);
     setStorySlideshowOpen(false);
+    setMeditationNowPlayingOpen(false);
     setPlayingS3Key(null);
     setAutoplay(false);
     setPlayerStripHeightPx(0);
@@ -265,6 +271,7 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
   const playTrack = useCallback((track: LibraryActiveTrack) => {
     setNowPlayingItem(null);
     setStorySlideshowOpen(false);
+    setMeditationNowPlayingOpen(false);
     // Lift Focus chrome / padding immediately — measured height follows in layout.
     setPlayerStripHeightPx((h) =>
       h > 0 ? h : PLAYER_STRIP_HEIGHT_ESTIMATE_PX,
@@ -409,13 +416,19 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
     if (!nowPlaying || !nowPlayingItem) return null;
     if (isLibraryStoryItem(nowPlayingItem)) {
       if (!canOpenStorySlideshow(nowPlaying.s3Key)) return null;
-      return () => setStorySlideshowOpen(true);
+      return () => {
+        setMeditationNowPlayingOpen(false);
+        setStorySlideshowOpen(true);
+      };
     }
     if (!isLibraryMeditationTrack(nowPlaying)) return null;
+    /* Was: router.push(libraryMeditationDetailHref(...))
+       (consciously-meditation-now-playing → closable viewer). */
     return () => {
-      router.push(libraryMeditationDetailHref(nowPlayingItem));
+      setStorySlideshowOpen(false);
+      setMeditationNowPlayingOpen(true);
     };
-  }, [nowPlaying, nowPlayingItem, router]);
+  }, [nowPlaying, nowPlayingItem]);
 
   const [tabBarLiftPx, setTabBarLiftPx] = useState(0);
   useEffect(() => {
@@ -526,6 +539,18 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
       <StorySlideshow
         open={storySlideshowOpen}
         onClose={() => setStorySlideshowOpen(false)}
+      />
+      <MeditationNowPlaying
+        open={meditationNowPlayingOpen}
+        item={
+          nowPlayingItem &&
+          nowPlaying &&
+          isLibraryMeditationTrack(nowPlaying) &&
+          !isLibraryStoryItem(nowPlayingItem)
+            ? nowPlayingItem
+            : null
+        }
+        onClose={() => setMeditationNowPlayingOpen(false)}
       />
     </LibraryPlayerContext.Provider>
   );

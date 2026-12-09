@@ -64,6 +64,17 @@ export function MainShell({
   const patternTileActive = !isHeroPage;
   const tileHeightPx = usePatternTileHeight(contentRef, patternTileActive);
 
+  /* Navy must not carry across routes (consciously-navy-background-fix).
+     Clears leftover overview/rubber-band inline paint + dataset flags. */
+  useLayoutEffect(() => {
+    const root = document.querySelector<HTMLElement>("[data-app-scroll-root]");
+    if (root?.style.backgroundColor) root.style.backgroundColor = "";
+    if (!document.querySelector("[data-overview-hero-fullbleed]")) {
+      delete document.documentElement.dataset.overviewHeroNavy;
+      delete document.documentElement.dataset.manifestHeroNavy;
+    }
+  }, [pathname]);
+
   /**
    * Document scroll: content grows with the page.
    * Immersive fill: full-height workspaces with their own internal overflow

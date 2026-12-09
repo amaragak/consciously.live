@@ -25,10 +25,14 @@ import {
 } from "@/lib/home-pins";
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
+/* Was: tabs in the floating header sub-pill (consciously-meditation-detail-mobile
+   → segmented control under the top card + sticky underline tabs).
 import {
   MobileHeaderSubPillPortal,
   MobileHeaderSubPillTabs,
 } from "@/components/mobile-header-sub-pill";
+*/
+import { CardSegmentTabs } from "@/components/card-segment-tabs";
 import { meditationIdFromLibraryItem } from "@/lib/journal-meditation-reflect";
 import { journalRowsForMeditation, type HealJournalRow } from "@/lib/journal-links";
 import { subscribeJournalStore } from "@/lib/journal-storage";
@@ -39,7 +43,9 @@ import {
   scriptChunksHaveTimings,
   scriptChunksPlainText,
   scriptWordCount,
+  /* Was: title in header crumb (detail-mobile → title stays on the card).
   setLibraryDetailTitle,
+  */
   type ScriptChunk,
 } from "@/lib/library-meditation-detail";
 
@@ -610,7 +616,11 @@ function ScriptCard({
           return (
             <div key={c.index}>
               {showSection ? (
-                <div className="px-3.5 pb-1 pt-3.5 text-[10px] font-semibold uppercase tracking-[1.4px] text-muted">
+                <div
+                  className={`px-3.5 pb-1 pt-3.5 text-[10px] font-semibold uppercase tracking-[1.4px] ${
+                    mobile ? "text-accent-link" : "text-muted"
+                  }`}
+                >
                   {c.section}
                 </div>
               ) : null}
@@ -997,6 +1007,10 @@ export default function MeditationDetail(props: MeditationDetailProps) {
   );
 
   /* ---------------- Mobile ---------------- */
+  const [stickyBarVisible, setStickyBarVisible] = useState(false);
+  const stickySentinelRef = useRef<HTMLDivElement | null>(null);
+  const editMixBtnRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
     if (location.hash !== "#journal") return;
     if (isMobile) setMobileTab("journal");
@@ -1006,20 +1020,37 @@ export default function MeditationDetail(props: MeditationDetailProps) {
     return () => window.clearTimeout(timer);
   }, [location.hash, isMobile, journalRows.length]);
 
+  /* Was: setLibraryDetailTitle(item.title) in the header crumb
+     (consciously-meditation-detail-mobile — breadcrumb stays at Library). */
+
   useEffect(() => {
     if (!isMobile) {
-      setLibraryDetailTitle(null);
+      setStickyBarVisible(false);
       return;
     }
-    setLibraryDetailTitle(item.title);
-    return () => setLibraryDetailTitle(null);
-  }, [isMobile, item.title]);
+    const sentinel = stickySentinelRef.current;
+    if (!sentinel) return;
+    const root =
+      sentinel.closest("[data-app-scroll-root]") ??
+      document.querySelector("[data-app-scroll-root]");
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        setStickyBarVisible(!(entry?.isIntersecting ?? true));
+      },
+      {
+        root: root instanceof Element ? root : null,
+        rootMargin: "0px 0px 0px 0px",
+        threshold: 0,
+      },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [isMobile, item.s3Key]);
 
   /*
    * Previous sticky title+tabs band under the header — replaced by header
-   * title crumb + sub-pill tabs (consciously-mobile-header-subtabs-v2).
-   *
-   * useEffect(() => { IntersectionObserver on tabsSentinel → setStickyBarVisible }, …)
+   * title crumb + sub-pill tabs (consciously-mobile-header-subtabs-v2), then
+   * restored under the top card (consciously-meditation-detail-mobile).
    */
 
   if (isMobile) {
@@ -1062,36 +1093,95 @@ export default function MeditationDetail(props: MeditationDetailProps) {
         label: journalRows.length ? `Journal · ${journalRows.length}` : "Journal",
       },
     ];
+    const stickyTabLabels: { id: MobileTab; label: string }[] = [
+      { id: "script", label: "Script" },
+      { id: "details", label: "Details" },
+      {
+        id: "journal",
+        label: journalRows.length ? `Journal · ${journalRows.length}` : "Journal",
+      },
+    ];
 
     function selectMobileTab(next: MobileTab) {
       setMobileTab(next);
     }
 
+    const eyebrowLine = [eyebrowType, hasDuration ? durationLabel.toUpperCase() : ""]
+      .filter(Boolean)
+      .join(" · ");
+
+    const canEditMix =
+      own && item.liveMix === true && Boolean(item.sk) && Boolean(props.onOpenMix);
+    const stickyPadPx = stickyBarVisible ? (isPlaying ? 34 : 44 + 34) : 0;
+
     return (
-      <div className="flex flex-col gap-3 px-3 pt-0" style={stripPad}>
-        <MobileHeaderSubPillPortal>
-          <MobileHeaderSubPillTabs
-            aria-label="Meditation sections"
-            value={mobileTab}
-            onChange={selectMobileTab}
-            options={tabOptions}
-          />
-        </MobileHeaderSubPillPortal>
+      <div className="relative flex flex-col gap-3 px-3 pt-0" style={stripPad}>
+        {/* Sticky compact bar under the floating header (consciously-meditation-detail-mobile). */}
+        {stickyBarVisible ? (
+          <div
+            className="fixed left-0 right-0 z-[125] border-b border-border bg-background"
+            style={{ top: "var(--app-header-h)" }}
+          >
+            {!isPlaying ? (
+              <div className="flex h-11 items-center gap-3 px-3">
+                <p className="min-w-0 flex-1 truncate font-display text-[17px] leading-tight text-foreground">
+                  {item.title}
+                </p>
+                <button
+                  type="button"
+                  aria-label={isPlaying ? "Pause" : "Play"}
+                  onClick={onPlay}
+                  className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/10 text-on-accent"
+                  style={PRIMARY_ACCENT_FILL_STYLE}
+                >
+                  {isPlaying ? (
+                    <Pause className="size-3" fill="currentColor" strokeWidth={0} aria-hidden />
+                  ) : (
+                    <Play className="size-3 translate-x-px" fill="currentColor" strokeWidth={0} aria-hidden />
+                  )}
+                </button>
+              </div>
+            ) : null}
+            <div className="flex h-[34px] items-end gap-5 px-3">
+              {stickyTabLabels.map((tab) => {
+                const active = mobileTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => selectMobileTab(tab.id)}
+                    className={`relative h-full cursor-pointer pb-1.5 text-[13px] font-semibold ${
+                      active ? "text-foreground" : "text-muted"
+                    }`}
+                  >
+                    {tab.label}
+                    {active ? (
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-accent" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         {/*
-         * Previous fixed sticky title+tabs band (full-width bg-card under header).
-         * Title now lives in the header crumb; tabs in the sub-pill above.
+         * Was: MobileHeaderSubPillPortal tabs above the artwork
+         * (consciously-meditation-detail-mobile → under the top card).
          */}
 
         <div className={`${CARD} overflow-hidden`}>
-          <div className="h-[200px] w-full bg-muted/35">{cover}</div>
+          <div className="aspect-[16/10] w-full bg-muted/35 sm:h-[200px] sm:aspect-auto">
+            {cover}
+          </div>
           <div className="flex flex-col gap-2.5 p-4">
-            <span className={SECTION_LABEL}>
-              {[eyebrowType, hasDuration ? durationLabel : ""]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {/* Title moved to the floating header crumb; full title on Details. */}
+            {eyebrowLine ? (
+              <span className={SECTION_LABEL}>{eyebrowLine}</span>
+            ) : null}
+            <h1 className="font-display text-[26px] font-normal leading-[1.2] text-foreground">
+              {item.title}
+            </h1>
+            <div ref={stickySentinelRef} aria-hidden className="h-px w-full" />
             {meta.length > 0 ? (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                 {meta.map((m, i) => (
@@ -1109,35 +1199,52 @@ export default function MeditationDetail(props: MeditationDetailProps) {
                 durationLabel={null}
                 onClick={onPlay}
               />
-              <IconCircleButton label="Reflect on this meditation" onClick={onReflect}>
-                <SquarePen
-                  className="size-4 text-accent-link"
-                  strokeWidth={2}
-                  aria-hidden
-                />
-              </IconCircleButton>
+              {canEditMix ? (
+                <IconCircleButton
+                  label="Edit mix"
+                  buttonRef={editMixBtnRef}
+                  onClick={() => {
+                    if (editMixBtnRef.current) props.onOpenMix?.(editMixBtnRef.current);
+                  }}
+                >
+                  <SquarePen
+                    className="size-4 text-accent-link"
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                </IconCircleButton>
+              ) : null}
               {heart}
               {menu}
             </div>
           </div>
         </div>
 
-        <div ref={tabPanelRef}>
+        <CardSegmentTabs
+          aria-label="Meditation sections"
+          value={mobileTab}
+          onChange={selectMobileTab}
+          equalWidth
+          options={tabOptions}
+        />
+
+        <div
+          ref={tabPanelRef}
+          style={stickyPadPx > 0 ? { scrollMarginTop: stickyPadPx } : undefined}
+        >
           {mobileTab === "script" ? (
             <ScriptCard
               chunks={chunks}
               wordCount={wordCount}
               mobile
               activeIndex={activeIndex}
-              scrollMarginTopPx={0}
+              scrollMarginTopPx={stickyPadPx}
               onSeekChunk={timed ? handleSeekChunk : undefined}
             />
           ) : null}
           {mobileTab === "details" ? (
             <div className="flex flex-col gap-3">
-              <h2 className="font-display text-2xl font-normal leading-[1.2] text-foreground">
-                {item.title}
-              </h2>
+              {/* Was: duplicate title above Sound & voice (detail-mobile → title on top card). */}
               {own ? <MadeFromCard item={item} /> : null}
               <SoundVoiceCard item={item} soundscapeName={soundscapeName} />
             </div>
