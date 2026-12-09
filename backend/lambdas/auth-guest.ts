@@ -128,10 +128,13 @@ export async function handler(
 
   try {
     const guest = await getOrCreateGuestUser(usersTable);
+    const gotPriv = await ddb.send(
+      new GetCommand({ TableName: usersTable, Key: { email: guest.email } }),
+    );
     const privileges = resolvePrivileges({
       email: guest.email,
-      role: "user",
-      plan: "free",
+      role: gotPriv.Item?.role,
+      plan: gotPriv.Item?.plan,
     });
     const accessToken = await signConsciouslyJwt({
       sub: guest.userId,

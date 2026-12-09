@@ -28,7 +28,8 @@ import {
 import { getMedimadeSessionJwt } from "@/lib/auth-session";
 import { putJournalStoreRemote } from "@/lib/medimade-api";
 
-export const GRATITUDES_HUB_HREF = "/journal/gratitudes";
+/** Entries with Gratitudes chip (consciously-journal-types-v2). */
+export const GRATITUDES_HUB_HREF = "/journal/entries?type=gratitude";
 export const GRATITUDES_ALL_HREF = "/journal/gratitudes/all";
 
 /** Path segment reserved for the All list (not an entry slug). */

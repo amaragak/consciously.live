@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Pencil, Timer } from "lucide-react";
+import { Pencil, Plus, Timer } from "lucide-react";
 import { CoverImage } from "@/components/cover-image";
 import type { LifeAreaCardGoal } from "@/components/plan/life-area-card";
 import {
@@ -252,9 +252,6 @@ export function ManifestMobileVisionBoard({
 }) {
   const ordered = visionPickOrder(boardVisionItems(items));
   const show = ordered;
-  const large = show[0];
-  const rest = show.slice(1);
-  const extra = Math.max(0, show.length - 5);
   const empty = !loading && show.length === 0;
   const [collapsed, setCollapsed] = useState(() =>
     loadManifestVisionBoardCollapsed(),
@@ -268,10 +265,6 @@ export function ManifestMobileVisionBoard({
     });
   }
 
-  function tileHref(id: string) {
-    return `/manifest/vision-board?select=${encodeURIComponent(id)}#vision-tile-${id}`;
-  }
-
   function srcFor(item: VisionBoardItem): string | null {
     return (
       (typeof item.imageUrl === "string" && item.imageUrl.trim()) ||
@@ -281,6 +274,8 @@ export function ManifestMobileVisionBoard({
   }
 
   const thumbs = show.slice(0, 3);
+  const pictureLabel =
+    show.length === 1 ? "1 picture" : `${show.length} pictures`;
 
   return (
     <section aria-label="Your vision board" className="flex flex-col gap-2.5">
@@ -303,13 +298,16 @@ export function ManifestMobileVisionBoard({
       </div>
 
       {loading ? (
-        <div className="flex gap-1.5" aria-hidden>
-          <div className="mm-skeleton h-[148px] w-[148px] shrink-0 rounded-[10px]" />
-          <div className="grid h-[148px] w-[148px] shrink-0 grid-cols-2 grid-rows-2 gap-1.5">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="mm-skeleton rounded-[10px]" />
+        <div
+          className="rounded-2xl border border-border bg-card p-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+          aria-hidden
+        >
+          <div className="grid grid-cols-3 gap-1.5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="mm-skeleton aspect-square rounded-[10px]" />
             ))}
           </div>
+          <div className="mt-3 h-4 w-40 rounded-full bg-border" />
         </div>
       ) : empty ? (
         /* Was: dashed "Start your vision board" placeholder. */
@@ -342,76 +340,44 @@ export function ManifestMobileVisionBoard({
             <span className="block text-[14px] font-semibold text-foreground">
               Open your vision board
             </span>
-            <span className="block text-[13px] text-muted">
-              {show.length === 1 ? "1 picture" : `${show.length} pictures`}
-            </span>
+            <span className="block text-[13px] text-muted">{pictureLabel}</span>
           </span>
           <SelectChevron direction="right" className="shrink-0" />
         </SpaLink>
       ) : (
-        <SwipeHintRow className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
-          {large ? (
-            <SpaLink
-              href={tileHref(large.id)}
-              className="relative h-[148px] w-[148px] shrink-0 overflow-hidden rounded-[10px]"
-              style={{ background: large.color || "var(--accent-soft)" }}
-            >
-              {srcFor(large) ? (
-                <CoverImage
-                  src={srcFor(large)!}
-                  className="absolute inset-0 h-full w-full"
-                />
-              ) : null}
-            </SpaLink>
-          ) : null}
-          {Array.from({ length: Math.ceil(rest.length / 2) }).map((_, col) => {
-            const a = rest[col * 2];
-            const b = rest[col * 2 + 1];
-            const lastOfFirstFour = col === 1;
-            return (
-              <div
-                key={col}
-                className="grid h-[148px] w-[72px] shrink-0 grid-rows-2 gap-1.5"
-              >
-                {[a, b].map((item, row) => {
-                  if (!item) {
-                    return (
-                      <div
-                        key={`empty-${col}-${row}`}
-                        className="rounded-[10px] bg-accent-soft"
-                        aria-hidden
-                      />
-                    );
-                  }
-                  const showPlus =
-                    lastOfFirstFour && row === 1 && extra > 0;
-                  return (
-                    <SpaLink
-                      key={item.id}
-                      href={tileHref(item.id)}
-                      className="relative overflow-hidden rounded-[10px]"
-                      style={{
-                        background: item.color || "var(--accent-soft)",
-                      }}
-                    >
-                      {srcFor(item) ? (
-                        <CoverImage
-                          src={srcFor(item)!}
-                          className="absolute inset-0 h-full w-full"
-                        />
-                      ) : null}
-                      {showPlus ? (
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[15px] font-semibold text-white">
-                          +{extra}
-                        </span>
-                      ) : null}
-                    </SpaLink>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </SwipeHintRow>
+        /* Was: mosaic SwipeHintRow with large feature tile + empty placeholders
+           (consciously-affirmations-narrate-v3 → equal third tiles in one card). */
+        <SpaLink
+          href="/manifest/vision-board"
+          className="flex w-full flex-col rounded-2xl border border-border bg-card p-3 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+        >
+          <span className="grid grid-cols-3 gap-1.5">
+            {thumbs.map((item) => {
+              const src = srcFor(item);
+              return (
+                <span
+                  key={item.id}
+                  className="relative aspect-square overflow-hidden rounded-[10px]"
+                  style={{ background: item.color || "var(--accent-soft)" }}
+                >
+                  {src ? (
+                    <CoverImage
+                      src={src}
+                      className="absolute inset-0 h-full w-full"
+                    />
+                  ) : null}
+                </span>
+              );
+            })}
+          </span>
+          <span className="mt-3 flex items-center gap-2 border-t border-border pt-3">
+            <span className="min-w-0 flex-1 text-[14px] font-semibold text-foreground">
+              Open vision board
+            </span>
+            <span className="shrink-0 text-[13px] text-muted">{pictureLabel}</span>
+            <SelectChevron direction="right" className="shrink-0" />
+          </span>
+        </SpaLink>
       )}
     </section>
   );
@@ -563,11 +529,15 @@ export function ManifestMobileLifeAreas({
   areas,
   loading,
   onAdd,
+  maxAreas = 4,
 }: {
   areas: ManifestMobileLifeArea[];
   loading?: boolean;
   onAdd: () => void;
+  /** Soft product cap (consciously-home-dashboard). */
+  maxAreas?: number;
 }) {
+  const atCap = areas.length >= maxAreas;
   return (
     <section
       id="life-areas"
@@ -600,9 +570,15 @@ export function ManifestMobileLifeAreas({
         <button
           type="button"
           onClick={onAdd}
-          className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-[14px] font-semibold text-accent-link"
+          className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-4 py-8 text-center text-[14px] font-semibold text-accent-link"
         >
-          Add life area
+          <span
+            className="inline-flex size-10 items-center justify-center rounded-full bg-accent-soft text-accent-link"
+            aria-hidden
+          >
+            <Plus className="size-5" strokeWidth={2.2} />
+          </span>
+          Add a life area
         </button>
       ) : (
         /* Was: horizontal SwipeHintRow of compact LifeAreaCards. */
@@ -612,6 +588,22 @@ export function ManifestMobileLifeAreas({
               <ManifestLifeAreaOverviewRow area={a} />
             </li>
           ))}
+          <li>
+            {atCap ? (
+              <p className="px-1 py-2 text-center text-[13px] text-muted">
+                You can have up to {maxAreas} life areas
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={onAdd}
+                className="flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-border bg-transparent text-accent-link"
+              >
+                <Plus aria-hidden className="size-5" strokeWidth={1.5} />
+                <span className="text-[13px] font-semibold">Add life area</span>
+              </button>
+            )}
+          </li>
         </ul>
       )}
     </section>

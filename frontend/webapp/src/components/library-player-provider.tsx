@@ -47,6 +47,13 @@ import {
   subscribeJournalStore,
 } from "@/lib/journal-storage";
 import { maybeCountManifestoStoryListen } from "@/lib/manifesto-story-listen";
+import { isLibraryStoryItem } from "@/lib/manifesto-story-placement";
+import {
+  canOpenStorySlideshow,
+  firstVisionArtworkForLifeArea,
+} from "@/lib/story-slideshow";
+import { StorySlideshow } from "@/components/plan/story-slideshow";
+import { libraryMeditationDetailHref } from "@/lib/library-meditation-detail";
 import {
   APP_MOBILE_TAB_BAR_CHANGED,
   APP_MOBILE_TAB_BAR_GAP_PX,
@@ -115,6 +122,9 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() || "/";
   const [nowPlaying, setNowPlaying] = useState<LibraryActiveTrack | null>(null);
+  const [nowPlayingItem, setNowPlayingItem] =
+    useState<LibraryMeditationItem | null>(null);
+  const [storySlideshowOpen, setStorySlideshowOpen] = useState(false);
   const [playingS3Key, setPlayingS3Key] = useState<string | null>(null);
   const [playbackTimeSeconds, setPlaybackTimeSeconds] = useState(0);
   const [playbackToggleNonce, setPlaybackToggleNonce] = useState(0);
@@ -245,12 +255,16 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback(() => {
     stopLibraryVoicePlayback();
     setNowPlaying(null);
+    setNowPlayingItem(null);
+    setStorySlideshowOpen(false);
     setPlayingS3Key(null);
     setAutoplay(false);
     setPlayerStripHeightPx(0);
   }, []);
 
   const playTrack = useCallback((track: LibraryActiveTrack) => {
+    setNowPlayingItem(null);
+    setStorySlideshowOpen(false);
     // Lift Focus chrome / padding immediately — measured height follows in layout.
     setPlayerStripHeightPx((h) =>
       h > 0 ? h : PLAYER_STRIP_HEIGHT_ESTIMATE_PX,
@@ -285,6 +299,10 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
       h > 0 ? h : PLAYER_STRIP_HEIGHT_ESTIMATE_PX,
     );
     const track = trackFromLibraryItem(item);
+    // Life-area meditations: first vision-board picture as strip artwork.
+    const vbCover = firstVisionArtworkForLifeArea(item.lifeAreaId);
+    if (vbCover) track.coverImageUrl = vbCover;
+    setNowPlayingItem(item);
     setAutoplay(true);
     if (usesNativePlayback(track)) {
       stopLibraryVoicePlayback();
@@ -387,6 +405,18 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
 
   const showReflect = isLibraryMeditationTrack(nowPlaying);
 
+  const stripOpenHandler = useMemo(() => {
+    if (!nowPlaying || !nowPlayingItem) return null;
+    if (isLibraryStoryItem(nowPlayingItem)) {
+      if (!canOpenStorySlideshow(nowPlaying.s3Key)) return null;
+      return () => setStorySlideshowOpen(true);
+    }
+    if (!isLibraryMeditationTrack(nowPlaying)) return null;
+    return () => {
+      router.push(libraryMeditationDetailHref(nowPlayingItem));
+    };
+  }, [nowPlaying, nowPlayingItem, router]);
+
   const [tabBarLiftPx, setTabBarLiftPx] = useState(0);
   useEffect(() => {
     const sync = () => {
@@ -463,6 +493,7 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
       }
       onReflect={showReflect ? onReflect : null}
       reflectActive={reflectActive}
+      onOpen={stripOpenHandler}
       onPlayingChange={(s3Key, playing) => {
         setPlayingS3Key(playing ? s3Key : null);
         setAutoplay(playing);
@@ -492,6 +523,10 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
             ? createPortal(strip, document.body)
             : strip
         : null}
+      <StorySlideshow
+        open={storySlideshowOpen}
+        onClose={() => setStorySlideshowOpen(false)}
+      />
     </LibraryPlayerContext.Provider>
   );
 }

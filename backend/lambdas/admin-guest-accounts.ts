@@ -17,6 +17,7 @@ import {
   corsHeadersForEvent,
 } from "./_shared/consciously-auth-tokens";
 import { resolvePrivileges } from "./_shared/consciously-privileges";
+import { getUserPrivilegesByEmail } from "./_shared/consciously-users";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
@@ -85,10 +86,11 @@ async function issueGuestSession(
   event: APIGatewayProxyEventV2,
   user: { userId: string; email: string; displayName: string },
 ): Promise<APIGatewayProxyStructuredResultV2> {
+  const dbPriv = await getUserPrivilegesByEmail(user.email);
   const privileges = resolvePrivileges({
     email: user.email,
-    role: "user",
-    plan: "free",
+    role: dbPriv.role,
+    plan: dbPriv.plan,
   });
   const accessToken = await signConsciouslyJwt({
     sub: user.userId,

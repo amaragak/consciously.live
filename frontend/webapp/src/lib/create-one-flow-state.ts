@@ -127,10 +127,11 @@ export type CreateOneFlowState = {
   goal: CreateFlowGoalAttachment | null;
   heal: CreateFlowHealAttachment | null;
   /**
-   * Attach the user's Custom rules to this meditation
-   * (consciously-custom-rules-vb-collapse).
+   * Custom rule ids attached to this meditation
+   * (consciously-custom-rules-always-add).
+   * Was: customRulesAttached boolean (all-or-nothing).
    */
-  customRulesAttached: boolean;
+  customRuleIds: string[];
   /** Optional Consciously Chat thread attached with this handoff. */
   chatAttachment: CreateFlowChatAttachment | null;
   chat: CreateFlowChatTurn[];
@@ -224,7 +225,7 @@ export function emptyCreateOneFlowState(
     journals: [],
     goal: null,
     heal: null,
-    customRulesAttached: false,
+    customRuleIds: [],
     chatAttachment: null,
     chat: [],
     answers: {},

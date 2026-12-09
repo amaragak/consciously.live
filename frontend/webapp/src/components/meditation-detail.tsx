@@ -11,12 +11,18 @@ import { useLocation } from "react-router-dom";
 import { AttachedJournalList } from "@/components/attached-journal-list";
 import { LibraryHowMadeModal } from "@/components/library-how-made-modal";
 import {
-  formatDuration,
+  formatLibraryMeditationDuration,
   formatWhen,
   IconHeart,
   IconMixer,
 } from "@/components/library-meditation-card";
 import { CardActionsMenuSurface } from "@/components/card-actions-menu-surface";
+import { HomePinMenuItem } from "@/components/home-pin-menu-item";
+import {
+  isMeditationPinned,
+  tryPinHomeOrToast,
+  unpinMeditation,
+} from "@/lib/home-pins";
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
 import {
@@ -438,6 +444,27 @@ function DetailMenu({
             Archive
           </button>
         ) : null}
+        {item.s3Key ? (
+          <HomePinMenuItem
+            className={itemCls}
+            pinned={isMeditationPinned(item.s3Key)}
+            onPin={() => {
+              tryPinHomeOrToast({
+                kind: "meditation",
+                meditationKey: item.s3Key,
+                title: item.title?.trim() || "Untitled",
+                coverImageUrl: item.coverImageUrl,
+                speakerName: item.speakerName,
+                durationSeconds: item.durationSeconds,
+              });
+              setOpen(false);
+            }}
+            onUnpin={() => {
+              unpinMeditation(item.s3Key);
+              setOpen(false);
+            }}
+          />
+        ) : null}
       </CardActionsMenuSurface>
     </div>
   );
@@ -723,7 +750,7 @@ function SoundVoiceCard({
   if (typeof fx === "number" && Number.isFinite(fx)) {
     rows.push({ label: "Voice FX", value: `${Math.round(fx)}` });
   }
-  const length = formatDuration(item.durationSeconds);
+  const length = formatLibraryMeditationDuration(item);
   if (length !== "—") rows.push({ label: "Length", value: length });
   if (rows.length === 0) return null;
   return (
@@ -874,7 +901,7 @@ export default function MeditationDetail(props: MeditationDetailProps) {
   const isPlaying = playingS3Key === item.s3Key;
   const typeLabel = libraryMeditationCategoryLabel(item);
   const eyebrowType = typeLabel && typeLabel !== "—" ? typeLabel : "";
-  const durationLabel = formatDuration(item.durationSeconds);
+  const durationLabel = formatLibraryMeditationDuration(item);
   const hasDuration = durationLabel !== "—";
   const voice = item.speakerName?.trim() || "";
   const meditationId = meditationIdFromLibraryItem(item);

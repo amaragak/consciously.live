@@ -2006,7 +2006,7 @@ export class MedimadeStack extends cdk.Stack {
         entry: path.join(__dirname, "../lambdas/vision-generate.ts"),
         handler: "handler",
         runtime: lambda.Runtime.NODEJS_20_X,
-        timeout: cdk.Duration.seconds(180),
+        timeout: cdk.Duration.seconds(240),
         memorySize: 1024,
         environment: {
           GOOGLE_AI_SECRET_ARN: googleAiApiKeySecret.secretArn,

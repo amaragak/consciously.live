@@ -75,15 +75,7 @@ export function MainShell({
 
   return (
     <main
-      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-background md:pb-0 max-md:pt-[var(--app-header-h)]"
-      style={
-        layout === "app"
-          ? {
-              paddingBottom:
-                "calc(var(--app-mobile-tab-h, 0px) + var(--app-mobile-mini-player-h, 0px))",
-            }
-          : undefined
-      }
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-background max-md:pt-[var(--app-header-h)]"
       data-page-kind={isHeroPage ? "hero" : "standard"}
       data-app-layout={layout === "app" ? "signed-in" : undefined}
       data-app-scroll-root=""
@@ -105,6 +97,22 @@ export function MainShell({
       >
         {children}
         {showFooter ? <AppFooter /> : null}
+        {/*
+          In-flow clearance so the last page item can scroll fully above the
+          floating tab bar. Padding on <main> is not reliably scrollable with
+          flex + overflow children (manifest / life-area), especially on WKWebView.
+        */}
+        {layout === "app" ? (
+          <div
+            aria-hidden
+            data-app-mobile-tab-clearance=""
+            className="pointer-events-none w-full shrink-0 md:hidden"
+            style={{
+              height:
+                "calc(var(--app-mobile-tab-h, 0px) + var(--app-mobile-mini-player-h, 0px))",
+            }}
+          />
+        ) : null}
       </div>
     </main>
   );

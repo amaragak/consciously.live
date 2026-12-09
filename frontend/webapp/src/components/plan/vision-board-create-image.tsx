@@ -7,6 +7,8 @@ import {
   VisionBoardLifeAreaChips,
   type VisionBoardLifeAreaOption,
 } from "@/components/plan/vision-board-life-area-chips";
+import { requireOnline } from "@/lib/app-online";
+import type { VisionPictureAllowance } from "@/lib/medimade-api";
 
 export function VisionBoardCreateImage({
   lifeAreas,
@@ -17,6 +19,7 @@ export function VisionBoardCreateImage({
   onCreate,
   busy,
   error,
+  allowance,
 }: {
   lifeAreas: VisionBoardLifeAreaOption[];
   selectedAreaId: string | null;
@@ -26,8 +29,11 @@ export function VisionBoardCreateImage({
   onCreate: () => void;
   busy: boolean;
   error?: string | null;
+  allowance?: VisionPictureAllowance | null;
 }) {
-  const canCreate = prompt.trim().length >= 3 && !busy;
+  const allowanceBlocks = allowance != null && !allowance.canCreate;
+  const canCreate =
+    prompt.trim().length >= 3 && !busy && !allowanceBlocks;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-36 pt-4 sm:px-6">
@@ -68,10 +74,31 @@ export function VisionBoardCreateImage({
       </div>
 
       <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-30 w-[calc(100%-28px)] max-w-md -translate-x-1/2 md:bottom-6">
+        {allowance?.label ? (
+          <p className="mb-2 text-left text-xs text-muted">
+            {allowance.label}
+            {/* Plans screen not shipped yet — keep Upgrade ready.
+            {allowance.plan === "free" && !allowance.canCreate ? (
+              <>
+                {" "}
+                <Link
+                  to="/pricing"
+                  className="font-medium text-[color:var(--accent,#c4a574)] underline-offset-2 hover:underline"
+                >
+                  Upgrade
+                </Link>
+              </>
+            ) : null}
+            */}
+          </p>
+        ) : null}
         <button
           type="button"
           disabled={!canCreate}
-          onClick={onCreate}
+          onClick={() => {
+            if (!requireOnline("create an image")) return;
+            onCreate();
+          }}
           className="accent-fill-gradient flex h-12 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-on-accent disabled:opacity-40"
         >
           {busy ? (

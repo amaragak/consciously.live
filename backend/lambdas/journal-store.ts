@@ -82,7 +82,7 @@ type JournalEntry = {
   updatedAt: string;
   title: string;
   contentHtml: string;
-  kind?: "freeform" | "gratitude";
+  kind?: "freeform" | "gratitude" | "morning_pages" | "thought";
   gratitude?: string[];
   mood?: string;
   tags?: string[];
@@ -285,7 +285,16 @@ function journalEntryFromItem(
   ) {
     return null;
   }
-  const kind = item.kind === "gratitude" ? ("gratitude" as const) : undefined;
+  const kind =
+    item.kind === "gratitude"
+      ? ("gratitude" as const)
+      : item.kind === "morning_pages"
+        ? ("morning_pages" as const)
+        : item.kind === "thought"
+          ? ("thought" as const)
+          : item.kind === "freeform"
+            ? ("freeform" as const)
+            : undefined;
   const gratitude = gratitudeFromUnknown(item.gratitude);
   const mood = typeof item.mood === "string" ? item.mood : undefined;
   const tags = tagsFromUnknown(item.tags);

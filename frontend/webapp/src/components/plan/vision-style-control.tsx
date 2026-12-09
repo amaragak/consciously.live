@@ -15,19 +15,24 @@ import {
   setPendingStyleRedraw,
 } from "@/lib/vision-image-jobs";
 
+/* Was: style settings help (pre–illustrated-only).
 export const VISION_STYLE_HELP =
   "Don't like AI images of yourself? Use illustrations instead.";
+*/
+export const VISION_STYLE_HELP =
+  "Every picture comes in both styles. Switch to see the other.";
 
 const OPTIONS = [
   { value: "realistic" as const, label: "Realistic" },
   { value: "illustrated" as const, label: "Illustrated" },
 ];
 
+/** TEMP: illustrated-only — settings style control parked (returns null). */
 export function VisionStyleControl({
-  value,
-  onCommit,
-  onAddPhoto,
-  showHelp = true,
+  value: _value,
+  onCommit: _onCommit,
+  onAddPhoto: _onAddPhoto,
+  showHelp: _showHelp = true,
 }: {
   value: VisionImageStyle;
   onCommit: (
@@ -38,6 +43,8 @@ export function VisionStyleControl({
   onAddPhoto?: () => void;
   showHelp?: boolean;
 }) {
+  return null;
+  /*
   const [ask, setAsk] = useState<VisionImageStyle | null>(null);
   const [needPhoto, setNeedPhoto] = useState(false);
   const count = ask
@@ -155,6 +162,7 @@ export function VisionStyleControl({
       ) : null}
     </div>
   );
+  */
 }
 
 export function useStoredVisionStyle(): VisionImageStyle {
@@ -162,6 +170,9 @@ export function useStoredVisionStyle(): VisionImageStyle {
 }
 
 export function VisionBoardImagesSetting() {
+  // TEMP: illustration-first — hide Photorealistic / Illustrated settings control.
+  return null;
+  /*
   const [style, setStyle] = useState<VisionImageStyle>(() =>
     visionImageStyleOf(loadIdeateVisionBoardStore().imageStyle),
   );
@@ -196,4 +207,5 @@ export function VisionBoardImagesSetting() {
       }
     />
   );
+  */
 }

@@ -44,6 +44,13 @@ export type StoryVersionSection = {
   sourceHash?: string;
   /** True once the user edits this section in the For narration view. */
   editedByUser?: boolean;
+  /**
+   * Life area this narration section is about (`null` / omitted = none).
+   * Tagged from the section text vs the user's life areas (story slideshow).
+   */
+  lifeAreaId?: string | null;
+  /** Audio start (ms) — first timed script chunk belonging to this section. */
+  startMs?: number;
 };
 
 export type StoryVersion = {
@@ -421,6 +428,16 @@ function normalizeSection(x: unknown): StoryVersionSection | null {
       : typeof o.promptId === "string"
         ? o.promptId
         : null;
+  const lifeAreaId =
+    o.lifeAreaId === null
+      ? null
+      : typeof o.lifeAreaId === "string" && o.lifeAreaId.trim()
+        ? o.lifeAreaId.trim().slice(0, 128)
+        : undefined;
+  const startMs =
+    typeof o.startMs === "number" && Number.isFinite(o.startMs) && o.startMs >= 0
+      ? Math.round(o.startMs)
+      : undefined;
   return {
     promptId,
     heading: o.heading.trim().slice(0, 48),
@@ -429,6 +446,8 @@ function normalizeSection(x: unknown): StoryVersionSection | null {
       ? { sourceHash: o.sourceHash.trim().slice(0, 64) }
       : {}),
     ...(o.editedByUser === true ? { editedByUser: true } : {}),
+    ...(lifeAreaId !== undefined ? { lifeAreaId } : {}),
+    ...(startMs !== undefined ? { startMs } : {}),
   };
 }
 
@@ -895,12 +914,11 @@ export function preferManifestoStoryStore(
 export function loadManifestoStoryStore(): ManifestoStoryStoreV1 {
   if (typeof window === "undefined") return emptyManifestoStoryStore();
   if (memoryStore) return structuredClone(memoryStore);
+  // Signed-in: the IndexedDB Manifest snapshot is the device copy — an old
+  // localStorage draft here would read as an unsent edit and beat the cloud.
+  if (isSignedIn()) return emptyManifestoStoryStore();
   const fromLs = readStoryFromLocalStorage();
-  if (fromLs) {
-    // Signed-in: warm memory from the durability cache until cloud applies.
-    if (isSignedIn()) memoryStore = structuredClone(fromLs);
-    return structuredClone(fromLs);
-  }
+  if (fromLs) return structuredClone(fromLs);
   return emptyManifestoStoryStore();
 }
 
@@ -910,11 +928,14 @@ export function saveManifestoStoryStoreLocal(store: ManifestoStoryStoreV1) {
     normalizeManifestoStoryStore(store) ?? emptyManifestoStoryStore();
   if (isSignedIn()) {
     memoryStore = structuredClone(normalized);
-  } else {
-    memoryStore = null;
+    try {
+      removeAccountLocalStorage(LS_KEY);
+    } catch {
+      /* */
+    }
+    return;
   }
-  // Always write the account-scoped cache so HMR / reloads keep the draft
-  // even if a cloud PUT has not finished yet.
+  memoryStore = null;
   try {
     writeAccountLocalStorage(LS_KEY, JSON.stringify(normalized));
   } catch {
@@ -1057,6 +1078,16 @@ export function addStoryVersion(
         text: s.text.trim(),
         ...(sourceHash ? { sourceHash } : {}),
         ...(s.editedByUser === true ? { editedByUser: true } : {}),
+        ...(s.lifeAreaId === null
+          ? { lifeAreaId: null as string | null }
+          : typeof s.lifeAreaId === "string" && s.lifeAreaId.trim()
+            ? { lifeAreaId: s.lifeAreaId.trim() }
+            : {}),
+        ...(typeof s.startMs === "number" &&
+        Number.isFinite(s.startMs) &&
+        s.startMs >= 0
+          ? { startMs: Math.round(s.startMs) }
+          : {}),
       };
     })
     .filter((s) => s.text.length > 0)

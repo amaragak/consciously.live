@@ -59,6 +59,7 @@ export function PlayerStripView({
   onScrubStart,
   onScrubEnd,
   onClose,
+  onOpen = null,
   onReflect = null,
   reflectActive = false,
   onHeightChange,
@@ -79,6 +80,11 @@ export function PlayerStripView({
   onScrubStart: () => void;
   onScrubEnd: () => void;
   onClose: () => void;
+  /**
+   * Open the playing item’s page (meditation detail / story slideshow).
+   * When set, artwork, title, and an up-chevron before play/pause call this.
+   */
+  onOpen?: (() => void) | null;
   onReflect?: (() => void) | null;
   reflectActive?: boolean;
   onHeightChange?: (heightPx: number) => void;
@@ -311,7 +317,15 @@ export function PlayerStripView({
         }
       >
         {coverUrl ? (
-          <div
+          <button
+            type="button"
+            onClick={(e) => {
+              if (!onOpen) return;
+              e.stopPropagation();
+              onOpen();
+            }}
+            disabled={!onOpen}
+            aria-label={onOpen ? "Open now playing" : undefined}
             style={{
               width: artSize,
               height: artSize,
@@ -320,6 +334,9 @@ export function PlayerStripView({
               overflow: "hidden",
               border: `1px solid ${stripBorder}`,
               boxSizing: "border-box",
+              padding: 0,
+              background: "transparent",
+              cursor: onOpen ? "pointer" : "default",
             }}
           >
             <CoverArtThumb
@@ -328,9 +345,17 @@ export function PlayerStripView({
               edgePx={artSize - 2}
               className="!rounded-full"
             />
-          </div>
+          </button>
         ) : (
-          <div
+          <button
+            type="button"
+            onClick={(e) => {
+              if (!onOpen) return;
+              e.stopPropagation();
+              onOpen();
+            }}
+            disabled={!onOpen}
+            aria-label={onOpen ? "Open now playing" : undefined}
             style={{
               width: artSize,
               height: artSize,
@@ -343,22 +368,35 @@ export function PlayerStripView({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              cursor: onOpen ? "pointer" : "default",
+              padding: 0,
             }}
-            aria-hidden
           >
             <PlayerStripWaveformIcon />
-          </div>
+          </button>
         )}
 
         {floatingMini ? (
           <>
-            <div
+            <button
+              type="button"
+              onClick={(e) => {
+                if (!onOpen) return;
+                e.stopPropagation();
+                onOpen();
+              }}
+              disabled={!onOpen}
               style={{
                 flex: 1,
                 minWidth: 0,
                 display: "flex",
                 flexDirection: "column",
                 gap: 2,
+                border: "none",
+                background: "transparent",
+                padding: 0,
+                textAlign: "left",
+                cursor: onOpen ? "pointer" : "default",
               }}
             >
               <p
@@ -390,7 +428,38 @@ export function PlayerStripView({
                   {miniMeta}
                 </p>
               ) : null}
-            </div>
+            </button>
+            {onOpen ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpen();
+                }}
+                style={{
+                  ...miniPlayStyle,
+                  backgroundColor: "transparent",
+                  backgroundImage: "none",
+                  border: `1.5px solid ${ivory55}`,
+                  color: ivory,
+                }}
+                aria-label="Open now playing"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <path d="M6 15l6-6 6 6" />
+                </svg>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onTogglePlay()}
@@ -456,6 +525,34 @@ export function PlayerStripView({
         {!floatingMini ? (
           <>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={() => onOpen()}
+              style={outlineBtnStyle}
+              aria-label="Open now playing"
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = ivory;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = ivory55;
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M6 15l6-6 6 6" />
+              </svg>
+            </button>
+          ) : null}
           {canSeek ? (
             <button
               type="button"
@@ -538,21 +635,46 @@ export function PlayerStripView({
                 maxWidth: "100%",
               }}
             >
-              <p
-                className="font-display"
-                style={{
-                  margin: 0,
-                  minWidth: 0,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  fontSize: 19,
-                  lineHeight: 1.15,
-                  color: ivory,
-                }}
-              >
-                {track.title}
-              </p>
+              {onOpen ? (
+                <button
+                  type="button"
+                  onClick={() => onOpen()}
+                  className="font-display"
+                  style={{
+                    margin: 0,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    fontSize: 19,
+                    lineHeight: 1.15,
+                    color: ivory,
+                    border: "none",
+                    background: "transparent",
+                    padding: 0,
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  {track.title}
+                </button>
+              ) : (
+                <p
+                  className="font-display"
+                  style={{
+                    margin: 0,
+                    minWidth: 0,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    fontSize: 19,
+                    lineHeight: 1.15,
+                    color: ivory,
+                  }}
+                >
+                  {track.title}
+                </p>
+              )}
               {stripSubtitle ? (
                 <span style={{ ...mutedTextStyle, flexShrink: 0, fontVariantNumeric: undefined }}>
                   {stripSubtitle}

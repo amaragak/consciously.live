@@ -99,7 +99,8 @@ export function AppMobileAccountMenu({
         {initial}
         {unread > 0 ? (
           <span
-            className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-danger ring-2 ring-card"
+            /* Center of the badge sits on the avatar circle’s edge. */
+            className="absolute right-0.5 top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-card"
             aria-hidden
           />
         ) : null}

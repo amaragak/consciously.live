@@ -15,7 +15,7 @@ import {
 import { firstNameFromAccount } from "@/lib/manifesto-print";
 import { parseMeditationCreationProvenance } from "@/lib/meditation-creation-provenance";
 import { marketingHref } from "@/lib/origins";
-import { formatDuration } from "@/components/library-meditation-card";
+import { formatLibraryMeditationDuration } from "@/components/library-meditation-card";
 
 function briefFromItem(item: LibraryMeditationItem): string | null {
   const p = parseMeditationCreationProvenance(item.creationProvenance);
@@ -50,7 +50,7 @@ function styleLine(item: LibraryMeditationItem): string {
     (item.meditationStyle && item.meditationStyle.trim()) ||
     (item.meditationType && item.meditationType.trim()) ||
     "";
-  const dur = formatDuration(item.durationSeconds);
+  const dur = formatLibraryMeditationDuration(item);
   return [style, dur].filter(Boolean).join(" · ");
 }
 

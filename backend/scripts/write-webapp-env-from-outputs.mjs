@@ -117,6 +117,7 @@ const apiUrl = stack?.ApiUrl;
 const chatUrl = stack?.MedimadeChatUrl;
 const assistantChatUrl = stack?.AssistantChatUrl;
 const scriptLabUrl = stack?.AdminScriptLabUrl;
+const visionGenerateUrl = stack?.VisionGenerateUrl;
 const mediaDomain = stack?.MediaCloudFrontDomain;
 
 if (!apiUrl || typeof apiUrl !== "string") {
@@ -213,6 +214,9 @@ const nextPairs = [
   ...(scriptLabUrl && typeof scriptLabUrl === "string"
     ? [["NEXT_PUBLIC_MEDIMADE_SCRIPT_LAB_URL", scriptLabUrl]]
     : []),
+  ...(visionGenerateUrl && typeof visionGenerateUrl === "string"
+    ? [["NEXT_PUBLIC_VISION_GENERATE_URL", visionGenerateUrl]]
+    : []),
   ...(mediaBaseUrl
     ? [["NEXT_PUBLIC_MEDIMADE_MEDIA_BASE_URL", mediaBaseUrl]]
     : []),
@@ -249,6 +253,9 @@ const vitePairs = [
     : []),
   ...(scriptLabUrl && typeof scriptLabUrl === "string"
     ? [["VITE_MEDIMADE_SCRIPT_LAB_URL", scriptLabUrl]]
+    : []),
+  ...(visionGenerateUrl && typeof visionGenerateUrl === "string"
+    ? [["VITE_VISION_GENERATE_URL", visionGenerateUrl]]
     : []),
   ...(mediaBaseUrl ? [["VITE_MEDIMADE_MEDIA_BASE_URL", mediaBaseUrl]] : []),
   ...(stack?.CognitoUserPoolId && typeof stack.CognitoUserPoolId === "string"

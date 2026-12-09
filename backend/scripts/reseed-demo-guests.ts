@@ -1,12 +1,14 @@
 /**
- * Wipe+reseed password demo guests (guest@ / guest02@ …) from fixture JSON.
- * Skips when fixtureContentVersion already matches (unless --force).
+ * Demo guests (guest@ / guest02@ …):
+ * - Default: one-off seed if missing; fixture hash change → overlay update
+ *   on top of the existing account (no wipe of VB / journal / Ideate).
+ * - --force: wipe + full reseed from fixture (Admin Reset equivalent).
  *
  *   AWS_PROFILE=mm npx tsx scripts/reseed-demo-guests.ts
  *   AWS_PROFILE=mm npx tsx scripts/reseed-demo-guests.ts --force
  *   AWS_PROFILE=mm npx tsx scripts/reseed-demo-guests.ts --stack ConsciouslyBackend
  *
- * Invoked from deploy-back after CDK so new seed packs land without Admin Reset.
+ * Invoked from deploy-back after CDK so seed-pack UPDATES land on guests.
  */
 
 import {
@@ -21,6 +23,7 @@ import {
   seedGuestUserFromFixture,
   markGuestReset,
 } from "../lambdas/_shared/guest-seed";
+import { ensureSeededPaidPlans } from "../lambdas/_shared/consciously-users";
 
 async function resolveNestedTables(
   stackName: string,
@@ -94,7 +97,7 @@ async function main() {
   }
 
   const version = guestFixtureContentVersion();
-  console.log(`fixtureContentVersion=${version}`);
+  console.log(`fixtureContentVersion=${version} force=${force}`);
 
   const guests = await listGuestUsers();
   if (!guests.length) {
@@ -104,11 +107,6 @@ async function main() {
 
   for (const g of guests) {
     const existing = await getGuestDeviceSeed(g.userId);
-    const same = existing?.fixtureContentVersion === version;
-    if (same && !force) {
-      console.log(`skip ${g.email} (already ${version})`);
-      continue;
-    }
     if (force) {
       const seeded = await seedGuestUserFromFixture({
         userId: g.userId,
@@ -125,6 +123,8 @@ async function main() {
       );
       continue;
     }
+
+    const before = existing?.fixtureContentVersion;
     const seed = await ensureFreshGuestDeviceSeed({
       userId: g.userId,
       email: g.email,
@@ -132,11 +132,25 @@ async function main() {
     const wins = Array.isArray(
       (seed?.heal as { smallWins?: unknown[] } | undefined)?.smallWins,
     )
-      ? ((seed!.heal as { smallWins: unknown[] }).smallWins.length)
+      ? (seed!.heal as { smallWins: unknown[] }).smallWins.length
       : 0;
-    console.log(
-      `reseed ${g.email} smallWins=${wins} v=${seed?.fixtureContentVersion}`,
-    );
+    if (!before) {
+      console.log(
+        `seeded ${g.email} smallWins=${wins} v=${seed?.fixtureContentVersion}`,
+      );
+    } else if (before === seed?.fixtureContentVersion) {
+      console.log(`skip ${g.email} (already ${before})`);
+    } else {
+      console.log(
+        `overlay ${g.email} ${before}→${seed?.fixtureContentVersion} smallWins=${wins}`,
+      );
+    }
+  }
+
+  const paid = await ensureSeededPaidPlans();
+  for (const row of paid) {
+    if (row.ok) console.log(`plan=paid ${row.email}`);
+    else console.warn(`plan=paid skip ${row.email}: ${row.error}`);
   }
 }
 

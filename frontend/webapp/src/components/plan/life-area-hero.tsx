@@ -209,6 +209,7 @@ export function LifeAreaHeroChrome<T extends string>({
             </p>
             <LifeAreaHeroColourEditButtons
               colorId={dream.colorId}
+              dreamId={dream.id}
               onEdit={openEditor}
               onColorChange={(id: LifeAreaColorId) =>
                 onPatch({ colorId: id, cardColor: id })

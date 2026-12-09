@@ -70,6 +70,7 @@ export function LibraryAudioStrip(
     onExternalTransportToggle?: (() => void) | null;
     onReflect?: (() => void) | null;
     reflectActive?: boolean;
+    onOpen?: (() => void) | null;
   },
 ) {
   const inline = props.placement === "inline";

@@ -1,21 +1,53 @@
 /**
- * Cloud Ideate sync for signed-in users.
+ * Cloud Ideate (Manifest) sync for signed-in users. Cloud is the source of truth.
  *
- * Model (intentionally boring):
- * - On sign-in / session start: GET /ideate/store once → apply to memory.
- * - On user edit: debounce PUT of current memory.
- * - Never migrate localStorage into cloud. Never auto-push on pull.
- * - Guests use the shared Continue-as-guest JWT account (cloud sync).
+ * - Working copy: module memory (sync reads for the UI).
+ * - Durable copy: IndexedDB snapshot (paint on open, offline fallback).
+ * - Reads: paint snapshot → GET cloud → replace (merge if unsent edits).
+ * - Writes: memory + snapshot now; queue row in the IDB outbox; flush
+ *   debounced (typing) or immediately (discrete). Sender re-fetches and
+ *   merges before PUT so a stale device never silently overwrites the cloud.
+ * - Conflicts: three-way latest-change-wins per item (sync-merge).
  */
 
 import {
   readAccountLocalStorage,
   removeAccountLocalStorage,
-  writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
+import {
+  outboxClearDomain,
+  outboxList,
+  outboxPut,
+  syncCacheDelete,
+  syncCacheGet,
+  syncCachePut,
+  type SyncOutboxRow,
+} from "@/lib/sync/sync-db";
+import {
+  mergeById3,
+  mergeScalar3,
+  nowIso,
+  stableJson,
+} from "@/lib/sync/sync-merge";
+import {
+  flushSyncOutbox,
+  registerSyncDomain,
+  scheduleSyncFlush,
+} from "@/lib/sync/sync-outbox";
+import { isAppOffline } from "@/lib/app-online";
 
-const IDEATE_DEVICE_CACHE_KEY = "mm_ideate_swr_cache_v1";
-import { getMedimadeSessionJwt, isMedimadeSessionActive } from "@/lib/auth-session";
+/** Was: localStorage SWR bundle — migrated into IndexedDB once, then removed. */
+const LEGACY_IDEATE_DEVICE_CACHE_KEY = "mm_ideate_swr_cache_v1";
+const IDEATE_SNAPSHOT_KEY = "ideate.snapshot";
+const IDEATE_BASE_KEY = "ideate.base";
+const IDEATE_DOMAIN = "ideate";
+/** Typing / rapid edits. */
+export const IDEATE_DEBOUNCE_MS = 2_500;
+import {
+  getMedimadeSessionJwt,
+  isMedimadeAccessJwtUsable,
+  isMedimadeSessionActive,
+} from "@/lib/auth-session";
 import type { IdeateStoreV2 } from "@/lib/plan-ideate-store";
 import { withoutDemoIdeateStore } from "@/lib/ideate-demo-seed";
 import {
@@ -31,7 +63,6 @@ import {
   emptyManifestoStoryStore,
   loadManifestoStoryStore,
   normalizeManifestoStoryStore,
-  preferManifestoStoryStore,
   saveManifestoStoryStoreLocal,
   stripStoryForCloud,
   type ManifestoStoryStoreV1,
@@ -86,13 +117,17 @@ import {
   putIdeateStoreRemote,
   type IdeateCloudBundle,
 } from "@/lib/medimade-api";
+import {
+  applyHomePinsStore,
+  homePinsSnapshot,
+} from "@/lib/home-pins";
 
 export type { IdeateCloudBundle };
 
 let pulledThisSession = false;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
+/** True once memory holds the device snapshot (or a cloud copy) for this session. */
+let memoryReady = false;
 let suppressCloudPushDepth = 0;
-let pushInFlight: Promise<void> | null = null;
 /** Single-flight GET — overlapping callers share one request; never discard a good apply. */
 let pullInFlight: Promise<{ applied: boolean; empty: boolean }> | null = null;
 const listeners = new Set<() => void>();
@@ -107,16 +142,13 @@ export function markIdeateStorePulledThisSession(): void {
 
 export function clearIdeateCloudSessionCache(): void {
   pulledThisSession = false;
-  if (pushTimer) {
-    clearTimeout(pushTimer);
-    pushTimer = null;
-  }
   // Do not null pullInFlight mid-request — callers await the shared promise.
 }
 
 /** Clear in-memory signed-in copy only (unused by pull — kept for rare callers). */
 export function clearIdeateSignedInWorkingCopy(): void {
   clearIdeateCloudSessionCache();
+  memoryReady = false;
   clearIdeateStoreMemoryOnly();
   clearIdeateVisionBoardMemoryOnly();
   clearIdeateReflectionQuestionsMemoryOnly();
@@ -130,6 +162,7 @@ export function clearIdeateSignedInWorkingCopy(): void {
 /** Explicit logout — clears device copies. Never reseeds demos. */
 export function wipeIdeateDeviceData(_opts?: { clearBackup?: boolean }): void {
   clearIdeateCloudSessionCache();
+  memoryReady = false;
   clearIdeateStoreDeviceData();
   clearIdeateVisionBoardDeviceData();
   clearIdeateReflectionQuestionsDeviceData();
@@ -156,46 +189,77 @@ export function wipeIdeateDeviceData(_opts?: { clearBackup?: boolean }): void {
       removeAccountLocalStorage("mm_ideate_quotes_v1");
       removeAccountLocalStorage("mm_ideate_manifesto_v1");
       removeAccountLocalStorage("mm_manifesto_story_v1");
-      removeAccountLocalStorage(IDEATE_DEVICE_CACHE_KEY);
+      removeAccountLocalStorage(LEGACY_IDEATE_DEVICE_CACHE_KEY);
     } catch {
       /* */
     }
   }
+  void syncCacheDelete(IDEATE_SNAPSHOT_KEY);
+  void syncCacheDelete(IDEATE_BASE_KEY);
+  void outboxClearDomain(IDEATE_DOMAIN);
   notifyIdeateCloud();
 }
 
-/** Persist last-good Ideate bundle for cold-start SWR (signed-in). */
-function persistIdeateDeviceCache(bundle: IdeateCloudBundle): void {
+/** Write the current working copy to IndexedDB (survives app close). */
+function persistIdeateSnapshot(): void {
   if (!isSignedIn()) return;
+  void syncCachePut(IDEATE_SNAPSHOT_KEY, buildIdeateLocalSnapshot());
+}
+
+function readLegacyLsBundle(): IdeateCloudBundle | null {
   try {
-    writeAccountLocalStorage(
-      IDEATE_DEVICE_CACHE_KEY,
-      JSON.stringify({ savedAt: Date.now(), bundle }),
-    );
+    const raw = readAccountLocalStorage(LEGACY_IDEATE_DEVICE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { bundle?: IdeateCloudBundle };
+    return parsed?.bundle && typeof parsed.bundle === "object" ? parsed.bundle : null;
   } catch {
-    /* quota */
+    return null;
   }
 }
 
+let hydrateInFlight: Promise<boolean> | null = null;
+
 /**
- * Hydrate signed-in module memory from the last device cache when empty.
- * Returns true if memory now has content.
+ * Paint signed-in memory from the IndexedDB snapshot when memory is empty
+ * (cold start / offline). Returns true if memory now has content.
  */
-export function hydrateIdeateFromDeviceCache(): boolean {
-  if (!isSignedIn() || signedInIdeateMemoryHasContent()) {
+export function hydrateIdeateFromDeviceCache(): Promise<boolean> {
+  if (!isSignedIn()) return Promise.resolve(false);
+  if (memoryReady) return Promise.resolve(signedInIdeateMemoryHasContent());
+  if (hydrateInFlight) return hydrateInFlight;
+  hydrateInFlight = (async () => {
+    let bundle = await syncCacheGet<IdeateCloudBundle>(IDEATE_SNAPSHOT_KEY);
+    if (!bundle) {
+      bundle = readLegacyLsBundle();
+      if (bundle) {
+        await syncCachePut(IDEATE_SNAPSHOT_KEY, bundle);
+        if (!(await syncCacheGet(IDEATE_BASE_KEY))) {
+          await syncCachePut(IDEATE_BASE_KEY, bundle);
+        }
+      }
+    }
+    try {
+      removeAccountLocalStorage(LEGACY_IDEATE_DEVICE_CACHE_KEY);
+    } catch {
+      /* */
+    }
+    if (memoryReady) return signedInIdeateMemoryHasContent();
+    if (bundle && ideateBundleHasContent(bundle)) {
+      if (signedInIdeateMemoryHasContent()) {
+        // Edited before the snapshot loaded — keep both (no base → union).
+        applyIdeateCloudBundle(
+          mergeIdeateBundles(undefined, buildIdeateLocalSnapshot(), bundle),
+        );
+      } else {
+        applyIdeateCloudBundle(bundle, { persist: false });
+      }
+    }
+    memoryReady = true;
     return signedInIdeateMemoryHasContent();
-  }
-  try {
-    const raw = readAccountLocalStorage(IDEATE_DEVICE_CACHE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { bundle?: IdeateCloudBundle };
-    if (!parsed?.bundle || typeof parsed.bundle !== "object") return false;
-    if (!ideateBundleHasContent(parsed.bundle)) return false;
-    applyIdeateCloudBundle(parsed.bundle);
-    return signedInIdeateMemoryHasContent();
-  } catch {
-    return false;
-  }
+  })().finally(() => {
+    hydrateInFlight = null;
+  });
+  return hydrateInFlight;
 }
 
 export function subscribeIdeateCloud(listener: () => void): () => void {
@@ -359,22 +423,164 @@ function stripManifestoForCloud(
   };
 }
 
-export function buildIdeateCloudBundle(): IdeateCloudBundle {
-  const ideate = withoutDemoIdeateStore(loadIdeateStoreRaw());
+/** When this device last edited Manifest data (or adopted a cloud copy). */
+let localEditedAt = "1970-01-01T00:00:00.000Z";
+
+/** Unstripped working copy — what IndexedDB keeps and what merges operate on. */
+export function buildIdeateLocalSnapshot(): IdeateCloudBundle {
   return {
     version: 1,
-    updatedAt: new Date().toISOString(),
-    ideate,
-    visionBoard: stripVisionForCloud(loadIdeateVisionBoardStore()),
-    reflectionQuestions: stripQuestionsForCloud(
-      loadIdeateReflectionQuestionsStore(),
-    ),
-    values: stripValuesForCloud(loadIdeateValuesStore()),
-    regrets: stripRegretsForCloud(loadIdeateRegretsStore()),
-    quotes: stripQuotesForCloud(loadIdeateQuotesStore()),
-    manifesto: stripManifestoForCloud(loadIdeateManifestoStore()),
-    story: stripStoryForCloud(loadManifestoStoryStore()),
+    updatedAt: localEditedAt,
+    ideate: withoutDemoIdeateStore(loadIdeateStoreRaw()),
+    visionBoard: loadIdeateVisionBoardStore(),
+    reflectionQuestions: loadIdeateReflectionQuestionsStore(),
+    values: loadIdeateValuesStore(),
+    regrets: loadIdeateRegretsStore(),
+    quotes: loadIdeateQuotesStore(),
+    manifesto: loadIdeateManifestoStore(),
+    story: loadManifestoStoryStore(),
+    homePins: homePinsSnapshot(),
   };
+}
+
+/** Cloud shape: drops demo rows, device-only media ids, uploads in flight. */
+function stripBundleForCloud(bundle: IdeateCloudBundle): IdeateCloudBundle {
+  return {
+    version: 1,
+    updatedAt: bundle.updatedAt,
+    ideate: withoutDemoIdeateStore(
+      (bundle.ideate as IdeateStoreV2) ?? emptyIdeate(),
+    ),
+    visionBoard: stripVisionForCloud(
+      (bundle.visionBoard as IdeateVisionBoardStoreV1) ?? emptyVision(),
+    ),
+    reflectionQuestions: stripQuestionsForCloud(
+      (bundle.reflectionQuestions as IdeateReflectionQuestionsStoreV1) ?? {
+        v: 1,
+        questions: [],
+      },
+    ),
+    values: stripValuesForCloud(
+      (bundle.values as IdeateValuesStoreV1) ?? { v: 1, values: [] },
+    ),
+    regrets: stripRegretsForCloud(
+      (bundle.regrets as IdeateRegretsStoreV1) ?? { v: 1, regrets: [] },
+    ),
+    quotes: stripQuotesForCloud(
+      (bundle.quotes as IdeateQuotesStoreV1) ?? { v: 1, quotes: [] },
+    ),
+    manifesto: stripManifestoForCloud(
+      (bundle.manifesto as IdeateManifestoStoreV1) ?? {
+        v: 1,
+        text: "",
+        updatedAt: bundle.updatedAt,
+      },
+    ),
+    story: stripStoryForCloud(
+      normalizeManifestoStoryStore(bundle.story) ?? emptyManifestoStoryStore(),
+    ),
+    homePins: bundle.homePins ?? { v: 1, pins: [] },
+  };
+}
+
+export function buildIdeateCloudBundle(): IdeateCloudBundle {
+  return stripBundleForCloud(buildIdeateLocalSnapshot());
+}
+
+type Rec = Record<string, unknown>;
+
+function isRec(v: unknown): v is Rec {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+function isIdArray(v: unknown): v is { id: string }[] {
+  return (
+    Array.isArray(v) &&
+    v.every((x) => isRec(x) && typeof x.id === "string")
+  );
+}
+
+/** Per section: id arrays merge per item; everything else latest-wins as a whole. */
+function mergeSection3(
+  base: unknown,
+  local: unknown,
+  remote: unknown,
+  clock: { localAt: string; remoteAt: string },
+): unknown {
+  if (!isRec(local) || !isRec(remote)) {
+    return mergeScalar3(base, local, remote, clock);
+  }
+  const b = isRec(base) ? base : undefined;
+  const out: Rec = {};
+  const keys = new Set([...Object.keys(local), ...Object.keys(remote)]);
+  for (const k of keys) {
+    const lv = local[k];
+    const rv = remote[k];
+    const bv = b?.[k];
+    if (
+      (lv === undefined || isIdArray(lv)) &&
+      (rv === undefined || isIdArray(rv)) &&
+      (lv !== undefined || rv !== undefined)
+    ) {
+      out[k] = mergeById3(
+        isIdArray(bv) ? bv : undefined,
+        (lv as { id: string }[] | undefined) ?? [],
+        (rv as { id: string }[] | undefined) ?? [],
+        clock,
+        (item) => (item as Rec).updatedAt,
+      );
+    } else {
+      const v = mergeScalar3(bv, lv, rv, clock);
+      if (v !== undefined) out[k] = v;
+    }
+  }
+  return out;
+}
+
+const BUNDLE_SECTIONS = [
+  "ideate",
+  "visionBoard",
+  "reflectionQuestions",
+  "values",
+  "regrets",
+  "quotes",
+  "manifesto",
+  "story",
+  "homePins",
+] as const;
+
+/** Three-way latest-change-wins merge of whole Manifest bundles. */
+export function mergeIdeateBundles(
+  base: IdeateCloudBundle | null | undefined,
+  local: IdeateCloudBundle,
+  remote: IdeateCloudBundle,
+): IdeateCloudBundle {
+  const clock = { localAt: local.updatedAt, remoteAt: remote.updatedAt };
+  const out: IdeateCloudBundle = {
+    version: 1,
+    updatedAt:
+      Date.parse(local.updatedAt) > Date.parse(remote.updatedAt)
+        ? local.updatedAt
+        : remote.updatedAt,
+    ideate: null,
+    visionBoard: null,
+    reflectionQuestions: null,
+  };
+  for (const key of BUNDLE_SECTIONS) {
+    out[key] = mergeSection3(base?.[key], local[key], remote[key], clock);
+  }
+  return out;
+}
+
+/** Same Manifest content, ignoring the bundle timestamp. */
+function sameCloudContent(a: IdeateCloudBundle, b: IdeateCloudBundle): boolean {
+  const strip = (x: IdeateCloudBundle) => {
+    const s = stripBundleForCloud(x) as Rec;
+    const { updatedAt: _u, ...rest } = s;
+    void _u;
+    return stableJson(rest);
+  };
+  return strip(a) === strip(b);
 }
 
 function ideateBundleHasContent(bundle: IdeateCloudBundle): boolean {
@@ -400,6 +606,8 @@ function ideateBundleHasContent(bundle: IdeateCloudBundle): boolean {
   if ((story?.draft?.trim().length ?? 0) > 0) return true;
   if ((story?.versions?.length ?? 0) > 0) return true;
   if ((story?.chatIntake?.messages?.length ?? 0) > 0) return true;
+  const pins = bundle.homePins as { pins?: unknown[] } | null | undefined;
+  if ((pins?.pins?.length ?? 0) > 0) return true;
   return false;
 }
 
@@ -416,8 +624,14 @@ export function signedInIdeateMemoryHasContent(): boolean {
   }
 }
 
-/** Apply API payload to signed-in memory. Never schedules a push. */
-export function applyIdeateCloudBundle(bundle: IdeateCloudBundle): void {
+/**
+ * Replace signed-in memory with a bundle (cloud copy, merge result, or the
+ * IndexedDB snapshot). Never queues a push.
+ */
+export function applyIdeateCloudBundle(
+  bundle: IdeateCloudBundle,
+  opts?: { persist?: boolean },
+): void {
   withCloudPushSuppressed(() => {
     const ideate = withoutDemoIdeateStore(
       (bundle.ideate as IdeateStoreV2) ?? emptyIdeate(),
@@ -468,81 +682,152 @@ export function applyIdeateCloudBundle(bundle: IdeateCloudBundle): void {
         updatedAt: new Date().toISOString(),
       },
     );
-    const remoteStory =
-      normalizeManifestoStoryStore(bundle.story) ?? emptyManifestoStoryStore();
-    // Keep a newer/richer local draft (e.g. typed before pull, or HMR cache).
+    // Was: preferManifestoStoryStore(local, remote) — kept a "richer" local
+    // draft over the cloud. Conflicts are now resolved by the merge first.
     saveManifestoStoryStoreLocal(
-      preferManifestoStoryStore(loadManifestoStoryStore(), remoteStory),
+      normalizeManifestoStoryStore(bundle.story) ?? emptyManifestoStoryStore(),
     );
+    if (bundle.homePins != null) {
+      applyHomePinsStore(bundle.homePins);
+    }
   });
-  persistIdeateDeviceCache(bundle);
+  if (typeof bundle.updatedAt === "string") localEditedAt = bundle.updatedAt;
+  memoryReady = true;
+  if (opts?.persist !== false) persistIdeateSnapshot();
   notifyIdeateCloud();
 }
 
+function hasIdeateSession(): boolean {
+  return (
+    isSignedIn() &&
+    Boolean(getMedimadeApiBase()) &&
+    isMedimadeAccessJwtUsable(getMedimadeSessionJwt())
+  );
+}
+
+function emptyBundle(updatedAt: string): IdeateCloudBundle {
+  return {
+    version: 1,
+    updatedAt,
+    ideate: emptyIdeate(),
+    visionBoard: emptyVision(),
+    reflectionQuestions: { v: 1, questions: [] },
+    values: { v: 1, values: [] },
+    regrets: { v: 1, regrets: [] },
+    quotes: { v: 1, quotes: [] },
+    manifesto: { v: 1, text: "", updatedAt },
+    story: emptyManifestoStoryStore(),
+    homePins: { v: 1, pins: [] },
+  };
+}
+
+function sameSnapshot(a: IdeateCloudBundle, b: IdeateCloudBundle): boolean {
+  const { updatedAt: _a, ...ra } = a as Rec;
+  const { updatedAt: _b, ...rb } = b as Rec;
+  void _a;
+  void _b;
+  return stableJson(ra) === stableJson(rb);
+}
+
+let enqueueChain: Promise<void> = Promise.resolve();
+
+/** Snapshot → IndexedDB + replace the queued Manifest write (one row, latest wins). */
+function enqueueIdeateSnapshot(snap: IdeateCloudBundle): Promise<void> {
+  enqueueChain = enqueueChain
+    .then(async () => {
+      await syncCachePut(IDEATE_SNAPSHOT_KEY, snap);
+      await outboxPut(IDEATE_DOMAIN, "store", snap, snap.updatedAt);
+    })
+    .catch((e) => console.warn("[ideate] queue write failed", e));
+  return enqueueChain;
+}
+
 /**
- * GET cloud store and apply to memory. Never PUT.
- * Concurrent callers await the same in-flight GET (no cancel/discard race).
+ * Adopt a cloud copy. Unsent local edits are folded in (three-way, latest
+ * change wins); if the result differs from the cloud it is queued back.
+ *
+ * Never treat "no base yet" as "remote wins" — that dropped finished vision
+ * tiles (they already have CloudFront urls) whenever a pull raced a generate.
+ * Only advance the agreed base when this device has nothing left to push.
  */
-export async function pullIdeateStoreFromCloud(opts?: {
+async function reconcileWithRemote(
+  remote: IdeateCloudBundle,
+): Promise<IdeateCloudBundle> {
+  const base = await syncCacheGet<IdeateCloudBundle>(IDEATE_BASE_KEY);
+  const pending = (await outboxList()).some((r) => r.domain === IDEATE_DOMAIN);
+  const local = buildIdeateLocalSnapshot();
+  let next = mergeIdeateBundles(base, local, remote);
+  // Edits made while the GET was in flight sit on top.
+  const current = buildIdeateLocalSnapshot();
+  if (!sameSnapshot(current, local)) {
+    next = mergeIdeateBundles(local, current, next);
+  }
+  applyIdeateCloudBundle(next);
+  if (sameCloudContent(next, remote)) {
+    await syncCachePut(IDEATE_BASE_KEY, remote);
+    if (pending && sameSnapshot(buildIdeateLocalSnapshot(), next)) {
+      await outboxClearDomain(IDEATE_DOMAIN);
+    }
+  } else {
+    await enqueueIdeateSnapshot(buildIdeateLocalSnapshot());
+    void flushSyncOutbox();
+  }
+  return next;
+}
+
+/**
+ * Fetch the cloud copy and replace memory + the IndexedDB snapshot.
+ * Runs on app open and every Manifest screen load. Offline / failure keeps
+ * the device copy. Concurrent callers share one request.
+ */
+export async function pullIdeateStoreFromCloud(_opts?: {
   force?: boolean;
 }): Promise<{
   applied: boolean;
   empty: boolean;
 }> {
-  if (!isSignedIn() || !getMedimadeSessionJwt() || !getMedimadeApiBase()) {
-    return { applied: false, empty: true };
-  }
-  if (opts?.force) {
-    pulledThisSession = false;
-  }
-  if (pulledThisSession) {
+  if (!hasIdeateSession()) {
+    if (isSignedIn()) await hydrateIdeateFromDeviceCache();
     return { applied: false, empty: !signedInIdeateMemoryHasContent() };
   }
-  if (pullInFlight) {
-    return pullInFlight;
-  }
+  if (pullInFlight) return pullInFlight;
 
   pullInFlight = (async () => {
     try {
+      await hydrateIdeateFromDeviceCache();
+      if (isAppOffline()) {
+        return { applied: false, empty: !signedInIdeateMemoryHasContent() };
+      }
       const { store: remote, authenticated } = await fetchIdeateStoreRemote();
-
       if (!authenticated) {
-        // Session not accepted by API — leave memory alone, allow retry.
         return { applied: false, empty: false };
       }
-
-      markIdeateStorePulledThisSession();
-
       if (remote && typeof remote === "object") {
-        applyIdeateCloudBundle(remote);
-        return {
-          applied: true,
-          empty: !ideateBundleHasContent(remote),
-        };
+        const next = await reconcileWithRemote(remote);
+        markIdeateStorePulledThisSession();
+        return { applied: true, empty: !ideateBundleHasContent(next) };
       }
-
-      // Authenticated + null store = empty cloud. Never wipe non-empty local
-      // memory — that path previously destroyed working Ideate on a blip/empty GET.
+      markIdeateStorePulledThisSession();
+      const base = await syncCacheGet<IdeateCloudBundle>(IDEATE_BASE_KEY);
+      if (base) {
+        // Cloud emptied since we last agreed (e.g. Reset) — deletions win
+        // over untouched local rows.
+        const next = await reconcileWithRemote(
+          emptyBundle("1970-01-01T00:00:00.000Z"),
+        );
+        return { applied: true, empty: !ideateBundleHasContent(next) };
+      }
       if (signedInIdeateMemoryHasContent()) {
+        // Created on this device before it ever synced — upload it.
+        await enqueueIdeateSnapshot(buildIdeateLocalSnapshot());
+        void flushSyncOutbox();
         return { applied: false, empty: false };
       }
-
-      applyIdeateCloudBundle({
-        version: 1,
-        updatedAt: new Date().toISOString(),
-        ideate: emptyIdeate(),
-        visionBoard: emptyVision(),
-        reflectionQuestions: { v: 1, questions: [] },
-        values: { v: 1, values: [] },
-        regrets: { v: 1, regrets: [] },
-        quotes: { v: 1, quotes: [] },
-        manifesto: { v: 1, text: "", updatedAt: new Date().toISOString() },
-        story: emptyManifestoStoryStore(),
-      });
+      applyIdeateCloudBundle(emptyBundle(nowIso()));
       return { applied: true, empty: true };
     } catch (err) {
-      console.error("[ideate] cloud GET failed", err);
-      return { applied: false, empty: false };
+      console.warn("[ideate] cloud GET failed — showing device copy", err);
+      return { applied: false, empty: !signedInIdeateMemoryHasContent() };
     } finally {
       pullInFlight = null;
     }
@@ -551,40 +836,76 @@ export async function pullIdeateStoreFromCloud(opts?: {
   return pullInFlight;
 }
 
-/** Debounced PUT after a user edit. Never called from pull. */
-export function scheduleIdeateCloudPush(delayMs = 1200): void {
-  if (!isSignedIn() || !getMedimadeSessionJwt() || !getMedimadeApiBase()) return;
-  if (!pulledThisSession) return;
-  if (suppressCloudPushDepth > 0) return;
-  if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    pushTimer = null;
-    void flushIdeateCloudNow().catch(() => {
-      /* offline */
-    });
-  }, delayMs);
+/** Outbox sender: re-fetch, merge, PUT, then fold any cloud changes into memory. */
+async function sendIdeateRow(row: SyncOutboxRow): Promise<void> {
+  if (!hasIdeateSession()) throw new Error("No usable session");
+  await hydrateIdeateFromDeviceCache();
+  const payload = row.payload as IdeateCloudBundle;
+  const local =
+    signedInIdeateMemoryHasContent() || !ideateBundleHasContent(payload)
+      ? buildIdeateLocalSnapshot()
+      : payload;
+  const { store: remote, authenticated } = await fetchIdeateStoreRemote();
+  if (!authenticated) throw new Error("Session not accepted");
+  const base = await syncCacheGet<IdeateCloudBundle>(IDEATE_BASE_KEY);
+  const merged = remote ? mergeIdeateBundles(base, local, remote) : local;
+  const outgoing = stripBundleForCloud({ ...merged, updatedAt: nowIso() });
+
+  let saved: IdeateCloudBundle | null = remote;
+  if (!remote || !sameCloudContent(outgoing, remote)) {
+    if (!ideateBundleHasContent(outgoing)) {
+      // Server refuses empty-over-content; nothing more this row can do.
+      if (remote) await syncCachePut(IDEATE_BASE_KEY, remote);
+    } else {
+      saved = (await putIdeateStoreRemote(outgoing)) ?? outgoing;
+    }
+  }
+  if (saved) await syncCachePut(IDEATE_BASE_KEY, saved);
+  markIdeateStorePulledThisSession();
+
+  const current = buildIdeateLocalSnapshot();
+  const next = sameSnapshot(current, local)
+    ? merged
+    : mergeIdeateBundles(local, current, merged);
+  if (!sameSnapshot(next, current)) applyIdeateCloudBundle(next);
 }
 
-/** Immediate PUT after a user edit (e.g. vision upload finished). */
-export async function flushIdeateCloudNow(): Promise<void> {
-  if (!isSignedIn() || !getMedimadeSessionJwt() || !getMedimadeApiBase()) return;
-  if (!pulledThisSession) return;
+registerSyncDomain(IDEATE_DOMAIN, sendIdeateRow);
+
+function queueIdeateEdit(): Promise<void> {
+  localEditedAt = nowIso();
+  return enqueueIdeateSnapshot(buildIdeateLocalSnapshot());
+}
+
+/**
+ * After a user edit: save to IndexedDB + queue now; send after `delayMs`
+ * (rapid edits). Use `flushIdeateCloudNow` for discrete changes.
+ */
+export function scheduleIdeateCloudPush(delayMs = IDEATE_DEBOUNCE_MS): void {
+  if (!isSignedIn()) return;
   if (suppressCloudPushDepth > 0) return;
-  if (pushTimer) {
-    clearTimeout(pushTimer);
-    pushTimer = null;
-  }
-  if (pushInFlight) {
-    await pushInFlight;
-  }
-  const bundle = buildIdeateCloudBundle();
-  if (!ideateBundleHasContent(bundle)) {
+  if (!memoryReady) {
+    void hydrateIdeateFromDeviceCache().then(() =>
+      scheduleIdeateCloudPush(delayMs),
+    );
     return;
   }
-  pushInFlight = putIdeateStoreRemote(bundle).finally(() => {
-    pushInFlight = null;
-  });
-  await pushInFlight;
+  void queueIdeateEdit().then(() => scheduleSyncFlush(delayMs));
+}
+
+/** Discrete change (delete, Tracker tick, vision move/upload): send now. */
+export async function flushIdeateCloudNow(): Promise<void> {
+  if (!isSignedIn()) return;
+  if (suppressCloudPushDepth > 0) return;
+  if (!memoryReady) await hydrateIdeateFromDeviceCache();
+  await queueIdeateEdit();
+  await flushSyncOutbox();
+}
+
+/** Leaving a Manifest screen: send anything still waiting on the debounce. */
+export function flushIdeatePendingNow(): Promise<void> {
+  if (!isSignedIn()) return Promise.resolve();
+  return enqueueChain.then(() => flushSyncOutbox());
 }
 
 /** @deprecated No-op — localStorage backup sync removed. */

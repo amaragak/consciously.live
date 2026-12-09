@@ -27,10 +27,30 @@ import {
   peekLibraryMeditationsCache,
 } from "@/lib/library-list-cache";
 import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
-import { formatDuration } from "@/components/library-meditation-card";
+import { formatLibraryMeditationDuration } from "@/components/library-meditation-card";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
+/* Was: loose DashboardAffirmationsCard under sections (consciously-home-dashboard → inside Manifest).
 import { DashboardAffirmationsCard } from "@/components/plan/daily-affirmations-card";
+*/
+import { AffirmationsNarrateRow } from "@/components/plan/affirmations-narrate-row";
 import { GetSetUpPanel } from "@/components/get-set-up-panel";
+import { HomePinsPanel } from "@/components/home-pins-panel";
+import { JournalNewTypeSheet } from "@/components/journal-new-type-sheet";
+import { CoverImage } from "@/components/cover-image";
+/* Was: coloured featured Heal boxes (consciously-home-sections-v2 → overview rows).
+import {
+  healItemHeroBase,
+  healItemHeroGradient,
+} from "@/lib/heal-item-colors";
+*/
+import { HealItemTypeCircle } from "@/components/heal/heal-bits";
+import { itemEyebrow } from "@/lib/heal-deeper";
+import {
+  boardVisionItems,
+  visionPickOrder,
+} from "@/lib/ideate-vision-board";
+import type { JournalWritingType } from "@/lib/journal-storage";
+import { useNavigate } from "react-router-dom";
 import {
   OverviewHeroCreamSheet,
   OverviewHeroFullBleed,
@@ -71,7 +91,9 @@ import {
 } from "@/lib/life-area-doing";
 import { timeOfDayGreeting } from "@/lib/time-of-day-greeting";
 import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
+/* Was: values chips on Home Manifest (consciously-home-dashboard — removed).
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
+*/
 import {
   loadIdeateVisionBoardStore,
   type VisionBoardItem,
@@ -83,23 +105,33 @@ import {
   resolveNarratedStoryPlacement,
   isLibraryStoryItem,
 } from "@/lib/manifesto-story-placement";
+/* Was: DashboardStoryManifestRow dark compact card (consciously-home-dashboard → Listen row).
 import { DashboardStoryManifestRow } from "@/components/dashboard-story-slot";
+*/
 import {
   readFocusSessionPrefs,
   readFocusTasksList,
+  /* Was: readSessionsCompletedToday under Focus timer box (home-sections-v2).
   readSessionsCompletedToday,
+  */
   writeFocusTasksList,
   type FocusTaskItem,
 } from "@/lib/focus-timer-storage";
 import { newFocusTaskId, writeIdeateDoneFromFocus } from "@/lib/focus-ideate-link";
 import {
   activeHealItems,
+  /* Was: currentView for featured Heal card blurb (home-sections-v2).
   currentView,
+  */
   loadHealStore,
   type HealItem,
+  /* Was: HealStoreV1 for featured card (home-sections-v2).
   type HealStoreV1,
+  */
 } from "@/lib/heal-store";
+/* Was: healTypeLabel on featured Heal cards (home-sections-v2 → itemEyebrow).
 import { healTypeLabel } from "@/lib/heal-copy";
+*/
 import { healItemHref, lifeAreaHref } from "@/lib/entity-href";
 import {
   /* Was: lifeAreaCardGradient — light pastel fills (consciously-lifeareas-dark-palette). */
@@ -211,38 +243,11 @@ function focusGoalChip(
 }
 */
 
+/* Was: waveform on dark READY WHEN YOU ARE box (consciously-home-sections-v2).
 function Waveform({ compact = false }: { compact?: boolean }) {
-  const heights = compact
-    ? [
-        8, 14, 10, 18, 12, 20, 9, 8, 14, 10, 18, 12, 20, 9, 8, 14, 10, 18, 12,
-        20, 9, 8, 14, 10, 18, 12, 20, 9, 8, 14,
-      ]
-    : [
-        8, 16, 22, 12, 26, 18, 24, 10, 20, 26, 14, 22, 8, 18, 24, 12, 20, 16, 26,
-        10, 22, 14, 20, 24, 12, 18, 22, 8, 16, 20, 12, 24, 14, 18, 22, 10, 20, 16,
-        24, 12,
-      ];
-  return (
-    <div
-      className={`flex items-center gap-[3px] ${compact ? "h-[22px]" : "h-[26px]"}`}
-      aria-hidden
-    >
-      {heights.map((h, i) => (
-        <i
-          key={i}
-          className={`block rounded-sm ${
-            compact ? "w-[3px]" : "w-1"
-          } ${
-            i < 5
-              ? "bg-gold"
-              : "bg-[color-mix(in_srgb,var(--background)_22%,transparent)]"
-          }`}
-          style={{ height: h }}
-        />
-      ))}
-    </div>
-  );
+  …
 }
+*/
 
 /** Signed-in home — personal dashboard. */
 function visibleLibraryItems(
@@ -264,9 +269,13 @@ export function WelcomeDashboard() {
     loadIdeateStore(),
   );
   const [manifesto, setManifesto] = useState("");
+  /* Was: values chips on Home (consciously-home-dashboard).
   const [values, setValues] = useState<string[]>([]);
+  */
   const [visionItems, setVisionItems] = useState<VisionBoardItem[]>([]);
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [journalTypeSheetOpen, setJournalTypeSheetOpen] = useState(false);
+  const navigate = useNavigate();
   const cachedLibrary = peekLibraryMeditationsCache();
   const [meditations, setMeditations] = useState<LibraryMeditationItem[]>(() =>
     cachedLibrary ? visibleLibraryItems(cachedLibrary) : [],
@@ -298,12 +307,8 @@ export function WelcomeDashboard() {
       setDreams(byUpdated);
       setIdeateStore(store);
       setManifesto(loadIdeateManifestoStore().text.trim());
-      setValues(
-        loadIdeateValuesStore()
-          .values.map((v) => v.text.trim())
-          .filter(Boolean),
-      );
-      setVisionItems(loadIdeateVisionBoardStore().items.slice(0, 4));
+      /* Was: setValues(loadIdeateValuesStore()…) — Home chips removed. */
+      setVisionItems(loadIdeateVisionBoardStore().items);
     };
     syncIdeate();
     const unsub = subscribeIdeateCloud(syncIdeate);
@@ -419,11 +424,13 @@ export function WelcomeDashboard() {
     () => resolveNarratedStoryPlacement(meditations),
     [meditations],
   );
+  /* Was: storyFirstName for DashboardStoryManifestRow.
   const storyFirstName =
     firstNameFromAccount(
       getMedimadeSessionDisplayName(),
       getMedimadeSessionEmail(),
     ) || name;
+  */
 
   const unplayedReady = useMemo(
     () => pickUnplayedNewMeditation(meditations),
@@ -457,8 +464,15 @@ export function WelcomeDashboard() {
   /* Was: sand tint map by creation order — cards now use dream.colorId.
   const lifeAreaTint = useMemo(() => { … }, [dreams]);
   */
+  /* Was: showManifestStoryRow when story also in Ready slot.
   const showManifestStoryRow =
     Boolean(storyPlacement) && topSlotKind !== "story";
+  */
+
+  const visionThumbs = useMemo(
+    () => visionPickOrder(boardVisionItems(visionItems)).slice(0, 3),
+    [visionItems],
+  );
 
   function playReady() {
     if (!ready) return;
@@ -473,24 +487,31 @@ export function WelcomeDashboard() {
   const [todayStats, setTodayStats] = useState({ partialStreak: 0, doneCount: 0, totalCount: 4 });
   const [focusTasks, setFocusTasks] = useState<FocusTaskItem[]>([]);
   const [focusDraft, setFocusDraft] = useState("");
+  const [focusAddOpen, setFocusAddOpen] = useState(false);
+  /* Was: healStore for featured card “good” blurb (home-sections-v2).
   const [healStore, setHealStore] = useState<HealStoreV1 | null>(null);
+  */
   const [healItems, setHealItems] = useState<HealItem[]>([]);
 
   useEffect(() => {
     setFocusTasks(readFocusTasksList());
     const store = loadHealStore();
-    setHealStore(store);
+    /* setHealStore(store); */
     setHealItems(activeHealItems(store));
   }, []);
 
-  const focusTodo = focusTasks.filter((task) => !task.done);
+  const focusDoneCount = focusTasks.filter((task) => task.done).length;
+  const focusTotalCount = focusTasks.length;
   const focusMinutes = readFocusSessionPrefs().focusMinutes;
+  /* Was: sessionsToday under the 25:00 timer box (home-sections-v2).
   const sessionsToday = readSessionsCompletedToday();
+  */
 
   function addFocusGoal() {
     const text = focusDraft.trim();
     if (!text) {
       document.getElementById("dashboard-focus-add")?.focus();
+      setFocusAddOpen(true);
       return;
     }
     const next = [
@@ -501,6 +522,7 @@ export function WelcomeDashboard() {
     writeFocusTasksList(next);
     setFocusTasks(next);
     setFocusDraft("");
+    setFocusAddOpen(false);
   }
 
   function tickFocusGoal(id: string) {
@@ -608,70 +630,103 @@ export function WelcomeDashboard() {
       </OverviewHeroFullBleed>
 
       <OverviewHeroCreamSheet>
+      <HomePinsPanel meditations={meditations} />
       <GetSetUpPanel />
       <MostlySetUpSheet />
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {/* Order: Meditate → Journal → Manifest → Heal → Focus (consciously-home-dashboard). */}
+      <div className="flex flex-col gap-5">
         <DashCard
           label="Meditate"
           action={<OutlineGo href="/meditate/library/creations" label={`Library · ${libraryReady ? meditations.length : "…"}`} short="Open" />}
         >
-          <h2 className="font-display text-[22px] leading-[1.2] text-foreground md:text-[26px]">What do you need right now?</h2>
-          {ready ? (
-            <button type="button" onClick={playReady} className="flex w-full cursor-pointer items-center gap-3.5 rounded-[14px] bg-[#0F1B2D] px-4 py-3.5 text-left text-[#F3EDE2]">
-              <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-[#AFC2DC] text-on-accent" style={PRIMARY_ACCENT_FILL_STYLE}>
-                <PlayMark />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[#D9B87C]">Ready when you are</span>
-                <span className="mt-0.5 block truncate font-display text-[19px] leading-tight">{ready.title?.trim() || "Untitled"}</span>
-                <span className="mt-0.5 block text-[12px] text-[rgba(243,237,226,0.6)]">
-                  {formatDuration(ready.durationSeconds)}
-                  {provenanceLine(ready) ? ` · ${provenanceLine(ready)}` : ""}
-                </span>
-              </span>
-              <span className="hidden shrink-0 md:block">
-                <Waveform compact />
-              </span>
-            </button>
-          ) : !libraryReady ? (
-            <>
-            {/* <p className="text-[14px] text-muted">Loading your library…</p> */}
+          {/* Was: dark READY WHEN YOU ARE box + bordered meditation cards
+              (consciously-home-sections-v2 → flat divider rows). */}
+          {!libraryReady ? (
             <span className="mm-placeholder block h-4 w-40 rounded-md" />
-            </>
-          ) : meditations.length === 0 ? (
+          ) : !ready && meditations.length === 0 ? (
             <p className="text-[14px] text-muted">Your first meditation is one prompt away</p>
-          ) : null}
-          {recentMeditations.map((item) => {
-            const voice = item.speakerName?.trim();
-            const duration = formatDuration(item.durationSeconds);
-            const meta = [voice, duration !== "—" ? duration : ""].filter(Boolean).join(" · ");
-            return (
-              <button
-                key={item.s3Key}
-                type="button"
-                onClick={() => playItem(item)}
-                className="flex w-full cursor-pointer items-center gap-3 rounded-[14px] border border-border bg-card p-2 text-left"
-              >
-                <span className="relative size-[52px] shrink-0 overflow-hidden rounded-[10px] bg-[linear-gradient(135deg,#E9C890,#7F93AE)]">
-                  {item.coverImageUrl ? (
-                    <img src={item.coverImageUrl} alt="" className="h-full w-full object-cover" />
-                  ) : null}
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="inline-flex size-[26px] items-center justify-center rounded-full bg-white/90 text-[#0F1B2D]">
-                      <PlayMark small />
+          ) : (
+            <div className="flex flex-col divide-y divide-border">
+              {ready ? (
+                <button
+                  type="button"
+                  onClick={playReady}
+                  className="flex w-full cursor-pointer items-center gap-3 py-3 text-left first:pt-0"
+                >
+                  <span className="relative size-[52px] shrink-0 overflow-hidden rounded-[10px] bg-[linear-gradient(135deg,#E9C890,#7F93AE)]">
+                    {ready.coverImageUrl ? (
+                      <img src={ready.coverImageUrl} alt="" className="h-full w-full object-cover" />
+                    ) : null}
+                    <span className="absolute inset-0 flex items-center justify-center">
+                      <span className="inline-flex size-[26px] items-center justify-center rounded-full bg-white/90 text-[#0F1B2D]">
+                        <PlayMark small />
+                      </span>
                     </span>
                   </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-display text-[16px] text-foreground">{item.title?.trim() || "Untitled"}</span>
-                  {meta ? <span className="mt-0.5 block truncate text-[12px] text-muted">{meta}</span> : null}
-                </span>
-              </button>
-            );
-          })}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[10.5px] font-semibold uppercase tracking-[1.4px] text-accent-strong">
+                      Ready when you are
+                    </span>
+                    <span className="mt-0.5 block line-clamp-2 font-display text-[16px] leading-tight text-foreground">
+                      {ready.title?.trim() || "Untitled"}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[12px] text-muted">
+                      {[
+                        ready.speakerName?.trim(),
+                        formatLibraryMeditationDuration(ready) !== "—"
+                          ? formatLibraryMeditationDuration(ready)
+                          : "",
+                        provenanceLine(ready),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                </button>
+              ) : null}
+              {recentMeditations.map((item) => {
+                const voice = item.speakerName?.trim();
+                const duration = formatLibraryMeditationDuration(item);
+                const meta = [voice, duration !== "—" ? duration : ""].filter(Boolean).join(" · ");
+                return (
+                  <button
+                    key={item.s3Key}
+                    type="button"
+                    onClick={() => playItem(item)}
+                    className="flex w-full cursor-pointer items-center gap-3 py-3 text-left"
+                  >
+                    <span className="relative size-[52px] shrink-0 overflow-hidden rounded-[10px] bg-[linear-gradient(135deg,#E9C890,#7F93AE)]">
+                      {item.coverImageUrl ? (
+                        <img src={item.coverImageUrl} alt="" className="h-full w-full object-cover" />
+                      ) : null}
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="inline-flex size-[26px] items-center justify-center rounded-full bg-white/90 text-[#0F1B2D]">
+                          <PlayMark small />
+                        </span>
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block line-clamp-2 font-display text-[16px] leading-tight text-foreground">
+                        {item.title?.trim() || "Untitled"}
+                      </span>
+                      {meta ? (
+                        <span className="mt-0.5 block truncate text-[12px] text-muted">{meta}</span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="mt-auto flex flex-wrap gap-2 pt-1">
             <MistLink href="/meditate/create">Create meditation</MistLink>
+            <Link
+              href="/meditate/library/creations"
+              className="inline-flex h-[38px] items-center rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground"
+            >
+              Library
+            </Link>
           </div>
         </DashCard>
 
@@ -679,23 +734,23 @@ export function WelcomeDashboard() {
           label="Journal"
           action={<OutlineGo href="/journal/entries" label={`All entries · ${journalEntries.length}`} short="Open" />}
         >
-          <h2 className="font-display text-[22px] leading-[1.2] text-foreground md:text-[26px]">How are you, really?</h2>
+          {/* Was: bordered journal entry cards (consciously-home-sections-v2 → flat rows). */}
           {recentJournal.length === 0 ? (
             <p className="text-[14px] text-muted">Write your first entry</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col divide-y divide-border">
               {recentJournal.map((entry) => {
                 const when = journalDateParts(entry.updatedAt || entry.createdAt);
                 const excerpt = stripHtmlToText(entry.contentHtml).replace(/\s+/g, " ").trim();
-                const chips = journalDashChips(entry);
                 return (
                   <li key={entry.id}>
                     <Link
                       href={journalEntryHref(entry)}
-                      className="flex gap-3 rounded-[14px] border border-border bg-card px-3 py-2.5"
+                      className="flex gap-3 py-3 first:pt-0"
                     >
                       {when ? (
-                        <span className="flex w-11 shrink-0 flex-col items-center justify-center rounded-[10px] border border-[#E6D3AE] bg-[#F6EEDD] py-1.5">
+                        <span className="flex w-11 shrink-0 flex-col items-center justify-center rounded-[10px] bg-[#F6EEDD] py-1.5">
+                          {/* Was: border border-[#E6D3AE] on date tile (home-sections-v2). */}
                           <span className="font-display text-[20px] leading-none text-foreground">{when.day}</span>
                           <span className="text-[10px] font-semibold uppercase tracking-[1px] text-[#8A6424]">{when.month}</span>
                         </span>
@@ -703,17 +758,11 @@ export function WelcomeDashboard() {
                       <span className="min-w-0 flex-1">
                         <JournalEntryListTitle
                           entry={entry}
-                          className="block truncate text-[14.5px] font-semibold text-foreground"
+                          className="block line-clamp-2 text-[14.5px] font-semibold leading-snug text-foreground"
                         />
-                        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
-                            {chips.map((chip) => (
-                              <span key={chip.kind} className="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E6D3AE] bg-[#F6EEDD] px-2 text-[11.5px] font-semibold text-[#8A6424]">
-                                <JournalKindIcon kind={chip.kind} />
-                                {chip.label}
-                              </span>
-                            ))}
-                            <span className="min-w-0 flex-1 truncate text-[13px] text-[#4A4652]">{excerpt || "Empty entry"}</span>
-                          </span>
+                        <span className="mt-0.5 block truncate text-[13px] text-muted">
+                          {excerpt || "Empty entry"}
+                        </span>
                       </span>
                     </Link>
                   </li>
@@ -722,134 +771,160 @@ export function WelcomeDashboard() {
             </ul>
           )}
           <div className="mt-auto flex flex-wrap gap-2 pt-1">
-            <MistLink href="/journal/entries?new=1">New entry</MistLink>
-            <OutlineGo href="/journal/gratitudes?new=1" label="Add a gratitude" plain />
+            <button
+              type="button"
+              onClick={() => setJournalTypeSheetOpen(true)}
+              className="inline-flex h-[38px] items-center gap-2 rounded-full border border-[#AFC2DC] px-5 text-[14px] font-semibold text-on-accent"
+              style={PRIMARY_ACCENT_FILL_STYLE}
+            >
+              <PlusMark />
+              New entry
+            </button>
+            <Link
+              href="/journal/entries"
+              className="inline-flex h-[38px] items-center rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground"
+            >
+              All entries
+            </Link>
           </div>
         </DashCard>
 
         <DashCard
           label="Manifest"
-          className="md:col-span-2"
           action={<OutlineGo href="/manifest" label="Open Manifest" short="Open" />}
         >
-          {/* Order: story → VB → life areas → values → actions
-              (consciously-lifearea-colours-heal-guides-v2). Statement stays in Today hero. */}
-          <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-[13px] text-muted">Your story</span>
-            {storyPlacement ? (
-              <DashboardStoryManifestRow placement={storyPlacement} firstName={storyFirstName} onPlay={playStory} compact />
-            ) : (
-              <Link href="/manifest/story" className="text-[14px] font-medium text-accent-link">Write your story →</Link>
-            )}
-          </div>
-          <div className="flex min-w-0 flex-col gap-2">
-            <span className="text-[13px] text-muted">Your vision board</span>
-            {visionItems.length === 0 ? (
-              <Link href="/manifest/vision-board" className="text-[14px] font-medium text-accent-link">Start your vision board →</Link>
-            ) : (
-              <SwipeRow className="-mr-5 flex gap-2.5 overflow-x-auto pr-5 md:mr-0 md:grid md:grid-cols-4 md:overflow-visible md:pr-0">
-                {visionItems.map((item) => (
-                  <Link key={item.id} href="/manifest/vision-board" className="h-[90px] w-[120px] shrink-0 overflow-hidden rounded-xl md:h-[86px] md:w-auto" style={{ background: item.color || "var(--accent-soft)" }}>
-                    {item.imageUrl ? <img src={item.imageUrl} alt={item.label || ""} className="h-full w-full object-cover" /> : null}
-                  </Link>
-                ))}
-              </SwipeRow>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] text-muted">Your life areas</span>
-            {lifeAreas.length === 0 ? (
-              <Link href="/manifest?new=1" className="text-[14px] font-medium text-accent-link">Map your life areas →</Link>
-            ) : (
-              <SwipeRow className={`-mr-5 flex gap-3 overflow-x-auto pb-1 pr-5 md:mr-0 md:pr-0 ${lifeAreas.length <= 4 ? "md:overflow-visible" : ""}`}>
-                  {lifeAreas.map((row) => {
-                    const pct = row.total > 0 ? Math.round((row.done / row.total) * 100) : 0;
-                    const token = lifeAreaColorToken(row.dream.colorId);
-                    const Icon = lifeAreaIconComponent(row.dream.iconId);
-                    return (
-                      <Link
-                        key={row.dream.id}
-                        href={lifeAreaHref(row.dream)}
-                        className={`relative flex w-[170px] shrink-0 flex-col gap-1.5 overflow-hidden rounded-[14px] border border-border bg-card px-3.5 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] ${lifeAreas.length <= 4 ? "md:w-auto md:min-w-0 md:flex-1" : "md:w-[220px]"}`}
-                        /* Was: style={{ background: lifeAreaCardGradient(row.dream.colorId) }} */
-                      >
-                        <span className="relative z-[1] flex items-center gap-2">
-                          <span
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white"
-                            style={{ backgroundColor: token.deep }}
-                            aria-hidden
-                          >
-                            <Icon className="size-3.5" strokeWidth={2} />
-                          </span>
-                          <span className="font-display text-[17px] text-foreground md:text-[18px]">{row.dream.title.trim() || "Untitled"}</span>
-                        </span>
-                        {row.doingTitle ? (
-                          <span className="relative z-[1] line-clamp-2 text-[12.5px] text-foreground">
-                            <span className="font-semibold">Doing:</span>{" "}
-                            <span className="text-muted">{row.doingTitle}</span>
-                          </span>
-                        ) : (
-                          <span className="relative z-[1] text-[12.5px] text-muted">
-                            Choose what you&apos;re on
-                          </span>
-                        )}
-                        <span className="relative z-[1] mt-auto h-1 overflow-hidden rounded-full bg-[rgba(15,27,45,0.12)]">
-                          <span className="block h-1 rounded-full" style={{ width: `${pct}%`, background: token.deep }} />
-                        </span>
-                        <span className="relative z-[1] text-[11.5px] text-muted">{row.done} of {row.total}</span>
-                      </Link>
-                    );
-                  })}
-              </SwipeRow>
-            )}
-          </div>
-          {values.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-[13px] text-muted">Your values</span>
-              <div className="flex flex-wrap gap-1.5">
-                {values.slice(0, 8).map((value) => (
-                  <span key={value} className="rounded-full border border-[#E6D3AE] bg-[#F6EEDD] px-[13px] py-[7px] text-[13.5px] text-foreground">{value}</span>
-                ))}
-              </div>
+          <div className="flex flex-col divide-y divide-border">
+            <div className="pb-3">
+              <AffirmationsNarrateRow borderless />
             </div>
-          ) : null}
-          <div className="mt-auto flex flex-wrap gap-2 pt-1">
-            <MistLink href="/manifest/tracker?add=1">Add a goal</MistLink>
-            <OutlineGo href="/manifest/vision-board?add=1" label="Add to vision board" plain />
+            <div className="relative flex items-center gap-3 py-3">
+              <Link href="/manifest/story" className="absolute inset-0 z-0" aria-label="Your story" />
+              <span className="relative z-[1] min-w-0 flex-1 text-[15px] font-semibold text-foreground pointer-events-none">
+                Your story
+              </span>
+              {storyPlacement ? (
+                <button
+                  type="button"
+                  className="accent-fill-gradient relative z-[1] inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-on-accent"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    playStory();
+                  }}
+                >
+                  <PlayMark small />
+                  Listen
+                </button>
+              ) : (
+                <span className="relative z-[1] text-[13px] text-muted">Write it</span>
+              )}
+              <SelectChevron direction="right" className="relative z-[1] shrink-0" />
+            </div>
+            <div className="flex flex-col gap-3 py-3">
+              {visionThumbs.length > 0 ? (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {visionThumbs.map((item) => (
+                    <Link
+                      key={item.id}
+                      href="/manifest/vision-board"
+                      className="relative aspect-square overflow-hidden rounded-[10px]"
+                      style={{ background: item.color || "var(--accent-soft)" }}
+                    >
+                      {item.imageUrl ? (
+                        <CoverImage
+                          src={item.imageUrl}
+                          className="absolute inset-0 h-full w-full"
+                        />
+                      ) : null}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+              <Link
+                href="/manifest/vision-board"
+                className="flex items-center gap-2"
+              >
+                <span className="min-w-0 flex-1 text-[14px] font-semibold text-foreground">
+                  Open vision board
+                </span>
+                <span className="shrink-0 text-[13px] text-muted">
+                  {visionItems.length === 1
+                    ? "1 picture"
+                    : `${visionItems.length} pictures`}
+                </span>
+                <SelectChevron direction="right" className="shrink-0" />
+              </Link>
+            </div>
+            <div className="flex flex-col gap-1 pt-3">
+              {lifeAreas.length === 0 ? (
+                <Link href="/manifest?new=1" className="text-[14px] font-medium text-accent-link">
+                  Map your life areas →
+                </Link>
+              ) : (
+                lifeAreas.map((row) => {
+                  const token = lifeAreaColorToken(row.dream.colorId);
+                  const Icon = lifeAreaIconComponent(row.dream.iconId);
+                  return (
+                    <Link
+                      key={row.dream.id}
+                      href={lifeAreaHref(row.dream)}
+                      className="flex items-center gap-3 rounded-[12px] py-2"
+                    >
+                      <span
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-white"
+                        style={{ backgroundColor: token.deep }}
+                        aria-hidden
+                      >
+                        <Icon className="size-3.5" strokeWidth={2} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-display text-[17px] text-foreground">
+                          {row.dream.title.trim() || "Untitled"}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[13px] text-muted">
+                          {row.doingTitle
+                            ? `Doing: ${row.doingTitle}`
+                            : "Choose what you're on"}
+                        </span>
+                      </span>
+                      <SelectChevron direction="right" className="shrink-0" />
+                    </Link>
+                  );
+                })
+              )}
+            </div>
           </div>
+          {/* Was: values chips, 0 of 0 tiles, Add a goal / Add to vision board, side-scrollers. */}
         </DashCard>
 
         <DashCard
           label="Heal"
           action={<OutlineGo href="/heal" label={`What you’re carrying · ${healItems.length}`} short={`Carrying · ${healItems.length}`} />}
         >
-          <h2 className="font-display text-[22px] leading-[1.2] text-foreground md:text-[26px]">What’s weighing on you?</h2>
+          {/* Was: large coloured Heal boxes (consciously-home-sections-v2 →
+              overview-style flat rows, max 2). */}
           {healItems.length === 0 ? (
             <p className="text-[14px] text-muted">Nothing here yet. A breakup, a pattern, a thought you can’t shake.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {healItems.slice(0, 2).map((item, index) => {
-                const good = healStore ? currentView(healStore, item.id, "good") : null;
-                const since = healSinceMonth(item.since || item.createdAt);
-                return (
-                  <li key={item.id} className={index === 1 ? "hidden md:block" : ""}>
-                    <Link href={healItemHref(item)} className="relative flex flex-col gap-2 overflow-hidden rounded-[14px] bg-[#0F1B2D] px-4 py-3.5">
-                      <span className="navy-paisley-plate" aria-hidden />
-                      <span className="relative text-[10.5px] font-semibold uppercase tracking-[1.4px] text-[rgba(243,237,226,0.55)]">
-                        {healTypeLabel(item.type)}
-                        {since ? ` · Since ${since}` : ""}
+            <ul className="flex flex-col divide-y divide-border">
+              {healItems.slice(0, 2).map((item) => (
+                <li key={item.id}>
+                  <Link href={healItemHref(item)} className="flex flex-col gap-2.5 py-3 first:pt-0">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-strong">
+                        {itemEyebrow(item)}
                       </span>
-                      <span className="relative font-display text-[20px] leading-tight text-[#F3EDE2]">{item.title}</span>
-                      {good?.text ? (
-                        <span className="relative flex items-start gap-2 text-[13.5px] leading-[1.45] text-[#F3EDE2]">
-                          <SunMark />
-                          <span className="line-clamp-3">{good.text}</span>
-                        </span>
-                      ) : null}
-                    </Link>
-                  </li>
-                );
-              })}
+                      <SelectChevron direction="right" className="shrink-0" />
+                    </span>
+                    <span className="flex items-center gap-3">
+                      <HealItemTypeCircle item={item} size={40} iconSize={17} />
+                      <span className="min-w-0 flex-1 font-display text-[20px] leading-tight text-foreground">
+                        {item.title}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
           <div className="mt-auto flex flex-wrap gap-2 pt-1">
@@ -861,65 +936,125 @@ export function WelcomeDashboard() {
           label="Focus"
           action={<OutlineGo href="/focus" label="Open Focus" short="Open" />}
         >
-          <h2 className="font-display text-[22px] leading-[1.2] text-foreground md:text-[26px]">Today’s goals</h2>
-          {focusTodo.length === 0 ? (
-            <p className="text-[14px] text-muted">Nothing to do yet.</p>
+          {/* Was: 25:00 timer box + always-visible “Add a goal” field
+              (consciously-home-sections-v2 → goals header + tick rows + buttons). */}
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[15px] font-semibold text-foreground">Today&apos;s goals</span>
+            <span className="text-[13px] text-muted">
+              {focusDoneCount} of {focusTotalCount} done
+            </span>
+          </div>
+          {focusTotalCount === 0 ? (
+            <p className="mt-2 text-[14px] text-muted">No goals for today yet</p>
           ) : (
-            <ul>
-              {focusTodo.slice(0, 3).map((task) => (
-                <li key={task.id} className="flex items-center gap-2.5 border-t border-border py-2 first:border-0">
+            <ul className="mt-1 flex flex-col divide-y divide-border">
+              {focusTasks.map((task) => (
+                <li key={task.id} className="flex items-center gap-2.5 py-2.5">
                   <button
                     type="button"
-                    aria-label={`Tick ${task.text}`}
+                    aria-label={task.done ? `Untick ${task.text}` : `Tick ${task.text}`}
                     onClick={() => tickFocusGoal(task.id)}
-                    className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-[#E6DDCB] bg-white"
-                  />
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{task.text}</span>
-                  {task.lifeAreaTitle ? (
-                    <span className="inline-block h-5 max-w-[45%] shrink-0 truncate rounded-md bg-[#F6EEDD] px-[7px] text-[10.5px] font-bold uppercase leading-5 tracking-[0.8px] text-[#8A6424]">{task.lifeAreaTitle}</span>
-                  ) : null}
+                    className={
+                      task.done
+                        ? "inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full bg-success text-white"
+                        : "inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-[#E6DDCB] bg-white"
+                    }
+                  >
+                    {task.done ? <CheckMark /> : null}
+                  </button>
+                  <span
+                    className={
+                      task.done
+                        ? "min-w-0 flex-1 truncate text-[14px] text-muted line-through"
+                        : "min-w-0 flex-1 truncate text-[14px] text-foreground"
+                    }
+                  >
+                    {task.text}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
+          {/*
           <div className="flex items-center gap-3 rounded-[14px] border border-[#E6D3AE] bg-[#F6EEDD] px-3.5 py-3">
-            <span className="font-display text-[26px] tabular-nums leading-none text-foreground">{String(focusMinutes).padStart(2, "0")}:00</span>
-            <span className="min-w-0 flex-1 text-[13px] text-[#4A4652]">
-              {focusTodo.length === 1 ? "1 to do" : `${focusTodo.length} to do`}
-              <span className="hidden md:inline">
-                {" · "}
-                {sessionsToday === 1 ? "1 session done today" : `${sessionsToday} sessions done today`}
-              </span>
-            </span>
-            <Link href="/focus?autoStart=1" className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground">
-              <PlayMark />
-              Start
-            </Link>
+            <span className="font-display text-[26px] tabular-nums …">{focusMinutes}:00</span>
+            …
+            <Link href="/focus?autoStart=1">Start</Link>
           </div>
-          <form
-            className="mt-auto flex flex-wrap items-center gap-2 pt-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addFocusGoal();
-            }}
-          >
-            <input
-              id="dashboard-focus-add"
-              value={focusDraft}
-              onChange={(event) => setFocusDraft(event.target.value)}
-              placeholder="Add a goal"
-              aria-label="Add a goal"
-              className="h-[38px] min-w-0 flex-1 rounded-full border border-border bg-card px-4 text-base text-foreground outline-none placeholder:text-muted"
-            />
-            <button type="submit" className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-full border border-[#AFC2DC] px-5 text-[14px] font-semibold text-on-accent" style={PRIMARY_ACCENT_FILL_STYLE}>
+          <form>… always-visible Add a goal field …</form>
+          */}
+          <div className="mt-auto flex flex-wrap gap-2 pt-2">
+            <Link
+              href="/focus?autoStart=1"
+              className="inline-flex h-[38px] items-center gap-2 rounded-full border border-[#AFC2DC] px-5 text-[14px] font-semibold text-on-accent"
+              style={PRIMARY_ACCENT_FILL_STYLE}
+            >
+              <TimerMark />
+              Start {focusMinutes} min focus
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setFocusAddOpen(true);
+                window.requestAnimationFrame(() => {
+                  document.getElementById("dashboard-focus-add")?.focus();
+                });
+              }}
+              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground"
+            >
               <PlusMark />
-              Add to today
+              Add goal
             </button>
-          </form>
+          </div>
+          {focusAddOpen ? (
+            <form
+              className="mt-2 flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addFocusGoal();
+              }}
+            >
+              <input
+                id="dashboard-focus-add"
+                value={focusDraft}
+                onChange={(event) => setFocusDraft(event.target.value)}
+                placeholder="Add a goal for today"
+                aria-label="Add a goal for today"
+                className="h-[38px] min-w-0 flex-1 rounded-full border border-border bg-card px-4 text-base text-foreground outline-none placeholder:text-muted"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-full border border-[#AFC2DC] px-5 text-[14px] font-semibold text-on-accent"
+                style={PRIMARY_ACCENT_FILL_STYLE}
+              >
+                Add
+              </button>
+            </form>
+          ) : null}
         </DashCard>
       </div>
 
-      <DashboardAffirmationsCard />
+      {/* Was: <DashboardAffirmationsCard /> — now nested in Manifest. */}
+      <JournalNewTypeSheet
+        open={journalTypeSheetOpen}
+        onClose={() => setJournalTypeSheetOpen(false)}
+        onPick={(type: JournalWritingType) => {
+          setJournalTypeSheetOpen(false);
+          if (type === "gratitude") {
+            navigate("/journal/entries?new=1&type=gratitude");
+            return;
+          }
+          if (type === "morning_pages") {
+            navigate("/journal/entries?new=1&type=morning_pages");
+            return;
+          }
+          if (type === "thought") {
+            navigate("/journal/entries?type=thought");
+            return;
+          }
+          navigate("/journal/entries?new=1");
+        }}
+      />
       </OverviewHeroCreamSheet>
     </div>
   );
@@ -1098,23 +1233,26 @@ function PlayMark({ small = false }: { small?: boolean }) {
   );
 }
 
-function SunMark() {
+function CheckMark() {
   return (
-    <svg width="16" height="16" viewBox="0 0 48 48" className="mt-px shrink-0" aria-hidden>
-      <circle cx="24" cy="24" r="8.2" fill="#C8A46A" />
-      <g stroke="#C8A46A" strokeWidth="2" strokeLinecap="round">
-        <line x1="36.5" y1="24" x2="45" y2="24" />
-        <line x1="32.8" y1="32.8" x2="38.8" y2="38.8" />
-        <line x1="24" y1="36.5" x2="24" y2="45" />
-        <line x1="15.2" y1="32.8" x2="9.2" y2="38.8" />
-        <line x1="11.5" y1="24" x2="3" y2="24" />
-        <line x1="15.2" y1="15.2" x2="9.2" y2="9.2" />
-        <line x1="24" y1="11.5" x2="24" y2="3" />
-        <line x1="32.8" y1="15.2" x2="38.8" y2="9.2" />
-      </g>
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12l5 5L20 7" />
     </svg>
   );
 }
+
+function TimerMark() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 1.5M9 2h6" />
+    </svg>
+  );
+}
+
+/* Was: sun glyph on featured Heal card blurb (consciously-home-sections-v2).
+function SunMark() { … }
+*/
 
 function journalDateParts(iso: string): { day: string; month: string } | null {
   const d = new Date(iso);
@@ -1125,12 +1263,11 @@ function journalDateParts(iso: string): { day: string; month: string } | null {
   };
 }
 
+/* Was: month label on featured Heal cards (consciously-home-sections-v2 → itemEyebrow).
 function healSinceMonth(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "long" });
+  …
 }
+*/
 
 function journalDashChips(entry: JournalEntry): { kind: "Meditation" | "Manifest" | "Heal"; label: string }[] {
   const kinds: ("Meditation" | "Manifest" | "Heal")[] = [];

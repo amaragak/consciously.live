@@ -1,6 +1,6 @@
 /**
- * Authenticated guest: return Heal/Focus device seed after reset/create.
- * Auto-reseeds when fixture JSON content version changed (no admin Reset).
+ * Authenticated guest: return Heal/Focus device seed.
+ * Missing → one-off full seed. Fixture hash change → overlay update (no wipe).
  * GET /guest/device-seed
  */
 

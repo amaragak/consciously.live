@@ -634,7 +634,7 @@ export function JournalOverviewPage() {
                   imageSrc: "/overview-thumbs/entries.jpg",
                 },
                 {
-                  href: "/journal/gratitudes",
+                  href: "/journal/entries?type=gratitude",
                   label: "Gratitudes",
                   count: ready ? gratitudeCount : null,
                   imageSrc: "/overview-thumbs/gratitudes.jpg",

@@ -31,21 +31,9 @@ export function onboardingGapRows(): OnboardingGapRow[] {
     cov.missing.includes("manifesto") ||
     (!store.completedAt && talkGaps);
 
-  if (talkGaps || store.skippedAt) {
-    rows.push({
-      id: "voice_checkin",
-      title: "Talk it through",
-      body: "Talk about your goals, what matters and what's in the way. I'll add what's missing.",
-      action: "Talk",
-      href: onboardingHref({
-        step: "tell_me",
-        mode: store.completedAt || store.skippedAt ? "merge" : "full",
-      }),
-      kind: "voice",
-    });
-  }
-
-  if (needsStart) {
+  /* Was: separate "Talk it through" voice tile + "Tell me about the life you want"
+     (consciously-home-dashboard → one merged step). */
+  if (talkGaps || store.skippedAt || needsStart) {
     const carryOn = Boolean(
       store.resumeStep &&
         store.resumeStep !== "tell_me" &&
@@ -54,12 +42,8 @@ export function onboardingGapRows(): OnboardingGapRow[] {
     );
     rows.push({
       id: "onboarding_start",
-      title: store.skippedAt && !store.completedAt
-        ? "Tell me about the life you want"
-        : "Your manifesto",
-      body: store.skippedAt && !store.completedAt
-        ? "Talk it through or answer three questions"
-        : "Talk it through or answer three questions",
+      title: "Tell me about the life you want",
+      body: "Talk it through or answer three questions",
       action: carryOn ? "Carry on" : "Start",
       href: onboardingHref({
         step: carryOn && store.resumeStep ? store.resumeStep : "tell_me",

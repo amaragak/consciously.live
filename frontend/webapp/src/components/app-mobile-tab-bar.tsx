@@ -26,13 +26,15 @@ import { AppNavSectionIcon } from "@/components/app-nav-section-icon";
 import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
 import { useMinWidth } from "@/hooks/use-min-width";
 import {
+  APP_MOBILE_TAB_BAR_CHANGED,
   APP_MOBILE_TAB_BAR_H_PX,
   APP_MOBILE_TAB_PILL_INSET_PX,
   mobileTabContentClearancePx,
-  readMobileTabPillBottomOffsetPx,
+  readMobileTabPillBottomWithOfflinePx,
   setAppMobileTabBarState,
   shouldHideMobileTabBar,
 } from "@/lib/app-mobile-tab-bar";
+import { requireOnline } from "@/lib/app-online";
 import { applyMvpNav, useMvpFlags } from "@/lib/mvp-flags";
 import { scrollAppToTop } from "@/lib/tab-scroll";
 import {
@@ -170,7 +172,7 @@ function SectionMenu({
   onNavigate: () => void;
 }) {
   const children = section.children ?? [];
-  const bottomOffsetPx = readMobileTabPillBottomOffsetPx();
+  const bottomOffsetPx = readMobileTabPillBottomWithOfflinePx();
   const cardBottom =
     bottomOffsetPx + APP_MOBILE_TAB_BAR_H_PX + MENU_PILL_GAP_PX;
   const notchPct = ((tabIndex + 0.5) / Math.max(1, tabCount)) * 100;
@@ -449,25 +451,35 @@ export function AppMobileTabBar() {
   }, []);
 
   useEffect(() => {
-    if (!visible) {
-      // Create routes own the floating step pill — don't zero their offset.
-      if (!immersive) {
-        setAppMobileTabBarState({
-          visible: false,
-          offsetPx: 0,
-          bottomOffsetPx: 0,
-        });
+    const publish = () => {
+      if (!visible) {
+        // Create routes own the floating step pill — don't zero their offset.
+        if (!immersive) {
+          setAppMobileTabBarState({
+            visible: false,
+            offsetPx: 0,
+            bottomOffsetPx: 0,
+          });
+        }
+        return;
       }
-      return;
-    }
-    const bottomOffsetPx = readMobileTabPillBottomOffsetPx();
-    setAppMobileTabBarState({
-      visible: true,
-      offsetPx: mobileTabContentClearancePx(),
-      bottomOffsetPx,
-    });
-    return () =>
+      const bottomOffsetPx = readMobileTabPillBottomWithOfflinePx();
+      setAppMobileTabBarState({
+        visible: true,
+        offsetPx: mobileTabContentClearancePx(),
+        bottomOffsetPx,
+      });
+    };
+    publish();
+    window.addEventListener(APP_MOBILE_TAB_BAR_CHANGED, publish);
+    window.addEventListener("online", publish);
+    window.addEventListener("offline", publish);
+    return () => {
+      window.removeEventListener(APP_MOBILE_TAB_BAR_CHANGED, publish);
+      window.removeEventListener("online", publish);
+      window.removeEventListener("offline", publish);
       setAppMobileTabBarState({ visible: false, offsetPx: 0, bottomOffsetPx: 0 });
+    };
   }, [visible, immersive]);
 
   useEffect(() => {
@@ -517,6 +529,8 @@ export function AppMobileTabBar() {
 
   const goSection = useCallback(
     (section: AppNavSection) => {
+      if (section.id === "chat" && !requireOnline("chat")) return;
+
       const landing = section.href;
       const onLanding =
         pathname === landing ||
@@ -577,7 +591,7 @@ export function AppMobileTabBar() {
     tabSections.findIndex((s) => s.id === sheetSectionId),
   );
 
-  const bottomOffsetPx = readMobileTabPillBottomOffsetPx();
+  const bottomOffsetPx = readMobileTabPillBottomWithOfflinePx();
 
   /*
    * Old full-width docked bar (kept for reference):

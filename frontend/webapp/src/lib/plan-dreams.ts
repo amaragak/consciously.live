@@ -194,6 +194,8 @@ export type LifeAreaInsightEntry = {
 
 export const MAX_LIFE_AREA_INSIGHTS = 40;
 export const MAX_INSIGHT_TEXT_CHARS = 8000;
+/** Soft product cap (consciously-home-dashboard). */
+export const MAX_LIFE_AREAS = 4;
 
 export type PlanDream = {
   id: string;
@@ -231,6 +233,11 @@ export type PlanDream = {
   dreamEntries: DrvTimelineEntry[];
   obstacleEntries: DrvTimelineEntry[];
   visionEntries: DrvTimelineEntry[];
+  /**
+   * Thoughts moved into Journal (consciously-life-area-thoughts).
+   * When true, dreamEntries / obstacleEntries / visionEntries are no longer the Thoughts source.
+   */
+  lifeAreaThoughtsMigrated?: boolean;
   /** Free-text scratchpad — not part of DRV. */
   looseNotes: string;
   /** Outer check-ins — newest first. */
@@ -599,6 +606,9 @@ function normalizeDreams(raw: unknown[]): PlanDream[] {
       dreamEntries: normalizeTimeline(d.dreamEntries),
       obstacleEntries: normalizeTimeline(d.obstacleEntries),
       visionEntries: normalizeTimeline(d.visionEntries),
+      ...(d.lifeAreaThoughtsMigrated === true
+        ? { lifeAreaThoughtsMigrated: true }
+        : {}),
       looseNotes: typeof d.looseNotes === "string" ? d.looseNotes : "",
       checkIns: normalizeCheckIns(d.checkIns),
       insights: normalizeInsights(d.insights),

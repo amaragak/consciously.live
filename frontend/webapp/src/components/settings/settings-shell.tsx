@@ -182,7 +182,7 @@ export function SettingsShell({
             <button
               type="button"
               className="text-sm font-medium text-muted hover:text-foreground"
-              onClick={() => navigate("/settings")}
+              onClick={() => navigate("/settings", { replace: true })}
             >
               ← All settings
             </button>

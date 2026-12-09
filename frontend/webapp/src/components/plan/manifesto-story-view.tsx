@@ -29,6 +29,8 @@ import {
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { pushAppToast } from "@/lib/app-toast";
+import { ManifestForNowLine } from "@/components/plan/manifest-for-now-line";
+import { storyForNowLine } from "@/lib/manifest-getting-started";
 import { appendSpokenText, useWhisperDictation } from "@/hooks/use-whisper-dictation";
 import { useMinWidth } from "@/hooks/use-min-width";
 import {
@@ -36,6 +38,8 @@ import {
   getMedimadeSessionEmail,
 } from "@/lib/auth-session";
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
+import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
+import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { firstNameFromAccount, romanNumeral } from "@/lib/manifesto-print";
 import {
   STORY_LISTEN_GOAL_MIN,
@@ -3681,8 +3685,24 @@ export function ManifestoStoryView() {
       const pronouns = await resolveStoryPronouns();
       const result = await prepareStoryFromInput({ blocks, firstName, pronouns });
       const inputHash = storyInputFingerprint(blocks);
+      let sections = result.sections;
+      try {
+        const { tagStorySectionsWithLifeAreas } = await import(
+          "@/lib/story-slideshow"
+        );
+        const lifeAreas = loadIdeateStore()
+          .dreams.filter((d) => !isDemoIdeateDream(d))
+          .map((d) => ({
+            id: d.id,
+            title: d.title,
+            visionText: d.visionText,
+          }));
+        sections = await tagStorySectionsWithLifeAreas(sections, lifeAreas);
+      } catch {
+        /* tagging is best-effort — slideshow tags on play */
+      }
       update((s) =>
-        addStoryVersion(s, result.text, result.sections, { inputHash }),
+        addStoryVersion(s, result.text, sections, { inputHash }),
       );
       afterPrepareSuccess(result.sections.map((sec) => sec.promptId ?? "opening"));
     } catch (e) {
@@ -4028,9 +4048,16 @@ export function ManifestoStoryView() {
 
   /* ----- empty story: chat intake */
 
+  const storyForNow = storyForNowLine();
+
   if (showChatIntake) {
     return (
       <>
+        {storyForNow ? (
+          <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
+            <ManifestForNowLine text={storyForNow.text} href={storyForNow.href} />
+          </div>
+        ) : null}
         <ManifestoStoryChatIntake
           store={store}
           onStoreChange={update}
@@ -4309,6 +4336,9 @@ export function ManifestoStoryView() {
           toolbar={writingToolbar}
           overflowMenu={storyOverflow}
         />
+        {storyForNow ? (
+          <ManifestForNowLine text={storyForNow.text} href={storyForNow.href} />
+        ) : null}
         {inlineErrors}
         <div className="flex items-start gap-5">
           {storyTab === "narration"
@@ -4337,6 +4367,11 @@ export function ManifestoStoryView() {
         mobileTabs={storyTabControl(true)}
         mobileFooter={prepareMobileFooter}
       />
+      {storyForNow ? (
+        <div className="px-4">
+          <ManifestForNowLine text={storyForNow.text} href={storyForNow.href} />
+        </div>
+      ) : null}
 
       {storyTab === "draft" && !SHOW_LEGACY_DRAFT_EDITOR ? (
         <>

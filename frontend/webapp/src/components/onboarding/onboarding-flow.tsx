@@ -52,20 +52,30 @@ import { ensureIdeateManifesto, loadIdeateManifestoStore } from "@/lib/ideate-ma
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { Link, useRouter } from "@/lib/spa-nav";
-import { LogoMark, LOGO_MARK_FILL } from "@/components/logo-mark";
+import { LogoMark } from "@/components/logo-mark";
 import {
   ONB_EASE,
   ensureOnboardingMotionCss,
   onbTransition,
   usePrefersReducedMotion,
 } from "@/lib/onboarding-motion";
+import { X } from "lucide-react";
 
 const MIST_BTN =
   "inline-flex h-11 items-center justify-center rounded-full border border-[#AFC2DC] px-6 text-[15px] font-semibold text-on-accent";
 const OUTLINE_BTN =
-  "inline-flex h-11 items-center justify-center rounded-full border border-border bg-[#FFFDF8] px-6 text-[15px] font-semibold text-foreground";
-const SKIP =
+  "inline-flex h-11 items-center justify-center rounded-full border border-border bg-card px-6 text-[15px] font-semibold text-foreground";
+/* Was: cream fill + faint skip (consciously-life-you-want-sheet → card/white + muted semibold).
+const OUTLINE_BTN_OLD =
+  "inline-flex h-11 … bg-[#FFFDF8] …";
+const SKIP_OLD =
   "cursor-pointer text-[14px] text-[#8A8478] underline-offset-2 hover:underline";
+*/
+const SKIP =
+  "cursor-pointer text-[14px] font-semibold text-muted underline-offset-2 hover:underline";
+/** Full-width secondary outline for Tell me actions. */
+const SECONDARY_FULL =
+  "inline-flex h-11 w-full items-center justify-center rounded-full border border-border bg-card px-6 text-[15px] font-semibold text-foreground";
 const INPUT =
   "w-full rounded-2xl border border-border bg-[#FFFDF8] px-4 py-3 text-[16px] leading-snug text-foreground outline-none placeholder:text-muted focus:border-[#C8A46A]";
 const IDEA_CHIPS = [
@@ -131,6 +141,9 @@ function NavyBand({
   subline,
   rightSlot,
   arrival,
+  showBrand = true,
+  onClose,
+  compactTop = false,
 }: {
   eyebrow?: string;
   headline: string;
@@ -138,6 +151,11 @@ function NavyBand({
   rightSlot?: ReactNode;
   /** 0 = hidden arrival, 1 = complete (Tell me entrance). */
   arrival?: number;
+  /** False in the Home sheet — user is already in the app. */
+  showBrand?: boolean;
+  onClose?: () => void;
+  /** Sheet: less safe-area padding (sheet already sits under the status bar). */
+  compactTop?: boolean;
 }) {
   const reduced = usePrefersReducedMotion();
   const a = arrival ?? 1;
@@ -156,44 +174,76 @@ function NavyBand({
     } as const;
   };
 
+  const topPad = compactTop
+    ? "pt-5"
+    : "pt-[calc(1.1rem+env(safe-area-inset-top,0px))]";
+
   return (
     <header className="relative overflow-hidden bg-[#1E232E] text-[#F7F1E6]">
       <div className="navy-paisley-plate" aria-hidden />
-      <div className="relative z-[1] mx-auto flex w-full max-w-2xl flex-col gap-3.5 px-5 pb-7 pt-[calc(1.1rem+env(safe-area-inset-top,0px))] sm:px-7 sm:pb-8 md:max-w-3xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="onb-motion-sun inline-flex shrink-0"
-              style={
-                reduced
-                  ? { opacity: a >= 0.05 ? 1 : 0, transition: onbTransition("opacity", 150) }
-                  : {
-                      opacity: a >= 0.05 ? 1 : 0,
-                      animation:
-                        a >= 0.05
-                          ? `onb-sun-in 900ms ${ONB_EASE} both`
-                          : undefined,
-                    }
-              }
-            >
-              <LogoMark size={28} fill={LOGO_MARK_FILL} />
-            </span>
-            <span
-              className="font-display text-[22px] font-normal lowercase leading-none tracking-tight text-[#F7F1E6]"
-              style={
-                reduced
-                  ? { opacity: a >= 0.05 ? 1 : 0, transition: onbTransition("opacity", 150) }
-                  : {
-                      opacity: a >= 0.15 ? 1 : 0,
-                      transition: onbTransition("opacity", 700, 120),
-                    }
-              }
-            >
-              consciously
-            </span>
+      <div
+        className={`relative z-[1] mx-auto flex w-full max-w-2xl flex-col gap-3.5 px-5 pb-7 sm:px-7 sm:pb-8 md:max-w-3xl ${topPad}`}
+      >
+        {showBrand || onClose || rightSlot ? (
+          <div className="flex items-start justify-between gap-3">
+            {showBrand ? (
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="onb-motion-sun inline-flex shrink-0"
+                  style={
+                    reduced
+                      ? {
+                          opacity: a >= 0.05 ? 1 : 0,
+                          transition: onbTransition("opacity", 150),
+                        }
+                      : {
+                          opacity: a >= 0.05 ? 1 : 0,
+                          animation:
+                            a >= 0.05
+                              ? `onb-sun-in 900ms ${ONB_EASE} both`
+                              : undefined,
+                        }
+                  }
+                >
+                  {/* Was: LOGO_MARK_FILL #F0A865 (consciously-life-you-want-sheet →
+                      same header-gold as Home brand sun). */}
+                  <LogoMark size={28} className="app-header-brand-sun" />
+                </span>
+                <span
+                  className="font-display text-[22px] font-normal lowercase leading-none tracking-tight text-[#F7F1E6]"
+                  style={
+                    reduced
+                      ? {
+                          opacity: a >= 0.05 ? 1 : 0,
+                          transition: onbTransition("opacity", 150),
+                        }
+                      : {
+                          opacity: a >= 0.15 ? 1 : 0,
+                          transition: onbTransition("opacity", 700, 120),
+                        }
+                  }
+                >
+                  consciously
+                </span>
+              </div>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              {rightSlot}
+              {onClose ? (
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={onClose}
+                  className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[rgb(247_241_230_/_0.14)] text-[#F7F1E6]"
+                >
+                  <X className="size-4" strokeWidth={2.2} aria-hidden />
+                </button>
+              ) : null}
+            </div>
           </div>
-          {rightSlot}
-        </div>
+        ) : null}
         {eyebrow ? (
           <p
             className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#C8A46A]"
@@ -330,16 +380,26 @@ type Props = {
   initialStep?: OnboardingStep;
   initialMode?: OnboardingMode;
   initialGap?: OnboardingCoverageKey | null;
+  /**
+   * `sheet` = full-height sheet over Home (consciously-life-you-want-sheet).
+   * Hides brand wordmark; close returns to Home without navigating away.
+   */
+  presentation?: "page" | "sheet";
+  /** Sheet dismiss (X / skip / finished). */
+  onDismiss?: () => void;
 };
 
 export function OnboardingFlow({
   initialStep,
   initialMode,
   initialGap,
+  presentation = "page",
+  onDismiss,
 }: Props) {
   const router = useRouter();
   const dictation = useWhisperDictation();
   const reduced = usePrefersReducedMotion();
+  const sheet = presentation === "sheet";
   const firstName =
     firstNameFromAccount(
       getMedimadeSessionDisplayName(),
@@ -376,7 +436,9 @@ export function OnboardingFlow({
   const [manifestoDraft, setManifestoDraft] = useState("");
   const [applied, setApplied] = useState<AppliedOnboarding | null>(null);
   const [sortDone, setSortDone] = useState(0);
+  /* Was: skipBrief for No rush Create meditation field.
   const [skipBrief, setSkipBrief] = useState("");
+  */
   const [arrival, setArrival] = useState(0);
   const [bodyEnter, setBodyEnter] = useState(true);
   const [coverageSummaryOn, setCoverageSummaryOn] = useState(false);
@@ -791,36 +853,47 @@ export function OnboardingFlow({
     goStep("sorting");
   }
 
+  function leaveToHome() {
+    if (onDismiss) {
+      onDismiss();
+      return;
+    }
+    router.push("/");
+  }
+
   function skipForNow() {
     finishArrival();
     markOnboardingSkipped();
     markMostlySetUpSeen();
     clearForceRerun();
-    goStep("skipped");
+    /* Was: goStep("skipped") → "No rush." page
+       (consciously-life-you-want-sheet → straight to Home / close sheet). */
+    leaveToHome();
   }
 
+  /* Was: finishSkipToDashboard / createMeditationFromSkip on No rush page
+     (consciously-life-you-want-sheet).
   function finishSkipToDashboard() {
     router.push("/");
   }
-
   function createMeditationFromSkip() {
-    const brief =
-      skipBrief.trim() ||
-      "A short practice for the life I want to live.";
-    const href = applyOnboardingExtract({
-      extract: {
-        areas: [],
-        values: [],
-        blockers: [],
-        healHints: [],
-        scores: { goals: 0, values: 0, blockers: 0 },
-      },
-      manifestoDraft: loadIdeateManifestoStore().text || undefined,
-      createJournal: false,
-    }).meditationHref;
-    void brief;
+    const brief = skipBrief.trim() || "A short practice…";
+    const href = applyOnboardingExtract({ … }).meditationHref;
     router.push(href);
   }
+  */
+
+  /** Sheet: close after the flow finishes (heard / gap / mostly). */
+  useEffect(() => {
+    if (!sheet || !onDismiss) return;
+    if (
+      step === "heard" ||
+      step === "gap_added" ||
+      step === "mostly_added"
+    ) {
+      onDismiss();
+    }
+  }, [sheet, onDismiss, step]);
 
   async function answerByVoice() {
     setMicPress((n) => n + 1);
@@ -901,14 +974,31 @@ export function OnboardingFlow({
           transition: onbTransition("opacity, transform", 400, i * 70),
         };
 
+  const Band = (props: {
+    eyebrow?: string;
+    headline: string;
+    subline?: string;
+    rightSlot?: ReactNode;
+    arrival?: number;
+  }) => (
+    <NavyBand
+      {...props}
+      showBrand={!sheet}
+      compactTop={sheet}
+      onClose={sheet ? () => onDismiss?.() : undefined}
+    />
+  );
+
   return (
     <div
-      className="flex min-h-dvh w-full flex-col bg-[var(--background)]"
+      className={`flex w-full flex-col bg-[var(--background)] ${
+        sheet ? "min-h-full" : "min-h-dvh"
+      }`}
       onPointerDown={arrival < 1 ? finishArrival : undefined}
     >
       {step === "tell_me" ? (
         <>
-          <NavyBand
+          <Band
             arrival={arrival}
             eyebrow={`Welcome, ${firstName}`}
             headline="Tell me about the life you want."
@@ -970,7 +1060,7 @@ export function OnboardingFlow({
               </div>
               <button
                 type="button"
-                className={`${OUTLINE_BTN} w-full`}
+                className={SECONDARY_FULL}
                 onClick={() => void startTypedPath()}
               >
                 Answer three quick questions
@@ -986,7 +1076,7 @@ export function OnboardingFlow({
 
       {step === "listening" ? (
         <>
-          <NavyBand headline="I'm listening." />
+          <Band headline="I'm listening." />
           <div className={BODY} style={bodyMotion}>
             <div className="flex flex-col items-center gap-4 rounded-[22px] border border-border bg-[#FFFDF8] p-5">
               <p className="font-mono text-[22px] font-semibold text-foreground">
@@ -1040,7 +1130,7 @@ export function OnboardingFlow({
 
       {step === "coverage" ? (
         <>
-          <NavyBand headline="What you covered" />
+          <Band headline="What you covered" />
           <div className={BODY} style={bodyMotion}>
             <CoverageBars
               items={talkBarItems}
@@ -1078,7 +1168,7 @@ export function OnboardingFlow({
 
       {step === "follow_up" || step === "gap_follow_up" ? (
         <>
-          <NavyBand
+          <Band
             eyebrow={
               step === "follow_up"
                 ? `A quick question · ${followIdx + 1} of ${followUps.length}`
@@ -1112,7 +1202,7 @@ export function OnboardingFlow({
                 className="text-[13px] font-semibold text-[#D8D0C2] underline-offset-2 hover:underline"
                 onClick={() =>
                   void (step === "gap_follow_up"
-                    ? (markMostlySetUpSeen(), router.push("/"))
+                    ? (markMostlySetUpSeen(), leaveToHome())
                     : submitFollowUp(""))
                 }
               >
@@ -1179,7 +1269,7 @@ export function OnboardingFlow({
 
       {step === "sorting" ? (
         <>
-          <NavyBand
+          <Band
             headline="Making sense of what you said…"
             subline={
               seconds > 0 ? `Your talk · ${formatTimer(seconds)}` : undefined
@@ -1269,7 +1359,7 @@ export function OnboardingFlow({
       step === "mostly_added" ||
       step === "gap_added" ? (
         <>
-          <NavyBand
+          <Band
             headline={
               step === "gap_added" || step === "mostly_added"
                 ? "Here's what I added"
@@ -1388,14 +1478,24 @@ export function OnboardingFlow({
               </p>
             ) : null}
             <div className="flex flex-wrap gap-3" style={staggerStyle(7)}>
-              {step === "heard" ? (
+              {step === "heard" && !sheet ? (
                 <Link href="/manifest" className={MIST_BTN} style={PRIMARY_ACCENT_FILL_STYLE}>
                   Explore your Manifest
                 </Link>
               ) : null}
-              <Link href="/" className={OUTLINE_BTN}>
-                Go to dashboard
-              </Link>
+              {sheet ? (
+                <button
+                  type="button"
+                  className={OUTLINE_BTN}
+                  onClick={leaveToHome}
+                >
+                  Go to dashboard
+                </button>
+              ) : (
+                <Link href="/" className={OUTLINE_BTN}>
+                  Go to dashboard
+                </Link>
+              )}
             </div>
           </div>
         </>
@@ -1403,7 +1503,7 @@ export function OnboardingFlow({
 
       {step === "typed_areas" ? (
         <>
-          <NavyBand
+          <Band
             eyebrow="Question 1 of 3"
             headline="Where do you want change?"
             subline="Up to three parts of your life. One line each."
@@ -1445,7 +1545,7 @@ export function OnboardingFlow({
 
       {step === "typed_values" ? (
         <>
-          <NavyBand
+          <Band
             eyebrow="Question 2 of 3"
             headline="What matters most?"
             subline="Optional — up to five. Leave blank to skip."
@@ -1478,7 +1578,7 @@ export function OnboardingFlow({
 
       {step === "typed_voice" ? (
         <>
-          <NavyBand
+          <Band
             eyebrow="Question 3 of 3"
             headline="Anything else?"
             subline="Optional — a line about the life you want, or draft your manifesto now."
@@ -1514,7 +1614,7 @@ export function OnboardingFlow({
 
       {step === "typed_manifesto" ? (
         <>
-          <NavyBand
+          <Band
             headline="Your manifesto"
             subline="Edit freely — you can change this later."
           />
@@ -1536,39 +1636,15 @@ export function OnboardingFlow({
         </>
       ) : null}
 
+      {/* Was: "No rush." skipped page with brief + Create meditation
+          (consciously-life-you-want-sheet → Skip goes straight Home).
       {step === "skipped" ? (
         <>
-          <NavyBand
-            headline="No rush."
-            subline="You can talk it through anytime from Get set up on Home. Or leave a one-line brief and I'll open Create."
-          />
-          <div className={`${BODY} gap-3`} style={bodyMotion}>
-            <input
-              className={INPUT}
-              value={skipBrief}
-              onChange={(e) => setSkipBrief(e.target.value)}
-              placeholder="Optional: a one-line brief for a meditation"
-            />
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                className={MIST_BTN}
-                style={PRIMARY_ACCENT_FILL_STYLE}
-                onClick={createMeditationFromSkip}
-              >
-                Create meditation
-              </button>
-              <button
-                type="button"
-                className={OUTLINE_BTN}
-                onClick={finishSkipToDashboard}
-              >
-                Go to dashboard
-              </button>
-            </div>
-          </div>
+          <Band headline="No rush." subline="…" />
+          … Create meditation / Go to dashboard …
         </>
       ) : null}
+      */}
     </div>
   );
 }

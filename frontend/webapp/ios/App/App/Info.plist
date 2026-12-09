@@ -35,8 +35,12 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Consciously uses the camera so you can take a photo of yourself for your vision board.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Consciously uses the microphone so you can speak instead of typing.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Consciously uses your photo library so you can choose a photo of yourself for your vision board.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Consciously turns your spoken journal notes into text on this device.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -1,4 +1,12 @@
-import { Heart, Timer } from "lucide-react";
+import {
+  BookOpen,
+  Heart,
+  MessageSquare,
+  Pause,
+  Play,
+  Sparkles,
+  Timer,
+} from "lucide-react";
 import {
   healItemHref,
   lifeAreaHref,
@@ -9,6 +17,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { HealNameChip } from "@/components/heal/heal-name-chip";
 import { readCachedInsight } from "@/components/plan/life-area/insights";
+import { OverviewDreamPictureCard } from "@/components/plan/life-area/overview-dream-picture";
 import { useMvpFlags } from "@/lib/mvp-flags";
 /* Was: DreamPoster light pastel hero (consciously-lifeareas-dark-palette).
 import { DreamPoster } from "@/components/plan/life-area/poster";
@@ -34,12 +43,18 @@ import {
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import { MeditationReflectionLink } from "@/components/meditation-reflection-link";
 import { meditationIdFromLibraryItem } from "@/lib/journal-meditation-reflect";
+import { openAssistantChatFab } from "@/lib/assistant-chat-launch";
+import { journalNewEntryHref } from "@/lib/journal-links";
+import { startLifeAreaMeditation } from "@/lib/life-area-card-actions";
 import {
+  createHealItem,
   healItemsForLifeArea,
+  linkObstacleToItem,
   loadHealStore,
+  saveHealStore,
   type HealItem,
 } from "@/lib/heal-store";
-import { voidTrackerFocus } from "@/lib/focus-ideate-link";
+import { queueTrackerFocus } from "@/lib/focus-ideate-link";
 import {
   descendantsOf,
   ensureTracker,
@@ -53,13 +68,13 @@ import {
   listLibraryMeditations,
   type LibraryMeditationItem,
 } from "@/lib/medimade-api";
+import {
+  isLifeAreaColorId,
+  LIFE_AREA_COLORS,
+} from "@/lib/ideate-life-area-colors";
 /* Was: Colour/Icon rows on Overview (consciously-lifearea-tabs-hero — now in Edit).
 import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
 import { LifeAreaIconPicker } from "@/components/plan/life-area-icon-picker";
-import {
-  isLifeAreaColorId,
-  type LifeAreaColorId,
-} from "@/lib/ideate-life-area-colors";
 import {
   isLifeAreaIconId,
   type LifeAreaIconId,
@@ -100,103 +115,300 @@ export function LifeAreaOverview({
   onRefresh,
   onCheckIn,
 }: Props) {
-  const navigate = useNavigate();
-  const mvp = useMvpFlags();
+  void onRefresh;
+  void onCheckIn;
   useEffect(() => startLifeAreaScopeSummaryScheduler(), []);
-  const store = loadIdeateStore();
-  const tracked = ensureTracker(store);
-  const focusItem = inFocusItem(tracked, dream);
-  const areaItems = itemsForArea(tracked, dream.id);
-  const others = goalsForArea(store, dream).filter(
-    (g) => g.status !== "done" && g.id !== focusItem?.id,
-  );
-  const heal = healItemsForLifeArea(loadHealStore(), dream.id);
-  const kept = (dream.ifThenPlans ?? []).filter((p) => p.kept);
-  const latestInsight = readCachedInsight(dream.id) ?? (dream.insights ?? [])[0];
-  const showInsight =
-    mvp.manifestInsights &&
-    Boolean(latestInsight && !insightQuiet(dream, latestInsight.createdAt));
-  const hasOthers = others.length > 0;
-  const hasSide = hasOthers || showInsight;
+  // Keep scope summary scheduler + AI text; hide the Overview paragraph (pack).
+  void dream.scopeSummary;
 
   return (
     <div className="flex flex-col gap-4">
       {/* Was: LifeAreaHeroPage + tabTrack (consciously-lifearea-tabs-hero). */}
       {/* Was: <DreamPoster … /> light pastel inset hero. */}
+      {/* Was: ScopeSummaryLine / In focus / Thoughts / Journal cards on Overview
+         (consciously-life-area-overview — those stay on their own tabs).
       <ScopeSummaryLine dream={dream} onPatch={onPatch} />
-      {/* Was: Colour + Icon rows on Overview — now in hero Edit
-         (consciously-lifearea-tabs-hero).
-      <LifeAreaColourRow dream={dream} onPatch={onPatch} />
-      <LifeAreaIconRow dream={dream} onPatch={onPatch} />
+      … ActiveGoalCard / ThoughtsCapture / MeditationsCard grid …
       */}
       {dream.visionSuggestion ? (
         <VisionSuggestion dream={dream} onPatch={onPatch} />
       ) : null}
-      {heal.slice(0, 2).map((item) => (
-        <HealLine key={item.id} item={item} />
-      ))}
-      {heal.length > 2 ? (
+
+      <OverviewQuickActions dream={dream} />
+      <OverviewDreamPictureCard dream={dream} />
+      <OverviewBlockerCard dream={dream} />
+      <OverviewTrackerSummary dream={dream} />
+      <OverviewMeditationsSummary dream={dream} />
+    </div>
+  );
+}
+
+function OverviewQuickActions({ dream }: { dream: PlanDream }) {
+  const navigate = useNavigate();
+  return (
+    <div className="flex flex-col gap-2.5">
+      <button
+        type="button"
+        className={`${MIST} h-12 w-full text-[15px]`}
+        onClick={() => {
+          const href = startLifeAreaMeditation(dream.id, dream.title);
+          if (href) navigate(href);
+          else {
+            navigate(
+              `/meditate/create?step=shape&fromLifeArea=${encodeURIComponent(dream.urlSlug || dream.id)}`,
+            );
+          }
+        }}
+      >
+        <Sparkles className="size-4 shrink-0" strokeWidth={1.75} />
+        Create a meditation
+      </button>
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          className={`${OUTLINE} h-12 w-full text-[14px]`}
+          onClick={() =>
+            openAssistantChatFab({
+              kind: "life_area_ideate",
+              lifeAreaId: dream.id,
+            })
+          }
+        >
+          <MessageSquare className="size-4 shrink-0" strokeWidth={1.75} />
+          Talk it through
+        </button>
         <Link
-          to="/heal"
-          className="text-[13px] font-semibold text-accent-link"
+          to={journalNewEntryHref({
+            targetType: "life_area",
+            targetId: dream.id,
+            label: dream.title,
+          })}
+          className={`${OUTLINE} h-12 w-full text-[14px]`}
         >
-          +{heal.length - 2} more
+          <BookOpen className="size-4 shrink-0" strokeWidth={1.75} />
+          Journal entry
         </Link>
-      ) : null}
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-stretch xl:grid-cols-3">
-        <div
-          className={`order-1 md:col-span-2 md:order-none ${
-            hasSide ? "xl:col-span-2" : "xl:col-span-3"
-          }`}
-        >
-          {focusItem ? (
-            <ActiveGoalCard
-              dream={dream}
-              item={focusItem}
-              items={areaItems}
-              keptPlan={kept[0]?.plan}
-            />
-          ) : (
-            <GoalsEmpty dreamId={dream.id} />
-          )}
-        </div>
-        {hasSide ? (
-          <div className="contents xl:col-span-1 xl:flex xl:h-full xl:flex-col xl:gap-4">
-            {hasOthers ? (
-              <OtherGoalsCard
-                dreamId={dream.id}
-                goalIds={others.map((goal) => goal.id)}
-                className={
-                  showInsight
-                    ? "order-3 h-full md:order-none xl:h-auto"
-                    : "order-3 h-full md:order-none md:col-span-2 xl:col-auto xl:h-auto"
-                }
-              />
-            ) : null}
-            {showInsight ? (
-              <InsightCard
-                dream={dream}
-                onCheckIn={onCheckIn}
-                className={
-                  hasOthers
-                    ? "order-5 h-full md:order-none xl:h-auto xl:min-h-0 xl:flex-1"
-                    : "order-5 h-full md:order-none md:col-span-2 xl:col-auto xl:h-auto xl:min-h-0 xl:flex-1"
-                }
-              />
-            ) : null}
-          </div>
-        ) : null}
-        <ThoughtsCapture
-          dream={dream}
-          onPatch={onPatch}
-          className="order-2 h-full md:order-none"
-        />
-        <MeditationsCard
-          lifeAreaId={dream.id}
-          className="order-4 h-full md:order-none xl:col-span-2"
-        />
       </div>
     </div>
+  );
+}
+
+function OverviewBlockerCard({ dream }: { dream: PlanDream }) {
+  const navigate = useNavigate();
+  const blocker = dream.obstacleText.trim();
+  if (!blocker) return null;
+
+  function openHeal() {
+    const store = loadHealStore();
+    const answerId = dream.healObstacleAnswers?.[0]?.healItemId;
+    const fromAnswer = answerId
+      ? store.items.find((item) => item.id === answerId)
+      : null;
+    const linked =
+      fromAnswer ??
+      store.items.find(
+        (item) =>
+          item.linkedObstacles.some((link) => link.lifeAreaId === dream.id) ||
+          item.linkedLifeAreaIds.includes(dream.id),
+      );
+    if (linked) {
+      navigate(healItemHref(linked));
+      return;
+    }
+    let next = createHealItem(store, {
+      type: "recurring_thought",
+      title: blocker.slice(0, 60) || "What's in the way",
+      since: null,
+      aboutText: blocker,
+      lifeAreaId: dream.id,
+      photoDataUrl: null,
+    });
+    const created = next.items[0]!;
+    next = linkObstacleToItem(
+      next,
+      created.id,
+      dream.id,
+      blocker.slice(0, 80) || "Blocker",
+    );
+    saveHealStore(next);
+    navigate(healItemHref(created));
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <p className={AREA_LABEL}>What&apos;s in the way</p>
+      <p className="mt-2 text-[15px] leading-snug text-foreground">{blocker}</p>
+      <button
+        type="button"
+        onClick={openHeal}
+        className="mt-3 text-[13px] font-semibold text-accent-link"
+      >
+        Work on this in Heal ›
+      </button>
+    </section>
+  );
+}
+
+function OverviewTrackerSummary({ dream }: { dream: PlanDream }) {
+  const tracked = ensureTracker(loadIdeateStore());
+  const areaItems = itemsForArea(tracked, dream.id);
+  const total = areaItems.length;
+  const done = areaItems.filter((item) => item.status === "done").length;
+  const doing = areaItems
+    .filter((item) => item.status === "doing")
+    .sort(
+      (a, b) =>
+        Date.parse(b.lastTouchedAt || b.updatedAt) -
+        Date.parse(a.lastTouchedAt || a.updatedAt),
+    )[0];
+  const colorId = isLifeAreaColorId(dream.colorId) ? dream.colorId : "mist";
+  const barColor = LIFE_AREA_COLORS[colorId].deep;
+
+  if (total === 0) {
+    return (
+      <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+        <p className="text-[15px] text-foreground">
+          Nothing in the tracker yet{" "}
+          <Link
+            to={lifeAreaHref(dream, "tracker")}
+            className="font-semibold text-accent-link"
+          >
+            Add ›
+          </Link>
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <div className="flex items-center justify-between gap-3">
+        <p className={AREA_LABEL}>Tracker</p>
+        <Link
+          to={lifeAreaHref(dream, "tracker")}
+          className="text-[13px] font-semibold text-accent-link"
+        >
+          See all ›
+        </Link>
+      </div>
+      <p className="mt-2 text-[15px] text-foreground">
+        {done} of {total} done
+      </p>
+      <ProgressBar
+        done={done}
+        total={total}
+        barColor={barColor}
+        className="mt-2 !h-1"
+      />
+      {doing ? (
+        <p className="mt-2.5 text-[14px] text-foreground">
+          Doing: {doing.title || "Untitled"}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function OverviewMeditationsSummary({ dream }: { dream: PlanDream }) {
+  const { playItem, nowPlaying, toggleCurrent } = useLibraryPlayer();
+  const [rows, setRows] = useState<LibraryMeditationItem[]>([]);
+  useEffect(() => {
+    let cancel = false;
+    void listLibraryMeditations()
+      .then((items) => {
+        if (cancel) return;
+        setRows(
+          items
+            .filter(
+              (m) => !m.archived && !m.isDraft && m.lifeAreaId === dream.id,
+            )
+            .sort((a, b) =>
+              (b.createdAt || "").localeCompare(a.createdAt || ""),
+            ),
+        );
+      })
+      .catch(() => setRows([]));
+    return () => {
+      cancel = true;
+    };
+  }, [dream.id]);
+
+  const latest = rows[0] ?? null;
+  const playing =
+    latest && nowPlaying?.s3Key === latest.s3Key;
+
+  if (!latest) {
+    return (
+      <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+        <p className="text-[15px] text-foreground">
+          No meditations yet{" "}
+          <Link
+            to={`/meditate/create?step=shape&fromLifeArea=${encodeURIComponent(dream.urlSlug || dream.id)}`}
+            className="font-semibold text-accent-link"
+            onClick={(e) => {
+              const href = startLifeAreaMeditation(dream.id, dream.title);
+              if (!href) return;
+              e.preventDefault();
+              window.location.assign(href);
+            }}
+          >
+            Create one ›
+          </Link>
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <div className="flex items-center justify-between gap-3">
+        <p className={AREA_LABEL}>
+          Meditations · {rows.length}
+        </p>
+        <Link
+          to={lifeAreaHref(dream, "meditations")}
+          className="text-[13px] font-semibold text-accent-link"
+        >
+          See all ›
+        </Link>
+      </div>
+      <div className="mt-3 flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-background p-2.5">
+        <span className="size-[52px] shrink-0 overflow-hidden rounded-lg bg-accent-soft">
+          {latest.coverImageUrl || latest.speakerPortraitUrl ? (
+            <img
+              src={latest.coverImageUrl || latest.speakerPortraitUrl || ""}
+              alt=""
+              className="size-full object-cover"
+            />
+          ) : null}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-display text-[15px] text-foreground">
+            {latest.title}
+          </span>
+          <span className="text-xs text-muted">
+            {latest.durationSeconds
+              ? `${Math.max(1, Math.round(latest.durationSeconds / 60))} min`
+              : "Meditation"}
+          </span>
+        </span>
+        <button
+          type="button"
+          aria-label={playing ? "Pause" : `Play ${latest.title}`}
+          onClick={() => {
+            if (playing) toggleCurrent();
+            else playItem(latest);
+          }}
+          className={`${MIST} size-9 shrink-0 text-sm`}
+        >
+          {playing ? (
+            <Pause className="size-3.5" />
+          ) : (
+            <Play className="size-3.5" fill="currentColor" />
+          )}
+        </button>
+      </div>
+    </section>
   );
 }
 

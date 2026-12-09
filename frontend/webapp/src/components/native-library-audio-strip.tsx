@@ -73,6 +73,7 @@ type Props = {
   besideSidebar?: boolean;
   onReflect?: (() => void) | null;
   reflectActive?: boolean;
+  onOpen?: (() => void) | null;
 };
 
 function bedKeys(
@@ -118,6 +119,7 @@ export default function NativeLibraryAudioStrip({
   besideSidebar = false,
   onReflect = null,
   reflectActive = false,
+  onOpen = null,
 }: Props) {
   const ambientMix = track.ambientOnly === true && track.ambientKind === "mix";
   const ambientSoundscape = track.ambientOnly === true && track.ambientKind === "soundscape";
@@ -627,6 +629,7 @@ export default function NativeLibraryAudioStrip({
         void pause();
         onDismiss();
       }}
+      onOpen={onOpen}
       onReflect={onReflect}
       reflectActive={reflectActive}
       onHeightChange={onHeightChange}

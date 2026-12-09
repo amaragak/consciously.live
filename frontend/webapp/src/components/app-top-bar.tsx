@@ -78,12 +78,17 @@ import {
   CREATE_SESSION_CHANGED_EVENT,
   readCreateSession,
 } from "@/lib/create-session-storage";
+/* Status-bar fill reverted — transparent at all times (no scroll-driven band).
+import { useAppStatusBarScrollFill } from "@/hooks/use-app-status-bar-scroll-fill";
+*/
 import { parseCreateMeditationPathname } from "@/lib/create-meditation-path";
 import { formatGratitudeRowDate } from "@/lib/journal-gratitudes";
 import {
   findJournalEntryByPathSlug,
   formatJournalEntryCrumbDate,
   isGratitudeEntry,
+  isMorningPagesEntry,
+  isThoughtEntry,
   journalEntryDateIso,
   journalEntryHasMeaningfulContent,
   loadJournalStoreRaw,
@@ -343,6 +348,8 @@ function journalEntryTitleFromPath(pathname: string): string | null {
     const entries = loadJournalStoreRaw().entries;
     const entry = findJournalEntryByPathSlug(entries, id, "journal");
     if (!entry) return "New entry";
+    if (isMorningPagesEntry(entry)) return "Morning pages";
+    if (isThoughtEntry(entry)) return "Thought";
     if (!journalEntryHasMeaningfulContent(entry)) return "New entry";
     const iso = journalEntryDateIso(entry);
     const dayKey = localDateKeyFromIso(iso);
@@ -490,6 +497,9 @@ export function AppTopBar({
 }) {
   const pathname = usePathname() || "/";
   const router = useRouter();
+  /* Status-bar fill reverted — transparent at all times (no scroll-driven band).
+  useAppStatusBarScrollFill();
+  */
   const onNotifications = pathname.startsWith("/notifications");
   /* Chat header history icon removed (consciously-chat-past-chats-drawer).
   const onChat =
@@ -806,6 +816,17 @@ export function AppTopBar({
     }
     const parentHref =
       trail.length > 1 ? trail[trail.length - 2]?.href : location.href;
+    // Settings section → Settings hub: replace so hub Back leaves Settings
+    // instead of flipping back into the section (custom-rules-in-create).
+    if (
+      parentHref &&
+      parentHref !== pathname &&
+      pathname.startsWith("/settings/") &&
+      (parentHref === "/settings" || parentHref === "/settings/")
+    ) {
+      router.replace(parentHref);
+      return;
+    }
     // Never "back" to the same hub that just bounce-redirects into this page.
     if (parentHref && parentHref !== pathname) {
       router.push(parentHref);

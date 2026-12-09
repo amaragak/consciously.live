@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Crop as CropIcon,
   GripVertical,
+  Loader2,
   Maximize2,
   MoreHorizontal,
   Pause,
@@ -20,6 +21,7 @@ import { Link } from "@/lib/spa-nav";
 import { SelectChevron } from "@/components/select-chevron";
 import { MIST } from "@/components/plan/life-area/kit";
 import { useLibraryPlayer } from "@/components/library-player-provider";
+import { libraryMeditationDisplaySeconds } from "@/components/library-meditation-card";
 import { listLibraryMeditations, type LibraryMeditationItem } from "@/lib/medimade-api";
 import { CropDialog } from "@/components/plan/vision-board-mosaic";
 import { VisionBoardStartCard } from "@/components/plan/vision-board-start-card";
@@ -29,9 +31,12 @@ import {
   type VisionBoardPendingTile,
 } from "@/components/plan/vision-board-loading-tile";
 import {
+  VisionBoardStyleSwitcher,
+  visionItemIsCreated,
+} from "@/components/plan/vision-board-style-switcher";
+import {
   boardVisionItems,
   visionAreaId,
-  visionImageStyleOf,
   type VisionBoardItem,
   type VisionCrop,
   type VisionImageStyle,
@@ -266,23 +271,10 @@ export function VisionBoardAreas({
 
           {hasCreated ? (
             <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
-              <div className="inline-flex rounded-xl bg-accent-soft p-[3px]" role="group" aria-label="Vision board images">
-                {(["realistic", "illustrated"] as const).map((style) => (
-                  <button
-                    key={style}
-                    type="button"
-                    onClick={() => style !== imageStyle && onStyle(style)}
-                    className={`h-8 cursor-pointer rounded-[9px] px-3.5 text-[13px] font-semibold ${
-                      imageStyle === style
-                        ? "bg-card text-foreground shadow-sm"
-                        : "text-foreground/70"
-                    }`}
-                  >
-                    {style === "realistic" ? "Photorealistic" : "Illustrated"}
-                  </button>
-                ))}
-              </div>
+              {/* TEMP: illustration-first — style switcher + help parked.
+              <VisionBoardStyleSwitcher value={imageStyle} onChange={onStyle} />
               <p className="mt-2 text-[12.5px] text-foreground/80">{STYLE_HELP}</p>
+              */}
               {progress && progress.total > 0 ? (
                 <p className="mt-2 text-xs font-semibold text-accent-link">
                   {progress.style === "illustrated" ? "Illustrating" : "Making"}{" "}
@@ -361,35 +353,30 @@ export function VisionBoardAreas({
       )}
 
       {!emptyStart ? (
-        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-30 flex max-w-[calc(100%-28px)] -translate-x-1/2 items-center gap-2 overflow-x-auto rounded-full border border-border bg-card px-2 py-2 shadow-[0_8px_24px_rgb(15_27_45_/_0.12)] md:bottom-6">
+        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px)+12px)] left-1/2 z-30 flex w-[calc(100%-28px)] max-w-6xl -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-card px-2 py-2 shadow-[0_8px_24px_rgb(15_27_45_/_0.12)] md:bottom-6">
           {arrange ? (
             <>
-              <p className="whitespace-nowrap px-3 text-[13px] text-foreground/80">
+              <p className="min-w-0 flex-1 px-3 text-[13px] text-foreground/80">
                 Drag images within or between areas
               </p>
               <button
                 type="button"
                 onClick={() => setArrange(false)}
-                className="h-9 shrink-0 cursor-pointer rounded-full bg-foreground px-4 text-[13px] font-semibold text-background"
+                className="h-10 shrink-0 cursor-pointer rounded-full bg-foreground px-4 text-[13px] font-semibold text-background"
               >
                 Done
               </button>
             </>
           ) : (
             <>
-              {/* Was: separate Create image + Upload
-                  (consciously-vision-board-add-image → single Add image).
-              <button type="button" onClick={onCreate} className="accent-fill-gradient …">
-                <Sparkles /> Create image
-              </button>
-              <button type="button" onClick={onUpload} className="…">
-                <Upload /> Upload
-              </button>
-              */}
+              {/* Was: separate Create image + Upload / shrink-to-fit bar
+                  (consciously-vision-board-add-image → full-width Add image bar). */}
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
-                className="accent-fill-gradient inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent"
+                className={`accent-fill-gradient inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent ${
+                  hasPictures ? "flex-1" : "w-full"
+                }`}
               >
                 <Plus className="size-4" strokeWidth={2} />
                 Add image
@@ -398,13 +385,12 @@ export function VisionBoardAreas({
                 <button
                   type="button"
                   onClick={() => setArrange(true)}
-                  className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold"
+                  className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold"
                 >
                   <GripVertical className="size-4" />
                   Arrange
                 </button>
               ) : null}
-              {/* Was: Library · N on the action bar. */}
             </>
           )}
         </div>
@@ -435,6 +421,8 @@ export function VisionBoardAreas({
           board={board}
           lifeAreas={lifeAreas}
           tileUrls={tileUrls}
+          imageStyle={imageStyle}
+          onStyle={onStyle}
           onClose={() => setFull(false)}
         />
       ) : null}
@@ -717,11 +705,20 @@ function BoardTile({
       ) : (
         <span className="absolute inset-0 bg-accent-soft" />
       )}
-      {busy ? <span className="absolute inset-0 animate-pulse bg-white/35" /> : null}
+      {busy ? (
+        <span className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 bg-accent-soft">
+          <Loader2 className="size-5 animate-spin text-gold" strokeWidth={1.8} />
+          <span className="text-[12px] font-semibold text-muted">Creating…</span>
+        </span>
+      ) : null}
       {item.favourite ? (
         <Star className="absolute right-2 top-2 size-5 fill-accent text-accent" />
       ) : null}
-      {/* Was: caption overlays on board tiles. */}
+      {item.caption ? (
+        <p className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-2.5 pb-2 pt-6 text-sm font-semibold text-white">
+          {item.caption}
+        </p>
+      ) : null}
       <div
         className={`absolute right-1.5 top-1.5 flex gap-1 ${arrange || menuOpen ? "" : "hidden group-hover:flex"}`}
         onClick={(event) => event.stopPropagation()}
@@ -909,17 +906,24 @@ function FullScreen({
   board,
   lifeAreas,
   tileUrls,
+  imageStyle,
+  onStyle,
   onClose,
 }: {
   board: VisionBoardItem[];
   lifeAreas: VisionBoardArea[];
   tileUrls: Record<string, string>;
+  imageStyle: VisionImageStyle;
+  onStyle: (style: VisionImageStyle) => void;
   onClose: () => void;
 }) {
   const order = slideshowOrder(board, lifeAreas);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [meditations, setMeditations] = useState<LibraryMeditationItem[]>([]);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const scrollingRef = useRef(false);
+  const indexRef = useRef(0);
   const { playItem, toggleCurrent, nowPlaying, playingS3Key, playbackTimeSeconds } =
     useLibraryPlayer();
   const item = order[index] ?? null;
@@ -929,6 +933,30 @@ function FullScreen({
     Boolean(meditation) &&
     nowPlaying?.s3Key === meditation?.s3Key &&
     playingS3Key === meditation?.s3Key;
+
+  indexRef.current = index;
+
+  const scrollToIndex = (next: number, behavior: ScrollBehavior = "smooth") => {
+    const scroller = scrollerRef.current;
+    if (!scroller || order.length === 0) return;
+    const clamped = ((next % order.length) + order.length) % order.length;
+    const width = scroller.clientWidth || 1;
+    const currentLeft = scroller.scrollLeft;
+    const targetLeft = clamped * width;
+    // Wrapping end↔start: jump without dragging across every slide.
+    const wraps =
+      (indexRef.current === order.length - 1 && clamped === 0) ||
+      (indexRef.current === 0 && clamped === order.length - 1);
+    scrollingRef.current = true;
+    scroller.scrollTo({
+      left: targetLeft,
+      behavior: wraps && Math.abs(targetLeft - currentLeft) > width * 1.5 ? "auto" : behavior,
+    });
+    setIndex(clamped);
+    window.setTimeout(() => {
+      scrollingRef.current = false;
+    }, behavior === "smooth" && !wraps ? 450 : 50);
+  };
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -955,7 +983,7 @@ function FullScreen({
   useEffect(() => {
     if (paused || order.length < 2) return;
     const timer = window.setInterval(() => {
-      setIndex((current) => (current + 1) % order.length);
+      scrollToIndex(indexRef.current + 1);
     }, 8000);
     return () => window.clearInterval(timer);
   }, [paused, order.length]);
@@ -963,8 +991,8 @@ function FullScreen({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
-      if (event.key === "ArrowRight") setIndex((current) => (current + 1) % order.length);
-      if (event.key === "ArrowLeft") setIndex((current) => (current - 1 + order.length) % order.length);
+      if (event.key === "ArrowRight") scrollToIndex(indexRef.current + 1);
+      if (event.key === "ArrowLeft") scrollToIndex(indexRef.current - 1);
       if (event.key === " ") {
         event.preventDefault();
         setPaused((value) => !value);
@@ -975,7 +1003,6 @@ function FullScreen({
   }, [onClose, order.length]);
 
   if (!item || typeof document === "undefined") return null;
-  const src = tileUrls[item.id] || item.imageUrl || "";
   const dream = area?.visionText?.trim() ?? "";
   const count = `${index + 1} of ${order.length}`;
 
@@ -996,16 +1023,6 @@ function FullScreen({
         aria-label="Vision board"
         className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[20px] bg-[#0E1626] text-[#F6F1E7] shadow-[0_30px_80px_rgba(0,0,0,0.5)]"
         onClick={(event) => event.stopPropagation()}
-        onTouchStart={(event) => {
-          const x = event.changedTouches[0]?.clientX ?? 0;
-          event.currentTarget.dataset.x = String(x);
-        }}
-        onTouchEnd={(event) => {
-          const start = Number(event.currentTarget.dataset.x || 0);
-          const end = event.changedTouches[0]?.clientX ?? start;
-          if (end - start > 40) setIndex((current) => (current - 1 + order.length) % order.length);
-          if (start - end > 40) setIndex((current) => (current + 1) % order.length);
-        }}
       >
         <button
           type="button"
@@ -1015,17 +1032,48 @@ function FullScreen({
         >
           <X className="size-[17px]" strokeWidth={1.8} />
         </button>
-        <WholeImage src={src} />
+        {/* Was: touch threshold that jumped index instantly + WholeImage fade
+            (smooth horizontal scroll-snap instead). */}
+        <div
+          ref={scrollerRef}
+          className="relative flex min-h-[200px] min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain bg-[#0E1626] [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onScroll={(event) => {
+            if (scrollingRef.current) return;
+            const scroller = event.currentTarget;
+            const width = scroller.clientWidth || 1;
+            const next = Math.round(scroller.scrollLeft / width);
+            if (next !== index && next >= 0 && next < order.length) {
+              setIndex(next);
+              setPaused(true);
+            }
+          }}
+          onTouchStart={() => setPaused(true)}
+          onPointerDown={() => setPaused(true)}
+        >
+          {order.map((slide) => {
+            const src = tileUrls[slide.id] || slide.imageUrl || "";
+            return (
+              <div
+                key={slide.id}
+                className="relative h-full w-full min-w-full shrink-0 basis-full snap-center snap-always"
+              >
+                <StagePicture src={src} />
+              </div>
+            );
+          })}
+        </div>
         <div className="flex flex-col gap-2 bg-[#121C30] px-[18px] pb-4 pt-[18px] md:hidden">
           <SlideWords area={area?.title} count={count} dream={dream} caption={item.caption} mobile />
-          <div className="mt-auto flex items-center justify-between">
-            <Dots order={order} index={index} onPick={setIndex} />
+          <div className="mt-auto flex items-center justify-between gap-3">
+            {/* TEMP: illustration-first — style switcher parked. */}
+            <span className="min-w-0 flex-1" />
             <Round
               icon={paused ? <Play className="size-4" /> : <Pause className="size-4" />}
               label={paused ? "Play" : "Pause"}
               onClick={() => setPaused((value) => !value)}
             />
           </div>
+          <Dots order={order} index={index} onPick={(dot) => scrollToIndex(dot)} />
           {meditation && area ? (
             <button
               type="button"
@@ -1034,14 +1082,27 @@ function FullScreen({
             >
               {meditationPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" fill="currentColor" />}
               {meditationPlaying
-                ? pauseLabel(meditation.durationSeconds, playbackTimeSeconds)
-                : `Play meditation · ${lengthLabel(meditation.durationSeconds)}`}
+                ? pauseLabel(
+                    libraryMeditationDisplaySeconds(meditation),
+                    playbackTimeSeconds,
+                  )
+                : `Play meditation · ${lengthLabel(libraryMeditationDisplaySeconds(meditation))}`}
             </button>
           ) : null}
         </div>
         <div className="hidden min-h-40 items-center gap-7 border-t border-white/[0.08] bg-[#121C30] px-7 py-[22px] md:flex">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <SlideWords area={area?.title} count={count} dream={dream} caption={item.caption} />
+            {/* TEMP: illustration-first — style switcher parked.
+            {visionItemIsCreated(item) ? (
+              <VisionBoardStyleSwitcher
+                value={imageStyle}
+                onChange={onStyle}
+                tone="dark"
+                className="max-w-sm"
+              />
+            ) : null}
+            */}
           </div>
           {meditation && area ? (
             <div className="flex max-w-[420px] shrink-0 items-center gap-3 rounded-[14px] border border-white/12 bg-white/[0.06] p-2">
@@ -1057,23 +1118,26 @@ function FullScreen({
               <span className="min-w-0">
                 <span className="block truncate font-display text-[15px]">{meditation.title}</span>
                 <span className="text-xs text-[#F6F1E7]/60">
-                  {lengthLabel(meditation.durationSeconds)} · from {area.title}
+                  {lengthLabel(libraryMeditationDisplaySeconds(meditation))} · from {area.title}
                 </span>
               </span>
               <button type="button" onClick={onMeditation} className={`${MIST} h-10 shrink-0 px-4 text-sm`}>
                 {meditationPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" fill="currentColor" />}
                 {meditationPlaying
-                  ? pauseLabel(meditation.durationSeconds, playbackTimeSeconds)
+                  ? pauseLabel(
+                      libraryMeditationDisplaySeconds(meditation),
+                      playbackTimeSeconds,
+                    )
                   : "Play meditation"}
               </button>
             </div>
           ) : null}
           <div className="flex shrink-0 flex-col items-end gap-3">
-            <Dots order={order} index={index} onPick={setIndex} />
+            <Dots order={order} index={index} onPick={(dot) => scrollToIndex(dot)} />
             <div className="flex gap-2">
-              <Round icon={<ChevronLeft className="size-4" />} label="Previous" onClick={() => setIndex((current) => (current - 1 + order.length) % order.length)} />
+              <Round icon={<ChevronLeft className="size-4" />} label="Previous" onClick={() => scrollToIndex(index - 1)} />
               <Round icon={paused ? <Play className="size-4" /> : <Pause className="size-4" />} label={paused ? "Play" : "Pause"} onClick={() => setPaused((value) => !value)} />
-              <Round icon={<ChevronRight className="size-4" />} label="Next" onClick={() => setIndex((current) => (current + 1) % order.length)} />
+              <Round icon={<ChevronRight className="size-4" />} label="Next" onClick={() => scrollToIndex(index + 1)} />
             </div>
           </div>
         </div>
@@ -1083,44 +1147,29 @@ function FullScreen({
   );
 }
 
-function WholeImage({ src }: { src: string }) {
-  const shown = useRef(src);
-  const [fade, setFade] = useState<{ from: string | null; to: string }>({ from: null, to: src });
-  const [showTo, setShowTo] = useState(true);
-
-  useEffect(() => {
-    if (!src || src === shown.current) return;
-    const from = shown.current;
-    shown.current = src;
-    setShowTo(false);
-    setFade({ from, to: src });
-    const frame = requestAnimationFrame(() => setShowTo(true));
-    const timer = window.setTimeout(() => setFade((current) => ({ from: null, to: current.to })), 700);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
-  }, [src]);
-
+function StagePicture({ src }: { src: string }) {
+  if (!src) {
+    return <div className="absolute inset-0 bg-[#0E1626]" />;
+  }
   return (
-    <div className="relative flex min-h-[200px] min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#0E1626]">
-      {fade.from ? <StagePicture src={fade.from} shown={!showTo} /> : null}
-      {fade.to ? <StagePicture src={fade.to} shown={showTo} /> : null}
-    </div>
-  );
-}
-
-function StagePicture({ src, shown }: { src: string; shown: boolean }) {
-  return (
-    <div className={`absolute inset-0 transition-opacity duration-700 ${shown ? "opacity-100" : "opacity-0"}`}>
+    <div className="absolute inset-0">
       <img
         src={src}
         alt=""
         aria-hidden
         className="pointer-events-none absolute -inset-10 h-[calc(100%+5rem)] w-[calc(100%+5rem)] max-w-none object-cover brightness-[0.45] saturate-110 blur-[36px]"
       />
+      {/*
+        Fill the stage box (h/w full + contain) so every slide is the same size.
+        Was: max-h/max-w only — smaller intrinsic images stayed tiny and never scaled up.
+      */}
       <div className="absolute inset-0 flex items-center justify-center">
-        <img src={src} alt="" className="max-h-full max-w-full object-contain shadow-[0_20px_60px_rgba(0,0,0,0.45)]" />
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-contain shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+        />
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 /**
  * Per-user custom meditation rules (consciously-custom-rules-vb-collapse).
  * Plain sentences every meditation can follow.
+ * Per-rule Always add: consciously-custom-rules-always-add.
  */
 
 import {
@@ -16,16 +17,26 @@ export type CustomRule = {
   text: string;
   createdAt: string;
   updatedAt: string;
+  /** Attach automatically to every new Create meditation. */
+  alwaysAdd: boolean;
 };
 
 export type CustomRulesStoreV1 = {
   v: 1;
   rules: CustomRule[];
-  /** Attach rules to every new Create draft (default on). */
+  /**
+   * Legacy global toggle (consciously-custom-rules-vb-collapse).
+   * Kept for one-shot migration into per-rule `alwaysAdd`; UI commented out
+   * (consciously-custom-rules-always-add).
+   */
   useInEveryNewMeditation: boolean;
 };
 
 const listeners = new Set<() => void>();
+
+/** Stable snapshot for useSyncExternalStore (was: new object every load → crash). */
+let memoryStore: CustomRulesStoreV1 | null = null;
+let memoryScope: string | null = null;
 
 function safeIso(): string {
   try {
@@ -46,39 +57,61 @@ export function emptyCustomRulesStore(): CustomRulesStoreV1 {
   return { v: 1, rules: [], useInEveryNewMeditation: true };
 }
 
-export function loadCustomRulesStore(): CustomRulesStoreV1 {
-  const raw = readAccountLocalStorage(LS_KEY);
+function parseCustomRulesStore(raw: string | null): CustomRulesStoreV1 {
   if (!raw) return emptyCustomRulesStore();
   try {
-    const parsed = JSON.parse(raw) as Partial<CustomRulesStoreV1>;
+    const parsed = JSON.parse(raw) as Partial<CustomRulesStoreV1> & {
+      rules?: Array<Partial<CustomRule> & { alwaysAdd?: unknown }>;
+    };
     if (parsed?.v !== 1 || !Array.isArray(parsed.rules)) {
       return emptyCustomRulesStore();
     }
+    const legacyEvery = parsed.useInEveryNewMeditation !== false;
+    const hasAlwaysAddField = parsed.rules.some(
+      (row) => row && typeof row === "object" && "alwaysAdd" in row,
+    );
     const rules: CustomRule[] = [];
     for (const row of parsed.rules) {
       if (!row || typeof row !== "object") continue;
-      const r = row as Partial<CustomRule>;
-      if (typeof r.id !== "string" || typeof r.text !== "string") continue;
-      const text = r.text.trim();
+      if (typeof row.id !== "string" || typeof row.text !== "string") continue;
+      const text = row.text.trim();
       if (!text) continue;
+      const alwaysAdd =
+        typeof row.alwaysAdd === "boolean"
+          ? row.alwaysAdd
+          : hasAlwaysAddField
+            ? false
+            : legacyEvery;
       rules.push({
-        id: r.id,
+        id: row.id,
         text,
-        createdAt: typeof r.createdAt === "string" ? r.createdAt : safeIso(),
-        updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : safeIso(),
+        createdAt: typeof row.createdAt === "string" ? row.createdAt : safeIso(),
+        updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : safeIso(),
+        alwaysAdd,
       });
     }
     return {
       v: 1,
       rules,
-      useInEveryNewMeditation: parsed.useInEveryNewMeditation !== false,
+      useInEveryNewMeditation: legacyEvery,
     };
   } catch {
     return emptyCustomRulesStore();
   }
 }
 
+export function loadCustomRulesStore(): CustomRulesStoreV1 {
+  const scope = accountStorageScope();
+  if (memoryStore && memoryScope === scope) return memoryStore;
+  const next = parseCustomRulesStore(readAccountLocalStorage(LS_KEY));
+  memoryStore = next;
+  memoryScope = scope;
+  return next;
+}
+
 export function saveCustomRulesStore(store: CustomRulesStoreV1): void {
+  memoryStore = store;
+  memoryScope = accountStorageScope();
   writeAccountLocalStorage(LS_KEY, JSON.stringify(store));
   for (const fn of listeners) fn();
 }
@@ -93,7 +126,16 @@ export function customRulesCountLabel(n: number): string {
   return n === 1 ? "1 rule" : `${n} rules`;
 }
 
-export function addCustomRule(text: string): CustomRulesStoreV1 {
+export function alwaysAddCustomRuleIds(
+  store: CustomRulesStoreV1 = loadCustomRulesStore(),
+): string[] {
+  return store.rules.filter((r) => r.alwaysAdd).map((r) => r.id);
+}
+
+export function addCustomRule(
+  text: string,
+  opts?: { alwaysAdd?: boolean },
+): CustomRulesStoreV1 {
   const trimmed = text.trim();
   const store = loadCustomRulesStore();
   if (!trimmed) return store;
@@ -102,7 +144,13 @@ export function addCustomRule(text: string): CustomRulesStoreV1 {
     ...store,
     rules: [
       ...store.rules,
-      { id: newId(), text: trimmed, createdAt: now, updatedAt: now },
+      {
+        id: newId(),
+        text: trimmed,
+        createdAt: now,
+        updatedAt: now,
+        alwaysAdd: opts?.alwaysAdd === true,
+      },
     ],
   };
   saveCustomRulesStore(next);
@@ -126,6 +174,21 @@ export function updateCustomRule(
   return next;
 }
 
+export function setCustomRuleAlwaysAdd(
+  id: string,
+  alwaysAdd: boolean,
+): CustomRulesStoreV1 {
+  const store = loadCustomRulesStore();
+  const next: CustomRulesStoreV1 = {
+    ...store,
+    rules: store.rules.map((r) =>
+      r.id === id ? { ...r, alwaysAdd, updatedAt: safeIso() } : r,
+    ),
+  };
+  saveCustomRulesStore(next);
+  return next;
+}
+
 export function deleteCustomRule(id: string): CustomRulesStoreV1 {
   const store = loadCustomRulesStore();
   const next = {
@@ -136,6 +199,7 @@ export function deleteCustomRule(id: string): CustomRulesStoreV1 {
   return next;
 }
 
+/** @deprecated Prefer per-rule Always add (consciously-custom-rules-always-add). */
 export function setUseCustomRulesInEveryNew(on: boolean): CustomRulesStoreV1 {
   const store = loadCustomRulesStore();
   const next = { ...store, useInEveryNewMeditation: on };
@@ -145,9 +209,16 @@ export function setUseCustomRulesInEveryNew(on: boolean): CustomRulesStoreV1 {
 
 export function customRulesPromptBlock(
   store: CustomRulesStoreV1 = loadCustomRulesStore(),
+  ruleIds?: readonly string[] | null,
 ): string | null {
-  if (!store.rules.length) return null;
-  const lines = store.rules.map((r, i) => `${i + 1}. ${r.text}`);
+  const selected =
+    ruleIds && ruleIds.length > 0
+      ? store.rules.filter((r) => ruleIds.includes(r.id))
+      : ruleIds
+        ? []
+        : store.rules;
+  if (!selected.length) return null;
+  const lines = selected.map((r, i) => `${i + 1}. ${r.text}`);
   return [
     "Custom rules (follow every one in the script and any movement / posture instructions):",
     ...lines,
@@ -175,4 +246,13 @@ export function extractCustomRuleCandidate(
 /** Debug: storage scope so tests can assert account isolation. */
 export function customRulesStorageScope(): string {
   return accountStorageScope();
+}
+
+export function sameCustomRuleIdSet(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a.length !== b.length) return false;
+  const sb = new Set(b);
+  return a.every((id) => sb.has(id));
 }

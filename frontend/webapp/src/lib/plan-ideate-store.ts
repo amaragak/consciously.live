@@ -385,8 +385,14 @@ export function saveIdeateStoreLocal(store: IdeateStoreV2) {
   }
 }
 
-/** Persist and schedule cloud PUT when signed in. */
-export function saveIdeateStore(store: IdeateStoreV2) {
+/**
+ * Persist and queue the cloud write when signed in. Typing-style edits send
+ * after the debounce; `immediate` (and any life-area delete) sends now.
+ */
+export function saveIdeateStore(
+  store: IdeateStoreV2,
+  opts?: { immediate?: boolean },
+) {
   let removedDreamIds: string[] = [];
   if (typeof window !== "undefined") {
     try {
@@ -419,7 +425,11 @@ export function saveIdeateStore(store: IdeateStoreV2) {
     }
     void import("@/lib/ideate-cloud").then((m) => {
       m.notifyIdeateStoreChanged();
-      if (isSignedIn()) m.scheduleIdeateCloudPush();
+      if (isSignedIn()) {
+        m.scheduleIdeateCloudPush(
+          opts?.immediate || removedDreamIds.length ? 0 : undefined,
+        );
+      }
     });
   }
 }

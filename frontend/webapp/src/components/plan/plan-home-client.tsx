@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconEye, IconSparkles, IconWind } from "@tabler/icons-react";
 import { ChevronRight, Plus } from "lucide-react";
 import { DailyAffirmationsCard } from "@/components/plan/daily-affirmations-card";
+import { ManifestNextStepRow } from "@/components/plan/manifest-next-step-row";
 /* Was: LifeAreaCard grid on Manifest overview (consciously-manifest-hero-order).
 import { LifeAreaCard } from "@/components/plan/life-area-card";
 */
@@ -43,6 +44,7 @@ import {
   createPlanDream,
   dreamExcerpt,
   loadPlanDreamsStore,
+  MAX_LIFE_AREAS,
   savePlanDreamsStore,
   upsertPlanDream,
   type PlanDream,
@@ -57,10 +59,12 @@ import {
   setVisionItemFavourite,
   type VisionBoardItem,
 } from "@/lib/ideate-vision-board";
+import { maybeSeedManifestoMountainPicture } from "@/lib/story-default-hero";
 import {
   getVisionMedia,
   visionMediaToObjectUrl,
 } from "@/lib/ideate-vision-media";
+import { subscribeVisionFrames } from "@/lib/vision-image-jobs";
 import {
   loadIdeateReflectionQuestionsStore,
   saveIdeateReflectionQuestionsStore,
@@ -250,6 +254,20 @@ export function PlanHomeClient() {
     }
     if (!hydrated || !cloudReady || newLifeAreaHandledRef.current) return;
     newLifeAreaHandledRef.current = true;
+    const activeCount = loadPlanDreamsStore().dreams.filter(
+      (d) => !d.completedAt,
+    ).length;
+    if (activeCount >= MAX_LIFE_AREAS) {
+      params.delete("new");
+      params.delete("then");
+      params.delete("goalTitle");
+      params.delete("title");
+      const qs = params.toString();
+      navigate(`/manifest${qs ? `?${qs}` : ""}${window.location.hash}`, {
+        replace: true,
+      });
+      return;
+    }
     // Chat suggestion / query title prefill (consciously-chat-context-scope).
     const titleFromQuery = params.get("title")?.trim() || "";
     const titleFromChat = consumeSuggestLifeAreaDraft()?.title?.trim() || "";
@@ -310,6 +328,12 @@ export function PlanHomeClient() {
   useEffect(() => {
     void resolveVisionTiles(visionItems);
   }, [visionItems, resolveVisionTiles]);
+
+  useEffect(() => {
+    return subscribeVisionFrames(() => {
+      setVisionItems(loadIdeateVisionBoardStore().items);
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -431,6 +455,8 @@ export function PlanHomeClient() {
     const title = newTitle.trim();
     if (!title) return;
     const store = loadPlanDreamsStore();
+    const activeCount = store.dreams.filter((d) => !d.completedAt).length;
+    if (activeCount >= MAX_LIFE_AREAS) return;
     const dream = createPlanDream({
       title,
       dreamText: opts?.skipReflections ? "" : newDream,
@@ -511,6 +537,16 @@ export function PlanHomeClient() {
     hydrated && (cloudReady || hasCachedPaint || !sessionActive);
   const firstLoad = !dataReady;
   const statement = manifesto.trim();
+
+  useEffect(() => {
+    if (firstLoad) return;
+    void maybeSeedManifestoMountainPicture({
+      manifestoText: manifesto,
+      hasLifeAreas: orderedDreams.length > 0,
+    }).then(() => {
+      setVisionItems(loadIdeateVisionBoardStore().items);
+    });
+  }, [firstLoad, manifesto, orderedDreams.length]);
 
   const monthStats = manifestMonthStats(ideateStore);
   const publishedManifestGuides = manifestGuides.filter(
@@ -611,6 +647,24 @@ export function PlanHomeClient() {
             still showed through. */}
         <div className="relative z-[1] w-full bg-background pb-[calc(var(--app-mobile-tab-h,5.5rem)+1.5rem)]">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4">
+            {!firstLoad ? (
+              <div data-dash-reveal>
+                <ManifestNextStepRow
+                  onAddLifeArea={
+                    orderedDreams.length >= MAX_LIFE_AREAS
+                      ? undefined
+                      : () => setModalOpen(true)
+                  }
+                />
+              </div>
+            ) : null}
+            {!firstLoad ? (
+              <div data-dash-reveal className="-mx-4">
+                <DailyAffirmationsCard />
+              </div>
+            ) : (
+              <div className="mm-skeleton h-[68px] rounded-2xl" aria-hidden />
+            )}
             <div data-dash-reveal>
               <ManifestMobileVisionBoard
                 items={firstLoad ? [] : visionItems}
@@ -701,11 +755,8 @@ export function PlanHomeClient() {
               </div>
             </section>
           ) : null}
-          {!firstLoad ? (
-            <div data-dash-reveal>
-              <DailyAffirmationsCard />
-            </div>
-          ) : null}
+          {/* Was: DailyAffirmationsCard here under month stats
+              (consciously-affirmations-narrate-v3 → under hero, above vision board). */}
           {!firstLoad ? (
             <div data-dash-reveal className="mt-4">
               <ManifestMobileFoundations
@@ -826,6 +877,30 @@ export function PlanHomeClient() {
                 </button>
               </li>
             ) : null}
+            {!firstLoad &&
+            orderedDreams.length > 0 &&
+            orderedDreams.length < MAX_LIFE_AREAS ? (
+              <li className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  aria-label="Add new life area"
+                  className={`group flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed bg-transparent text-accent-link transition-opacity hover:opacity-80 ${LIGHT_ACCENT_BORDER}`}
+                >
+                  <Plus aria-hidden className="size-6" strokeWidth={1.5} />
+                  <span className="px-2 text-center text-[13px] font-semibold">
+                    Add life area
+                  </span>
+                </button>
+              </li>
+            ) : null}
+            {!firstLoad && orderedDreams.length >= MAX_LIFE_AREAS ? (
+              <li className="min-w-0">
+                <p className="px-1 py-2 text-center text-[13px] text-muted">
+                  You can have up to {MAX_LIFE_AREAS} life areas
+                </p>
+              </li>
+            ) : null}
           </ul>
         </section>
 
@@ -898,6 +973,17 @@ export function PlanHomeClient() {
         </section>
       ) : null}
 
+      {wide && !firstLoad ? (
+        <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+          <ManifestNextStepRow
+            onAddLifeArea={
+              orderedDreams.length >= MAX_LIFE_AREAS
+                ? undefined
+                : () => setModalOpen(true)
+            }
+          />
+        </div>
+      ) : null}
       {wide && !firstLoad ? <DailyAffirmationsCard /> : null}
 
       {wide && !firstLoad ? (

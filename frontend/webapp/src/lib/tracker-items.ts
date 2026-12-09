@@ -597,7 +597,7 @@ export function duplicateTrackerItem(store: IdeateStoreV2, id: string): IdeateSt
 
 export function commitTracker(recipe: (store: IdeateStoreV2) => IdeateStoreV2): IdeateStoreV2 {
   const next = recipe(ensureTracker(loadIdeateStore()));
-  saveIdeateStore(next);
+  saveIdeateStore(next, { immediate: true });
   return next;
 }
 

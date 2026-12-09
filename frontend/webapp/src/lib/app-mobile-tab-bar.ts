@@ -117,11 +117,38 @@ export function readMobileTabPillBottomOffsetPx(): number {
   );
 }
 
+/** Offline bar height (includes safe-area), 0 when hidden. */
+export function readOfflineBarHeightPx(): number {
+  if (typeof document === "undefined") return 0;
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue("--app-offline-bar-h")
+    .trim();
+  if (!raw || raw === "0" || raw === "0px") return 0;
+  // May be `var(--app-offline-bar-h-active, 0px)` — resolve via probe.
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;height:var(--app-offline-bar-h,0px)";
+  document.body.appendChild(probe);
+  const px = probe.getBoundingClientRect().height || 0;
+  probe.remove();
+  return Math.round(px);
+}
+
+/**
+ * Pill bottom offset: above the offline bar when present, else safe-area trim.
+ * (consciously-offline-mode)
+ */
+export function readMobileTabPillBottomWithOfflinePx(): number {
+  const offline = readOfflineBarHeightPx();
+  if (offline > 0) return offline + APP_MOBILE_TAB_BAR_GAP_PX;
+  return readMobileTabPillBottomOffsetPx();
+}
+
 /** Content padding so the last item clears the floating pill (+ gap). */
 export function mobileTabContentClearancePx(opts?: {
   miniPlayerPx?: number;
 }): number {
-  const bottom = readMobileTabPillBottomOffsetPx();
+  const bottom = readMobileTabPillBottomWithOfflinePx();
   const mini = opts?.miniPlayerPx ?? 0;
   return (
     APP_MOBILE_TAB_BAR_H_PX +

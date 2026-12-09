@@ -7,10 +7,14 @@ export type AppToastAction = {
   onClick: () => void;
 };
 
+export type AppToastVariant = "default" | "offline";
+
 export type AppToastNotice = {
   id: number;
   message: string;
   action?: AppToastAction;
+  variant?: AppToastVariant;
+  durationMs?: number;
 };
 
 type Listener = (notice: AppToastNotice | null) => void;
@@ -31,7 +35,11 @@ export function subscribeAppToast(listener: Listener): () => void {
 
 export function pushAppToast(
   message: string,
-  opts?: { action?: AppToastAction },
+  opts?: {
+    action?: AppToastAction;
+    variant?: AppToastVariant;
+    durationMs?: number;
+  },
 ): void {
   const text = message.trim();
   if (!text) return;
@@ -39,6 +47,8 @@ export function pushAppToast(
     id: nextId++,
     message: text,
     ...(opts?.action ? { action: opts.action } : {}),
+    ...(opts?.variant ? { variant: opts.variant } : {}),
+    ...(opts?.durationMs != null ? { durationMs: opts.durationMs } : {}),
   };
   emit();
 }

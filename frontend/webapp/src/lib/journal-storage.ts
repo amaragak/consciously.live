@@ -12,7 +12,21 @@ import {
   uniquifySlug,
 } from "@/lib/readable-url";
 
-export type JournalEntryKind = "freeform" | "gratitude";
+/** freeform = Journal entry (default). */
+export type JournalEntryKind =
+  | "freeform"
+  | "gratitude"
+  | "morning_pages"
+  | "thought";
+
+/** Entries-tab writing types (consciously-journal-types / v2). */
+export type JournalWritingType =
+  | "journal"
+  | "gratitude"
+  | "morning_pages"
+  | "thought";
+
+export const MORNING_PAGES_WORD_GOAL = 750;
 
 /** Daily gratitude lines — UI starts with 3 optional slots; chat may append more. */
 export type JournalGratitudeLines = string[];
@@ -91,6 +105,13 @@ export type JournalEntry = {
   /** Links to meditations, life areas, and Heal items. */
   links?: JournalLink[];
   /**
+   * Shared Thought tag (Win / Blocker / Insight / Question).
+   * User-picked only — consciously-life-area-thoughts.
+   */
+  thoughtTag?: "win" | "blocker" | "insight" | "question";
+  /** Pin on life-area Thoughts + Journal Thoughts lists. */
+  thoughtPinned?: boolean;
+  /**
    * Short 1–2 line preview for Chat context (heal-linked summaries, chips).
    * Derived from plain text; refreshed on save when missing or content changed.
    */
@@ -107,6 +128,21 @@ export type JournalFolder = {
   id: string;
   name: string;
 };
+
+export function journalWritingType(e: JournalEntry): JournalWritingType {
+  if (e.kind === "gratitude") return "gratitude";
+  if (e.kind === "morning_pages") return "morning_pages";
+  if (e.kind === "thought") return "thought";
+  return "journal";
+}
+
+export function isMorningPagesEntry(e: JournalEntry): boolean {
+  return e.kind === "morning_pages";
+}
+
+export function isThoughtEntry(e: JournalEntry): boolean {
+  return e.kind === "thought";
+}
 
 export type JournalStoreV2 = {
   version: 2;
@@ -1016,10 +1052,18 @@ function normalizeJournalLinks(
 }
 
 function normalizeEntry(e: JournalEntry): JournalEntry {
-  const kind = e.kind === "gratitude" ? "gratitude" : undefined;
-  const gratitude = kind
-    ? normalizeGratitudeLines(e.gratitude)
-    : undefined;
+  const kind =
+    e.kind === "gratitude"
+      ? "gratitude"
+      : e.kind === "morning_pages"
+        ? "morning_pages"
+        : e.kind === "thought"
+          ? "thought"
+          : e.kind === "freeform"
+            ? "freeform"
+            : undefined;
+  const gratitude =
+    kind === "gratitude" ? normalizeGratitudeLines(e.gratitude) : undefined;
   const mood = isJournalMoodId(e.mood) ? e.mood : undefined;
   const tags = normalizeTags(e.tags);
   const localOnly = e.localOnly === true ? true : undefined;
@@ -1127,7 +1171,15 @@ function normalizeEntry(e: JournalEntry): JournalEntry {
     typeof e.chatSummary === "string" && e.chatSummary.trim()
       ? e.chatSummary.trim().slice(0, JOURNAL_CHAT_SUMMARY_MAX + 1)
       : undefined;
-  return {
+  const thoughtTagRaw = e.thoughtTag;
+  const thoughtTag: JournalEntry["thoughtTag"] =
+    thoughtTagRaw === "win" ||
+    thoughtTagRaw === "blocker" ||
+    thoughtTagRaw === "insight" ||
+    thoughtTagRaw === "question"
+      ? thoughtTagRaw
+      : undefined;
+  const next: JournalEntry = {
     ...e,
     createdAt,
     updatedAt,
@@ -1151,6 +1203,11 @@ function normalizeEntry(e: JournalEntry): JournalEntry {
     ...(urlSlug ? { urlSlug } : { urlSlug: undefined }),
     ...(urlSlugHistory?.length ? { urlSlugHistory } : { urlSlugHistory: undefined }),
   };
+  if (thoughtTag) next.thoughtTag = thoughtTag;
+  else delete next.thoughtTag;
+  if (e.thoughtPinned === true) next.thoughtPinned = true;
+  else delete next.thoughtPinned;
+  return next;
 }
 
 /**

@@ -51,28 +51,35 @@ function setRedrawing(id: string, on: boolean) {
   redrawListeners.forEach((listener) => listener());
 }
 
-function captionNeedsVoice(item: VisionBoardItem): boolean {
-  const prompt = item.prompt?.trim() ?? "";
-  if (!prompt) return false;
+/** Mark a board tile as Creating… (upload → illustration). */
+export function setVisionRedrawing(id: string, on: boolean) {
+  setRedrawing(id, on);
+}
+
+/** Original user text for one-time caption tidy (not the image prompt). */
+function captionSourceText(item: VisionBoardItem): string {
+  const idea = item.userIdea?.trim() ?? "";
+  if (idea) return idea;
   const caption = item.caption?.trim() ?? "";
-  if (!item.captionVoice || !caption) return true;
-  const words = caption.split(/\s+/);
-  if (words.length >= 12 && /(?:\b(?:at|in|on|with|of)\s+\S+)$/i.test(caption)) return true;
-  if (caption.length >= 78) return true;
-  return /(?:\b(?:a|an|the|at|in|on|of|with|and|or|to|for))$/i.test(caption);
+  if (!caption) return "";
+  // Skip captions that are clearly clipped image-prompt fragments.
+  if (/^(medium-wide|wide|medium|a medium|a wide|high-quality editorial)\b/i.test(caption)) {
+    return "";
+  }
+  return caption;
+}
+
+function captionNeedsTidy(item: VisionBoardItem): boolean {
+  if (item.captionTidied === true) return false;
+  if (!item.prompt?.trim()) return false; // uploads
+  return Boolean(captionSourceText(item));
 }
 
 function tidyCaption(raw: string): string {
   let text = raw.replace(/^["']+|["']+$/g, "").replace(/[.]+$/g, "").replace(/\s+/g, " ").trim();
   text = text.replace(/^(someone|a person|the person|the user|the owner)\b/i, "Me");
   if (/^me\b/i.test(text)) text = `Me${text.slice(2)}`;
-  const words = text.split(/\s+/).filter(Boolean).slice(0, 10);
-  while (words.length > 3 && /^(a|an|the|at|in|on|of|with|and|or|to|for)$/i.test(words[words.length - 1] ?? "")) {
-    words.pop();
-  }
-  let out = words.join(" ");
-  if (out.length > 80) out = out.slice(0, 80).replace(/\s+\S*$/, "");
-  return out;
+  return text.slice(0, 160);
 }
 
 function captionsFromReply(raw: string): Map<string, string> {
@@ -87,26 +94,31 @@ function captionsFromReply(raw: string): Map<string, string> {
 
 let shaping: Promise<void> | null = null;
 
-/** Rewrite clipped prompt captions into "Me …" or a plain scene line. */
+/**
+ * One-time: tidy presentation captions from saved original user text
+ * (userIdea, else existing caption) — never from the image prompt.
+ */
 export function shapeVisionCaptions(): Promise<void> {
   if (shaping) return shaping;
   const run = async () => {
     const store = loadIdeateVisionBoardStore();
-    let pending = store.items.filter(captionNeedsVoice);
+    let pending = store.items.filter(captionNeedsTidy);
     if (!pending.length) return;
     const nextCaption = new Map<string, string>();
     for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
       const scenes = pending
-        .map((item) => `${item.id} | ${item.prompt!.trim().slice(0, 400)}`)
+        .map((item) => `${item.id} | ${captionSourceText(item).slice(0, 400)}`)
         .join("\n");
       const raw = await streamPlanCoachReply(
         [
           {
             role: "user",
             content:
-              "Rewrite each vision-board scene as the short line printed on the image.\n" +
-              "The person in the scene is the owner. Start with Me and say what they are doing, in 8 words or fewer. Example: Me playing guitar on stage.\n" +
-              "If no person is in the picture, describe what is shown and do not start with Me. Example: A quiet studio at sunset.\n" +
+              "Tidy each vision-board caption for presentation. Each line is the user's original scene text.\n" +
+              "If the text is already tidy and grammatical, use it exactly as written. Only change wording that needs fixing.\n" +
+              "Keep the meaning exactly: the same people, relationship, activity and setting. Don't add details or embellish.\n" +
+              "Fix grammar and spelling, start with a capital, keep first person (\"Me …\"), and replace crude or slangy wording with a neutral equivalent.\n" +
+              "Examples: \"me with a sexy lady\" → \"Me with an attractive woman\"; \"me makin loads of cash\" → \"Me making a lot of money\".\n" +
               "Output only the lines, one per scene, exactly: id | caption\n" +
               "No quotes. No trailing period. No commentary.\n\n" +
               scenes,
@@ -122,9 +134,18 @@ export function shapeVisionCaptions(): Promise<void> {
     let changed = false;
     const items = fresh.items.map((item) => {
       const caption = nextCaption.get(item.id);
-      if (!caption || !captionNeedsVoice(item)) return item;
+      const source = captionSourceText(item);
+      if (!caption || item.captionTidied === true || !source) return item;
       changed = true;
-      return { ...item, caption, captionVoice: true };
+      return {
+        ...item,
+        caption,
+        captionVoice: true,
+        captionTidied: true,
+        ...(!item.userIdea?.trim()
+          ? { userIdea: source.slice(0, 500) }
+          : {}),
+      };
     });
     if (!changed) return;
     saveIdeateVisionBoardStore({ ...fresh, v: 2, items });

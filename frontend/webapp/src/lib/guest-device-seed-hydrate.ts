@@ -5,7 +5,11 @@
 
 import { isDemoGuestAccount } from "@/lib/auth-session";
 import { fetchGuestDeviceSeed } from "@/lib/medimade-api";
-import { saveHealStore, type HealStoreV1 } from "@/lib/heal-store";
+import {
+  loadHealStore,
+  saveHealStore,
+  type HealStoreV1,
+} from "@/lib/heal-store";
 import {
   FOCUS_SESSION_HISTORY_KEY,
   type FocusSessionRecord,
@@ -29,6 +33,48 @@ import {
 /** Per-account — store last applied seed.seededAt (unique on every Reset). */
 const APPLIED_KEY = "mm_guest_device_seed_applied_v1";
 export const GUEST_EXPECTED_THEMES_KEY = "mm_guest_expected_themes_v1";
+
+function mergeById<T extends { id: string }>(
+  local: T[] | undefined,
+  seed: T[] | undefined,
+): T[] {
+  const map = new Map<string, T>();
+  for (const row of local ?? []) map.set(row.id, row);
+  for (const row of seed ?? []) map.set(row.id, row);
+  return [...map.values()];
+}
+
+/** Pack seed UPDATES on top — seed wins same ids; keep local-only rows. */
+function mergeHealSeedOnTop(local: HealStoreV1, seed: HealStoreV1): HealStoreV1 {
+  return {
+    ...local,
+    v: 1,
+    items: mergeById(local.items, seed.items),
+    entries: mergeById(local.entries, seed.entries),
+    reframes: mergeById(local.reframes, seed.reframes),
+    manifestLinks: mergeById(local.manifestLinks, seed.manifestLinks),
+    updates: mergeById(local.updates, seed.updates),
+    views: mergeById(local.views, seed.views),
+    exercises: mergeById(local.exercises, seed.exercises),
+    actions: mergeById(local.actions, seed.actions),
+    checkins: mergeById(local.checkins, seed.checkins),
+    moodConfirms: mergeById(local.moodConfirms, seed.moodConfirms),
+    qualityCheckins: mergeById(local.qualityCheckins, seed.qualityCheckins),
+    qualityStateHistory: mergeById(
+      local.qualityStateHistory,
+      seed.qualityStateHistory,
+    ),
+    practiceDrafts: mergeById(local.practiceDrafts, seed.practiceDrafts),
+    practiceRuns: mergeById(local.practiceRuns, seed.practiceRuns),
+    smallWins: mergeById(local.smallWins, seed.smallWins),
+    findingEntries: mergeById(local.findingEntries, seed.findingEntries),
+    helpThings: mergeById(local.helpThings, seed.helpThings),
+    helpTries: mergeById(local.helpTries, seed.helpTries),
+    photos: { ...(local.photos ?? {}), ...(seed.photos ?? {}) },
+    shareWithChat: local.shareWithChat,
+    shareWithInsights: local.shareWithInsights,
+  };
+}
 
 /**
  * Forget the last applied seed so the next hydrate pulls Heal/Focus again.
@@ -64,16 +110,39 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
     const last = readAccountLocalStorage(APPLIED_KEY);
     if (last && last === token) return;
 
+    // First apply / after Reset (no applied marker): replace from seed.
+    // Later overlay (pack seed UPDATE): merge on top of local usage.
+    const overlay = Boolean(last);
     const heal = seed.heal as HealStoreV1;
     if (heal && heal.v === 1 && Array.isArray(heal.items)) {
-      saveHealStore(heal);
+      saveHealStore(overlay ? mergeHealSeedOnTop(loadHealStore(), heal) : heal);
     }
     const sessions = seed.focusSessions as FocusSessionRecord[];
     if (Array.isArray(sessions)) {
-      writeAccountLocalStorage(
-        FOCUS_SESSION_HISTORY_KEY,
-        JSON.stringify({ sessions, outsideTicks: [] }),
-      );
+      if (overlay) {
+        try {
+          const raw = readAccountLocalStorage(FOCUS_SESSION_HISTORY_KEY);
+          const parsed = raw
+            ? (JSON.parse(raw) as { sessions?: FocusSessionRecord[] })
+            : null;
+          const local = Array.isArray(parsed?.sessions) ? parsed!.sessions! : [];
+          const merged = mergeById(local, sessions);
+          writeAccountLocalStorage(
+            FOCUS_SESSION_HISTORY_KEY,
+            JSON.stringify({ sessions: merged, outsideTicks: [] }),
+          );
+        } catch {
+          writeAccountLocalStorage(
+            FOCUS_SESSION_HISTORY_KEY,
+            JSON.stringify({ sessions, outsideTicks: [] }),
+          );
+        }
+      } else {
+        writeAccountLocalStorage(
+          FOCUS_SESSION_HISTORY_KEY,
+          JSON.stringify({ sessions, outsideTicks: [] }),
+        );
+      }
     }
     const expected = (seed as { expectedThemes?: Record<string, string[]> })
       .expectedThemes;

@@ -7,7 +7,9 @@ import {
   writeAccountLocalStorage,
 } from "@/lib/account-scoped-storage";
 import { isMedimadeSessionActive } from "@/lib/auth-session";
+/* Was: affirmations step (consciously-home-dashboard — always on now).
 import { loadAffirmations } from "@/lib/daily-affirmations";
+*/
 import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
 import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
 import { loadIdeateVisionBoardStore } from "@/lib/ideate-vision-board";
@@ -37,7 +39,7 @@ export type GetSetUpItemId =
   | "photo"
   | "story"
   | "first_step"
-  | "affirmations"
+  /* Was: "affirmations" (consciously-home-dashboard — always on). */
   | "journal_import";
 
 export const GET_SET_UP_ITEMS: GetSetUpItemId[] = [
@@ -46,7 +48,7 @@ export const GET_SET_UP_ITEMS: GetSetUpItemId[] = [
   "photo",
   "story",
   "first_step",
-  "affirmations",
+  // "affirmations",
   "journal_import",
 ];
 
@@ -191,9 +193,11 @@ export function hasAnyTrackerItem(): boolean {
   return (store.trackerItems ?? []).length > 0;
 }
 
+/* Was: Daily affirmations checklist step (consciously-home-dashboard).
 export function hasAffirmationsEnabled(): boolean {
   return loadAffirmations().enabled === true;
 }
+*/
 
 export function hasJournalImportCompleted(): boolean {
   const entries = withoutDemoJournalEntries(loadJournalStoreRaw()).entries;
@@ -268,6 +272,7 @@ export function getSetUpItemDefs(lifeAreaTitle: string | null): GetSetUpItemDef[
       action: "Add a step",
       href: "/manifest/tracker?add=1",
     },
+    /* Was: Daily affirmations step (consciously-home-dashboard — always on).
     {
       id: "affirmations",
       title: "Daily affirmations",
@@ -276,6 +281,7 @@ export function getSetUpItemDefs(lifeAreaTitle: string | null): GetSetUpItemDef[
       action: "Preview",
       href: "/manifest?affirmations=open",
     },
+    */
     {
       id: "journal_import",
       title: "Bring in your old journal",
@@ -307,7 +313,6 @@ export function emptyDoneMap(): GetSetUpDoneMap {
     photo: false,
     story: false,
     first_step: false,
-    affirmations: false,
     journal_import: false,
   };
 }
@@ -322,7 +327,6 @@ export function detectGetSetUpDoneSync(
     photo: hasVisionReferencePhoto(),
     story: hasStoryStarted(),
     first_step: hasAnyTrackerItem(),
-    affirmations: hasAffirmationsEnabled(),
     journal_import: hasJournalImportCompleted(),
   };
 }

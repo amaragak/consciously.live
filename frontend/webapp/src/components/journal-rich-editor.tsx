@@ -1159,15 +1159,17 @@ export function JournalRichEditor({
               >
                 <IconDotsHorizontal />
               </ToolbarBtn>
-              <button
-                type="button"
-                onClick={() => setPromptsOpen((open) => !open)}
-                aria-pressed={promptsOpen}
-                style={PRIMARY_ACCENT_FILL_STYLE}
-                className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
-              >
-                {promptsButtonLabel}
-              </button>
+              {!bodyOnly ? (
+                <button
+                  type="button"
+                  onClick={() => setPromptsOpen((open) => !open)}
+                  aria-pressed={promptsOpen}
+                  style={PRIMARY_ACCENT_FILL_STYLE}
+                  className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
+                >
+                  {promptsButtonLabel}
+                </button>
+              ) : null}
             </>
           )}
         </JournalMobileWritingBar>
@@ -1573,19 +1575,21 @@ export function JournalRichEditor({
             >
               <Redo2 aria-hidden className="size-4" strokeWidth={2} />
             </ToolbarBtn>
-            <button
-              type="button"
-              onClick={() => setPromptsOpen((open) => !open)}
-              aria-pressed={promptsOpen}
-              style={PRIMARY_ACCENT_FILL_STYLE}
-              className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
-                <circle cx="12" cy="12" r="9" />
-                <path d="M9.5 9.5a2.5 2.5 0 015 0c0 1.7-2.5 2-2.5 3.5M12 17h.01" />
-              </svg>
-              {promptsButtonLabel}
-            </button>
+            {!bodyOnly ? (
+              <button
+                type="button"
+                onClick={() => setPromptsOpen((open) => !open)}
+                aria-pressed={promptsOpen}
+                style={PRIMARY_ACCENT_FILL_STYLE}
+                className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9.5 9.5a2.5 2.5 0 015 0c0 1.7-2.5 2-2.5 3.5M12 17h.01" />
+                </svg>
+                {promptsButtonLabel}
+              </button>
+            ) : null}
             </>
           )}
         </div>
@@ -1626,15 +1630,17 @@ export function JournalRichEditor({
               >
                 <IconDotsHorizontal />
               </ToolbarBtn>
-              <button
-                type="button"
-                onClick={() => setPromptsOpen((open) => !open)}
-                aria-pressed={promptsOpen}
-                style={PRIMARY_ACCENT_FILL_STYLE}
-                className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
-              >
-                {promptsButtonLabel}
-              </button>
+              {!bodyOnly ? (
+                <button
+                  type="button"
+                  onClick={() => setPromptsOpen((open) => !open)}
+                  aria-pressed={promptsOpen}
+                  style={PRIMARY_ACCENT_FILL_STYLE}
+                  className="ml-auto inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full accent-fill-gradient px-3 text-[13px] font-semibold text-on-accent transition-opacity hover:opacity-90"
+                >
+                  {promptsButtonLabel}
+                </button>
+              ) : null}
                 </>
               )}
             </div>
@@ -1774,7 +1780,7 @@ export function JournalRichEditor({
             >
               <Redo2 aria-hidden className="size-4" strokeWidth={2} />
             </ToolbarBtn>
-            {keyboardOpen ? (
+            {keyboardOpen && !bodyOnly ? (
               <>
                 <span className="mx-1 h-6 w-px shrink-0 bg-border" aria-hidden />
                 <button
@@ -1960,7 +1966,7 @@ export function JournalRichEditor({
           {bottomBar}
         </div>
       ) : null}
-      {promptsOpen ? (
+      {promptsOpen && !bodyOnly ? (
         <JournalPromptsPanel
           sources={
             promptSources ?? {

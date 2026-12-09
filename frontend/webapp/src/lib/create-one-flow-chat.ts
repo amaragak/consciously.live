@@ -422,8 +422,8 @@ export function buildShapeContextBlock(opts: {
     }
   }
 
-  if (state.customRulesAttached) {
-    const block = customRulesPromptBlock();
+  if (state.customRuleIds.length > 0) {
+    const block = customRulesPromptBlock(undefined, state.customRuleIds);
     if (block) {
       lines.push(
         "",
@@ -643,7 +643,7 @@ type ShapeStartFingerprint = {
     goalId: string | null;
   } | null;
   healItemId: string | null;
-  customRulesAttached: boolean;
+  customRuleIds: string[];
   chatThreadId: string | null;
   lengthMinutes: number;
 };
@@ -671,7 +671,7 @@ function shapeStartFingerprintFromState(
         }
       : null,
     healItemId: state.heal?.itemId ?? null,
-    customRulesAttached: Boolean(state.customRulesAttached),
+    customRuleIds: [...state.customRuleIds].sort(),
     chatThreadId: state.chatAttachment?.threadId ?? null,
     lengthMinutes: state.lengthMinutes,
   };
@@ -722,7 +722,17 @@ function parseShapeStartFingerprint(
             }
           : null,
       healItemId: typeof o.healItemId === "string" ? o.healItemId : null,
-      customRulesAttached: o.customRulesAttached === true,
+      customRuleIds: Array.isArray(
+        (o as { customRuleIds?: unknown }).customRuleIds,
+      )
+        ? (
+            (o as { customRuleIds: unknown[] }).customRuleIds.filter(
+              (x): x is string => typeof x === "string",
+            )
+          ).sort()
+        : (o as { customRulesAttached?: boolean }).customRulesAttached === true
+          ? ["*"]
+          : [],
       chatThreadId:
         typeof o.chatThreadId === "string" ? o.chatThreadId : null,
       lengthMinutes:

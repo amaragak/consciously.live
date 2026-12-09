@@ -22,7 +22,6 @@ import { SelectChevron } from "@/components/select-chevron";
 import {
   customRulesCountLabel,
   loadCustomRulesStore,
-  setUseCustomRulesInEveryNew,
   subscribeCustomRules,
 } from "@/lib/custom-rules";
 import { SETTINGS_STATUS } from "@/lib/settings-status";
@@ -2064,19 +2063,21 @@ function MeditateSection({ settings, onPatch }: SectionProps) {
       </span>
       <SelectChevron direction="right" className="shrink-0" />
     </Link>,
-    <SettingsRow
-      key="custom-rules-toggle"
-      settingsKey="meditate.useCustomRules"
-      title="Use custom rules in every new meditation"
-      helper="Off: add them yourself from + Add in Create."
-      control={
-        <SettingsSwitch
-          aria-label="Use custom rules in every new meditation"
-          checked={customRules.useInEveryNewMeditation}
-          onCheckedChange={(v) => setUseCustomRulesInEveryNew(v)}
-        />
-      }
-    />,
+    // Was: global "Use custom rules in every new meditation" toggle
+    // (consciously-custom-rules-always-add — per-rule Always add).
+    // <SettingsRow
+    //   key="custom-rules-toggle"
+    //   settingsKey="meditate.useCustomRules"
+    //   title="Use custom rules in every new meditation"
+    //   helper="Off: add them yourself from + Add in Create."
+    //   control={
+    //     <SettingsSwitch
+    //       aria-label="Use custom rules in every new meditation"
+    //       checked={customRules.useInEveryNewMeditation}
+    //       onCheckedChange={(v) => setUseCustomRulesInEveryNew(v)}
+    //     />
+    //   }
+    // />,
   ];
 
   if (!rows.length && !customRulesRows.length) return null;
@@ -2255,7 +2256,13 @@ function GeneralSection({ settings, onPatch }: SectionProps) {
       : "UTC";
   const { plan } = getSessionPrivileges();
   const planLabel =
-    plan === "pro" ? "Pro" : plan === "create" ? "Create" : "Free";
+    plan === "pro"
+      ? "Pro"
+      : plan === "create"
+        ? "Create"
+        : plan === "paid"
+          ? "Paid"
+          : "Free";
 
   const themeOptions = COLOR_SCHEME_OPTIONS.map((o) => ({
     value: o.id as ThemePreference,

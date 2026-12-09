@@ -53,6 +53,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  CloudOff,
   Folder,
   Pencil,
   Play,
@@ -67,6 +68,7 @@ import {
 } from "@/lib/journal-entries-sort-pref";
 import { healScreenRisk } from "@/lib/heal-ai";
 import { rememberCreateOpenOrigin } from "@/lib/create-open-origin";
+import { requireOnline } from "@/lib/app-online";
 import { consumeSuggestJournalDraft } from "@/lib/assistant-chat-handoff";
 import { journalMeditationForEntry } from "@/lib/heal-meditation-links";
 import { JournalEntryLinks } from "@/components/journal-entry-links";
@@ -85,6 +87,14 @@ import {
   HEADER_SECTION_TABS_TRACK,
 } from "@/components/header-section-tabs";
 import { AppPrimaryTabsDesktop } from "@/components/app-primary-tabs";
+import { SelectChevron } from "@/components/select-chevron";
+import { JournalGratitudeDayRow } from "@/components/journal-gratitude-day-row";
+import {
+  ensureTodayGratitudeEntry,
+  formatGratitudeCompactHeading,
+  listEarlierGratitudeDays,
+  persistTodayGratitudes,
+} from "@/lib/journal-gratitudes";
 import {
   getMedimadeSessionJwt,
   isMedimadeSessionActive,
@@ -112,6 +122,8 @@ import {
   groupJournalEntriesForSidebar,
   deriveEntryTitle,
   isGratitudeEntry,
+  isMorningPagesEntry,
+  isThoughtEntry,
   journalEntryDateIso,
   journalEntryDraftChanged,
   journalEntryHasMeaningfulContent,
@@ -119,14 +131,19 @@ import {
   journalEntryListTitle,
   journalEntryPlainForHandoff,
   journalEntryWasEditedLaterDay,
+  journalWritingType,
   armJournalMeditationHandoffJson,
   JOURNAL_MEDITATION_PAYLOAD_KEY,
+  loadJournalStore,
   loadJournalStoreRaw,
+  localDateKey,
   localDateKeyFromIso,
+  MORNING_PAGES_WORD_GOAL,
   mostRecentlyUpdatedId,
   newGratitudeJournalEntry,
   newJournalEntry,
   newJournalFolder,
+  normalizeGratitudeLines,
   promoteJournalEntryForCloud,
   pruneEmptyJournalEntries,
   readJournalStoreSnapshot,
@@ -139,8 +156,17 @@ import {
   type JournalLink,
   type JournalGratitudeLines,
   type JournalStoreV2,
+  type JournalWritingType,
 } from "@/lib/journal-storage";
-import { formatGratitudeCompactHeading } from "@/lib/journal-gratitudes";
+import { JournalNewTypeSheet } from "@/components/journal-new-type-sheet";
+import { DictationMicButton } from "@/components/dictation-mic-button";
+import { VisionBoardLifeAreaChips } from "@/components/plan/vision-board-life-area-chips";
+import {
+  createJournalThought,
+  JOURNAL_THOUGHT_TAG_OPTIONS,
+  type JournalThoughtTag,
+} from "@/lib/journal-thoughts";
+import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { looksLikeUuid } from "@/lib/readable-url";
 import {
   clearJournalEntryLiveTitle,
@@ -544,10 +570,12 @@ function MobileJournalListChips({ entry }: { entry: JournalEntry }) {
   const moodPill = moodId ? JOURNAL_MOOD_PILL[moodId] : null;
   const links = mobileLinkChipLabels(entry);
   const words = entryWordCount(entry);
+  const morning = isMorningPagesEntry(entry);
+  const done = morning && words >= MORNING_PAGES_WORD_GOAL;
   if (!mood && links.length === 0 && words === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5 pt-1">
-      {mood && moodPill ? (
+      {!morning && mood && moodPill ? (
         <span
           className="inline-flex h-6 items-center rounded-full px-2.5 text-[12.5px] font-semibold text-foreground"
           style={{ backgroundColor: moodPill.background }}
@@ -555,18 +583,352 @@ function MobileJournalListChips({ entry }: { entry: JournalEntry }) {
           {mood}
         </span>
       ) : null}
-      {links.map((label) => (
-        <span
-          key={label}
-          className="inline-flex h-6 items-center rounded-full border border-border px-2.5 text-[12.5px] text-foreground/80"
-        >
-          {label}
-        </span>
-      ))}
+      {!morning
+        ? links.map((label) => (
+            <span
+              key={label}
+              className="inline-flex h-6 items-center rounded-full border border-border px-2.5 text-[12.5px] text-foreground/80"
+            >
+              {label}
+            </span>
+          ))
+        : null}
       {words > 0 ? (
-        <span className="inline-flex h-6 items-center text-[12.5px] text-muted">
+        <span
+          className={`inline-flex h-6 items-center gap-1 text-[12.5px] ${
+            done ? "font-semibold text-success" : "text-muted"
+          }`}
+        >
           {words} {words === 1 ? "word" : "words"}
+          {done ? <Check className="size-3" strokeWidth={2.4} aria-hidden /> : null}
         </span>
+      ) : null}
+    </div>
+  );
+}
+
+function journalListTitle(entry: JournalEntry): string {
+  if (isGratitudeEntry(entry)) return "Gratitudes";
+  if (isMorningPagesEntry(entry)) return "Morning pages";
+  if (isThoughtEntry(entry)) return "Thought";
+  return journalEntryListTitle(entry, "");
+}
+
+function parseTypeFilterParam(
+  raw: string | null,
+): "all" | JournalWritingType {
+  if (
+    raw === "journal" ||
+    raw === "gratitude" ||
+    raw === "morning_pages" ||
+    raw === "thought"
+  ) {
+    return raw;
+  }
+  return "all";
+}
+
+/** Gratitudes chip: today card + Earlier rows (consciously-journal-types-v2). */
+function GratitudesTypeFilter({
+  entries,
+  onStoreBump,
+}: {
+  entries: JournalEntry[];
+  onStoreBump: () => void;
+}) {
+  const today = useMemo(
+    () => ensureTodayGratitudeEntry("journal-view-gratitude-filter"),
+    // Refresh when entries change (new day / cloud).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entries],
+  );
+  const [lines, setLines] = useState<JournalGratitudeLines>(() =>
+    normalizeGratitudeLines(today.gratitude ?? emptyGratitudeLines()),
+  );
+  const [mood, setMood] = useState(today.mood);
+  const [tags, setTags] = useState(today.tags ?? []);
+
+  useEffect(() => {
+    setLines(normalizeGratitudeLines(today.gratitude ?? emptyGratitudeLines()));
+    setMood(today.mood);
+    setTags(today.tags ?? []);
+  }, [today]);
+
+  const earlier = useMemo(
+    () => listEarlierGratitudeDays(entries, 12),
+    [entries],
+  );
+
+  const heading = useMemo(
+    () => formatGratitudeCompactHeading(journalEntryDateIso(today)),
+    [today],
+  );
+
+  const onChange = useCallback(
+    (next: JournalGratitudeLines) => {
+      const normalized = normalizeGratitudeLines(next);
+      setLines(normalized);
+      persistTodayGratitudes(
+        normalized,
+        { mood, tags },
+        "journal-view-gratitude-filter",
+      );
+      onStoreBump();
+    },
+    [mood, tags, onStoreBump],
+  );
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div
+        data-gratitude-today-card
+        className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
+      >
+        <JournalGratitudeEditor
+          createdAt={journalEntryDateIso(today)}
+          lines={lines}
+          onChange={onChange}
+          headingVariant="compact"
+          compactHeading={heading}
+        >
+          <JournalEntryMeta
+            mood={mood}
+            tags={tags}
+            onMoodChange={(nextMood) => {
+              setMood(nextMood);
+              persistTodayGratitudes(
+                lines,
+                { mood: nextMood, tags },
+                "journal-view-gratitude-filter",
+              );
+              onStoreBump();
+            }}
+            onTagsChange={(nextTags) => {
+              setTags(nextTags);
+              persistTodayGratitudes(
+                lines,
+                { mood, tags: nextTags },
+                "journal-view-gratitude-filter",
+              );
+              onStoreBump();
+            }}
+          />
+        </JournalGratitudeEditor>
+      </div>
+      {earlier.length > 0 ? (
+        <div className="rounded-[18px] border border-border bg-[color:var(--journal-warm-bg)] px-4 pb-1.5 pt-3">
+          <div className="pb-1">
+            <span className="text-[11.5px] font-semibold uppercase tracking-[1.4px] text-[color:#8A6424]">
+              Earlier
+            </span>
+          </div>
+          <div>
+            {earlier.map((day, i) => (
+              <JournalGratitudeDayRow
+                key={day.entry.id}
+                day={day}
+                bordered={i > 0}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MorningPagesProgress({
+  entryDate,
+  words,
+}: {
+  entryDate: string;
+  words: number;
+}) {
+  const goal = MORNING_PAGES_WORD_GOAL;
+  const done = words >= goal;
+  const pct = Math.min(100, Math.round((words / goal) * 100));
+  let dateLabel = "—";
+  try {
+    const d = new Date(entryDate);
+    if (!Number.isNaN(d.getTime())) {
+      dateLabel = d.toLocaleDateString("en-GB", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      });
+    }
+  } catch {
+    /* ignore */
+  }
+  return (
+    <div className="space-y-2.5">
+      <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#8A6424]">
+        {dateLabel}
+      </p>
+      <div className="flex items-baseline justify-between gap-3">
+        {done ? (
+          <p className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-success">
+            {goal} words · Done for today
+            <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
+          </p>
+        ) : (
+          <>
+            <p className="text-[14px] font-semibold text-foreground">
+              {words} of {goal} words
+            </p>
+            <p className="text-[13px] text-muted">Keep going</p>
+          </>
+        )}
+      </div>
+      <div className="h-1 overflow-hidden rounded-full bg-border">
+        <div
+          className="h-full rounded-full bg-accent transition-[width] duration-200"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function thoughtDayEyebrow(dayKey: string): string {
+  const today = localDateKey();
+  try {
+    const d = new Date(`${dayKey}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return dayKey;
+    const weekday = d.toLocaleDateString("en-US", { weekday: "short" });
+    const day = d.getDate();
+    if (dayKey === today) return `Today · ${weekday} ${day}`;
+    return `${weekday} ${day}`;
+  } catch {
+    return dayKey;
+  }
+}
+
+type JournalListRow =
+  | { type: "single"; entry: JournalEntry }
+  | { type: "thoughts"; dayKey: string; thoughts: JournalEntry[] }
+  | { type: "gratitudes"; dayKey: string; entry: JournalEntry };
+
+/** Collapse same-day thoughts; one Gratitudes row per day (journal-types / v2). */
+function journalListRows(entries: JournalEntry[]): JournalListRow[] {
+  const thoughtDaysDone = new Set<string>();
+  const rows: JournalListRow[] = [];
+  for (const e of entries) {
+    if (isGratitudeEntry(e)) {
+      rows.push({
+        type: "gratitudes",
+        dayKey: localDateKeyFromIso(journalEntryDateIso(e)),
+        entry: e,
+      });
+      continue;
+    }
+    if (isThoughtEntry(e)) {
+      const dayKey = localDateKeyFromIso(journalEntryDateIso(e));
+      if (thoughtDaysDone.has(dayKey)) continue;
+      thoughtDaysDone.add(dayKey);
+      const thoughts = entries
+        .filter(
+          (x) =>
+            isThoughtEntry(x) &&
+            localDateKeyFromIso(journalEntryDateIso(x)) === dayKey,
+        )
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(journalEntryDateIso(b)).getTime() -
+            new Date(journalEntryDateIso(a)).getTime(),
+        );
+      rows.push({ type: "thoughts", dayKey, thoughts });
+      continue;
+    }
+    rows.push({ type: "single", entry: e });
+  }
+  return rows;
+}
+
+function JournalTypeChipScroller({
+  value,
+  onChange,
+  chips,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  chips: ReadonlyArray<{ id: string; label: string }>;
+}) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollMore, setCanScrollMore] = useState(false);
+
+  const updateOverflow = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setCanScrollMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateOverflow();
+    const el = scrollerRef.current;
+    if (!el) return;
+    const onScroll = () => updateOverflow();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const ro = new ResizeObserver(() => updateOverflow());
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
+  }, [updateOverflow, chips]);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const btn = el.querySelector<HTMLElement>(`[data-chip-id="${value}"]`);
+    btn?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    window.setTimeout(updateOverflow, 280);
+  }, [value, updateOverflow]);
+
+  return (
+    <div className="relative">
+      <div
+        ref={scrollerRef}
+        className="flex w-full gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        role="group"
+        aria-label="Entry type"
+      >
+        {chips.map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            data-chip-id={chip.id}
+            onClick={() => onChange(chip.id)}
+            className={`h-8 shrink-0 cursor-pointer rounded-full px-3 text-[12px] font-semibold sm:text-[13px] ${
+              value === chip.id
+                ? "bg-nav text-nav-foreground"
+                : "border border-border bg-card text-foreground"
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+      {canScrollMore ? (
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-card via-card/80 to-transparent max-sm:from-[color:var(--surface)] max-sm:via-[color:var(--surface)]/80"
+          />
+          <button
+            type="button"
+            aria-label="More filters"
+            className="absolute right-0 top-1/2 z-[1] flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted shadow-sm"
+            onClick={() => {
+              const el = scrollerRef.current;
+              if (!el) return;
+              el.scrollBy({ left: Math.max(80, el.clientWidth * 0.45), behavior: "smooth" });
+            }}
+          >
+            <SelectChevron direction="right" className="size-3" />
+          </button>
+        </>
       ) : null}
     </div>
   );
@@ -825,11 +1187,48 @@ export function JournalView() {
   );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
+  const [newTypeSheetOpen, setNewTypeSheetOpen] = useState(false);
+  const [thoughtDraft, setThoughtDraft] = useState("");
+  const [thoughtLifeAreaId, setThoughtLifeAreaId] = useState<string | null>(
+    null,
+  );
+  const [thoughtTag, setThoughtTag] = useState<JournalThoughtTag | null>(null);
+  const thoughtLifeAreas = useMemo(
+    () =>
+      loadIdeateStore().dreams.map((d) => ({
+        id: d.id,
+        title: d.title,
+        colorId: d.colorId,
+      })),
+    [entries],
+  );
+  const thoughtInputRef = useRef<HTMLInputElement | null>(null);
   const [draftHasText, setDraftHasText] = useState(false);
+  const [draftWordCount, setDraftWordCount] = useState(0);
   const [supportEntryId, setSupportEntryId] = useState<string | null>(null);
   const { pathname: pathnameRaw, search: locationSearch } = useLocation();
   const pathname = pathnameRaw || "/journal/entries";
   const navigate = useNavigate();
+  /** Entries-tab type filter (consciously-journal-types / v2). */
+  const typeFilter = useMemo(
+    () =>
+      parseTypeFilterParam(
+        new URLSearchParams(locationSearch).get("type"),
+      ),
+    [locationSearch],
+  );
+  const setTypeFilter = useCallback(
+    (next: "all" | JournalWritingType) => {
+      const params = new URLSearchParams(locationSearch);
+      if (next === "all") params.delete("type");
+      else params.set("type", next);
+      // Drop entry-only deep-link params when switching chips on the list.
+      params.delete("new");
+      const q = params.toString();
+      navigate(`/journal/entries${q ? `?${q}` : ""}`, { replace: true });
+    },
+    [locationSearch, navigate],
+  );
   const section = journalSectionFromPath(pathname);
   const routeEntryId = journalEntryIdFromPath(pathname);
   const routeGratitudeId = gratitudeEntryIdFromPath(pathname);
@@ -1378,6 +1777,7 @@ export function JournalView() {
     setDraftHasText(
       activeEntry ? stripHtmlToText(activeEntry.contentHtml).length > 0 : false,
     );
+    setDraftWordCount(activeEntry ? entryWordCount(activeEntry) : 0);
   }, [activeEntry]);
 
   useEffect(() => {
@@ -1403,15 +1803,19 @@ export function JournalView() {
     };
   }, [activeEntry]);
 
-  const tabEntries = useMemo(
-    () =>
-      journalTab === "gratitude"
-        ? entries.filter(isGratitudeEntry)
-        : entries.filter((e) => !isGratitudeEntry(e)),
-    [entries, journalTab],
-  );
+  const tabEntries = useMemo(() => {
+    // Entries list includes Gratitudes as a type (consciously-journal-types-v2).
+    // Legacy gratitude-day routes still filter to gratitude only.
+    if (journalTab === "gratitude") {
+      return entries.filter(isGratitudeEntry);
+    }
+    return entries;
+  }, [entries, journalTab]);
 
-  const algoliaType = journalTab === "gratitude" ? "gratitude" : "journal";
+  const algoliaType =
+    journalTab === "gratitude" || typeFilter === "gratitude"
+      ? "gratitude"
+      : "journal";
   const {
     ids: algoliaIds,
     orderedIds: algoliaOrderedIds,
@@ -1495,6 +1899,9 @@ export function JournalView() {
       ) {
         return false;
       }
+      if (journalTab === "journal" && typeFilter !== "all") {
+        if (journalWritingType(e) !== typeFilter) return false;
+      }
       if (healFilterIdSet && !healFilterIdSet.order.includes(e.id)) {
         // Also accept direct heal_item links if cache was cold.
         const direct = entryLinks(e).some(
@@ -1534,6 +1941,7 @@ export function JournalView() {
     journalTab,
     selectedFolderId,
     meditationFilterId,
+    typeFilter,
     healFilterId,
     healFilterIdSet,
     algoliaIds,
@@ -1549,6 +1957,30 @@ export function JournalView() {
     }
     return groupJournalEntriesForSidebar(filteredTabEntries);
   }, [filteredTabEntries, journalTab, entriesSort]);
+
+  const thoughtDayGroups = useMemo(() => {
+    if (typeFilter !== "thought") return [] as { id: string; label: string; entries: JournalEntry[] }[];
+    const byDay = new Map<string, JournalEntry[]>();
+    for (const e of filteredTabEntries) {
+      const dayKey = localDateKeyFromIso(journalEntryDateIso(e));
+      const list = byDay.get(dayKey) ?? [];
+      list.push(e);
+      byDay.set(dayKey, list);
+    }
+    return Array.from(byDay.entries())
+      .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+      .map(([dayKey, dayEntries]) => ({
+        id: dayKey,
+        label: thoughtDayEyebrow(dayKey),
+        entries: dayEntries
+          .slice()
+          .sort(
+            (a, b) =>
+              new Date(journalEntryDateIso(b)).getTime() -
+              new Date(journalEntryDateIso(a)).getTime(),
+          ),
+      }));
+  }, [filteredTabEntries, typeFilter]);
 
   const planDreams = useMemo(() => {
     if (typeof window === "undefined" || !hydrated) return [] as PlanDream[];
@@ -1911,6 +2343,7 @@ export function JournalView() {
       /** Plain text placed in the entry body. */
       body?: string;
       voice?: boolean;
+      writingType?: JournalWritingType;
       /** Inserts a prompt block. The title stays empty. */
       prompt?: { id: string; template: string; name?: string };
       meditationId?: string;
@@ -1928,9 +2361,15 @@ export function JournalView() {
       const promptHtml = opts?.prompt
         ? journalPromptBlockHtml(opts.prompt)
         : "";
+      const writingType = opts?.writingType ?? "journal";
       const draft = newJournalEntry({
         ...(selectedFolderId ? { folderId: selectedFolderId } : {}),
         ...(title ? { title } : {}),
+        ...(writingType === "morning_pages"
+          ? { kind: "morning_pages" as const }
+          : writingType === "thought"
+            ? { kind: "thought" as const }
+            : {}),
         ...(opts?.meditationId
           ? {
               meditationId: opts.meditationId,
@@ -1943,7 +2382,7 @@ export function JournalView() {
             }
           : {}),
         // Blank + New stays device-local until title/body/mood/tag/context exist.
-        localOnly: true,
+        localOnly: writingType === "thought" ? false : true,
       });
       const links = [
         ...(opts?.meditationId
@@ -2016,9 +2455,86 @@ export function JournalView() {
     [flushSaveSync, persist, selectedFolderId, navigateToEntry],
   );
 
+  const openMorningPagesToday = useCallback(() => {
+    const today = localDateKeyFromIso(new Date().toISOString());
+    const existing = entriesRef.current.find(
+      (e) =>
+        isMorningPagesEntry(e) &&
+        localDateKeyFromIso(journalEntryDateIso(e)) === today,
+    );
+    if (existing) {
+      selectEntry(existing.id);
+      return;
+    }
+    createEntry({ writingType: "morning_pages" });
+  }, [createEntry, selectEntry]);
+
+  const saveThoughtLine = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      flushSaveSync();
+      const area = thoughtLifeAreaId
+        ? loadIdeateStore().dreams.find((d) => d.id === thoughtLifeAreaId)
+        : null;
+      createJournalThought({
+        text: trimmed,
+        tag: thoughtTag,
+        lifeAreaId: thoughtLifeAreaId,
+        lifeAreaLabel: area?.title ?? null,
+      });
+      const store = withoutDemoJournalEntries(loadJournalStore());
+      entriesRef.current = store.entries;
+      setEntries(store.entries);
+      setTypeFilter("thought");
+      setActiveEntryId(null);
+      setThoughtDraft("");
+      setThoughtTag(null);
+      window.setTimeout(() => thoughtInputRef.current?.focus(), 50);
+    },
+    [flushSaveSync, thoughtLifeAreaId, thoughtTag, setTypeFilter],
+  );
+
+  const openGratitudesFilter = useCallback(() => {
+    ensureTodayGratitudeEntry("journal-view");
+    setTypeFilter("gratitude");
+    setActiveEntryId(null);
+    window.setTimeout(() => {
+      const root = document.querySelector(
+        "[data-gratitude-today-card]",
+      );
+      const field = root?.querySelector<HTMLTextAreaElement | HTMLInputElement>(
+        "textarea, input:not([type='hidden'])",
+      );
+      field?.focus();
+    }, 80);
+  }, [setTypeFilter]);
+
+  const onPickNewType = useCallback(
+    (type: JournalWritingType) => {
+      if (type === "morning_pages") {
+        openMorningPagesToday();
+        return;
+      }
+      if (type === "gratitude") {
+        openGratitudesFilter();
+        return;
+      }
+      if (type === "thought") {
+        setTypeFilter("thought");
+        setActiveEntryId(null);
+        window.setTimeout(() => thoughtInputRef.current?.focus(), 80);
+        return;
+      }
+      createEntry({ writingType: "journal" });
+    },
+    [createEntry, openMorningPagesToday, openGratitudesFilter, setTypeFilter],
+  );
+
   const generateMeditationFromActive = useCallback(() => {
     const entry = activeEntry;
     if (!entry || isGratitudeEntry(entry)) return;
+    if (!requireOnline("create a meditation")) return;
     flushSaveSync();
     const payload = {
       v: 1 as const,
@@ -2091,9 +2607,28 @@ export function JournalView() {
       pathname === "/journal/gratitudes" ||
       pathname.startsWith("/journal/gratitudes/") ||
       pathname === "/journal/gratitude" ||
-      pathname.startsWith("/journal/gratitude/")
+      pathname.startsWith("/journal/gratitude/") ||
+      params.get("type") === "gratitude"
     ) {
-      createGratitudeEntry();
+      // Was: createGratitudeEntry() on Gratitudes tab.
+      // v2: Entries · Gratitudes chip + focus today.
+      ensureTodayGratitudeEntry("journal-view");
+      setTypeFilter("gratitude");
+      setActiveEntryId(null);
+      try {
+        params.delete("new");
+        const q = params.toString();
+        navigate(`/journal/entries${q ? `?${q}` : ""}`, { replace: true });
+      } catch {
+        /* ignore */
+      }
+      window.setTimeout(() => {
+        const root = document.querySelector("[data-gratitude-today-card]");
+        const field = root?.querySelector<
+          HTMLTextAreaElement | HTMLInputElement
+        >("textarea, input:not([type='hidden'])");
+        field?.focus();
+      }, 100);
       return;
     }
     if (params.get("reflect") === "1") {
@@ -2443,44 +2978,13 @@ export function JournalView() {
           : "mx-auto max-w-6xl px-4 pb-6 pt-2 sm:px-6 sm:pb-6 sm:pt-4"
       }`}
     >
-      <div
-        className={`shrink-0 ${
-          journalComposeChrome ? "px-4 sm:px-6" : ""
-        } ${mobileComposeChrome ? "max-sm:hidden" : ""} ${
-          journalFlushChrome ? "mb-0" : "mb-3 md:mb-0"
-        }`}
-      >
-        {/* Desktop: section tabs in the top-bar centre (same as Library). */}
-        <AppPrimaryTabsDesktop>
-          <SegmentedPillTabs
-            aria-label="Journal section"
-            value={section}
-            onChange={(id) => {
-              flushSaveSync();
-              navigate(JOURNAL_SECTION_HREF[id]);
-            }}
-            className={HEADER_SECTION_TABS_TRACK}
-            idleClassName={HEADER_SECTION_TABS_IDLE}
-            selectedClassName={HEADER_SECTION_TABS_SELECTED}
-            options={JOURNAL_SECTION_TABS.filter(
-              (tab) => tab.id !== "insights" || mvp.journalInsights,
-            )}
-          />
-        </AppPrimaryTabsDesktop>
-        {/*
-          Mobile (previous): other Journal sub-nav / breadcrumb trail for
-          Entries · Gratitudes · Insights. Replaced by CardSegmentTabs below
-          the header (consciously-journal-tabs-v2).
-        */}
-        {/* Sub-pill under floating header — no in-page card spacing. */}
-        {!mobileComposeChrome ? (
-          <JournalMobileSectionTabs
-            value={section}
-            onBeforeNavigate={flushSaveSync}
-            className="md:hidden"
-          />
-        ) : null}
+      {/* Was: Entries / Gratitudes / Insights segmented control wrapper
+          (consciously-journal-types-v2 — tabs removed; chips + overview).
+      <div className={…}>
+        <AppPrimaryTabsDesktop>…</AppPrimaryTabsDesktop>
+        <JournalMobileSectionTabs … />
       </div>
+      */}
 
       {insightsMounted ? (
         <div
@@ -2522,8 +3026,8 @@ export function JournalView() {
             </button>
             <PrimaryCreateButton
               variant="compact"
-              onClick={() => createEntry()}
-              aria-label="New entry"
+              onClick={() => setNewTypeSheetOpen(true)}
+              aria-label="New"
               className="relative z-[1]"
             />
           </aside>
@@ -2553,10 +3057,10 @@ export function JournalView() {
                   <JournalSidebarChevron dir="left" />
                 </button>
                 <PrimaryCreateButton
-                  onClick={() => createEntry()}
+                  onClick={() => setNewTypeSheetOpen(true)}
                   className="min-w-0 flex-1"
                 >
-                  New entry
+                  New
                 </PrimaryCreateButton>
               </div>
               <div className="flex flex-col gap-2 overflow-visible max-sm:rounded-[18px] max-sm:border max-sm:border-border max-sm:bg-card max-sm:p-2.5">
@@ -2569,13 +3073,30 @@ export function JournalView() {
                     placeholder="Search entries"
                   />
                   <PrimaryCreateButton
-                    onClick={() => createEntry()}
-                    aria-label="New entry"
+                    onClick={() => setNewTypeSheetOpen(true)}
+                    aria-label="New"
                     className="h-[46px] shrink-0 py-0 sm:hidden"
                   >
                     New
                   </PrimaryCreateButton>
                 </div>
+                <JournalTypeChipScroller
+                  value={typeFilter}
+                  chips={[
+                    { id: "all", label: "All" },
+                    { id: "journal", label: "Journal" },
+                    { id: "gratitude", label: "Gratitudes" },
+                    { id: "morning_pages", label: "Morning pages" },
+                    { id: "thought", label: "Thoughts" },
+                  ]}
+                  onChange={(id) => {
+                    const next = parseTypeFilterParam(id);
+                    setTypeFilter(next);
+                    if (next === "thought" || next === "gratitude") {
+                      setActiveEntryId(null);
+                    }
+                  }}
+                />
                 <div className="flex items-center gap-1.5">
                   <div ref={folderMenuRef} className="relative min-w-0 shrink">
                     <button
@@ -2972,6 +3493,128 @@ export function JournalView() {
                 {/* <p className="text-sm text-muted">Loading…</p> */}
                 <JournalListPlaceholder />
               </DelayedPlaceholder>
+            ) : typeFilter === "gratitude" &&
+              journalTab === "journal" &&
+              !activeEntryId ? (
+              <GratitudesTypeFilter
+                entries={entries}
+                onStoreBump={() => {
+                  const store = withoutDemoJournalEntries(
+                    loadJournalStoreRaw(),
+                  );
+                  entriesRef.current = store.entries;
+                  setEntries(store.entries);
+                }}
+              />
+            ) : typeFilter === "thought" && !activeEntryId ? (
+              <div className="flex flex-col gap-4">
+                <div className="rounded-[18px] border border-border bg-card px-3.5 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={thoughtInputRef}
+                      value={thoughtDraft}
+                      onChange={(e) => setThoughtDraft(e.target.value)}
+                      placeholder="Add a thought"
+                      className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          saveThoughtLine(thoughtDraft);
+                        }
+                      }}
+                    />
+                    <DictationMicButton
+                      variant="composer"
+                      value={thoughtDraft}
+                      onChange={setThoughtDraft}
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+                    {JOURNAL_THOUGHT_TAG_OPTIONS.map((opt) => {
+                      const on = thoughtTag === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setThoughtTag((v) => (v === opt.id ? null : opt.id))
+                          }
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            on
+                              ? "bg-foreground text-background"
+                              : "bg-background text-foreground"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {thoughtLifeAreas.length > 0 ? (
+                    <div className="mt-3 border-t border-border pt-3">
+                      <p className="mb-2 text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
+                        Life area · optional
+                      </p>
+                      <VisionBoardLifeAreaChips
+                        areas={thoughtLifeAreas}
+                        selectedId={thoughtLifeAreaId}
+                        onSelect={setThoughtLifeAreaId}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+                {thoughtDayGroups.map((group) => (
+                  <div key={group.id}>
+                    <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A6424]">
+                      {group.label}
+                    </h2>
+                    <ul className="overflow-hidden rounded-[18px] border border-border bg-card px-3.5">
+                      {group.entries.map((e, index) => {
+                        const iso = journalEntryDateIso(e);
+                        const timeLabel = formatJournalEntryTime(iso);
+                        const body = entryBodyPlain(e);
+                        return (
+                          <li
+                            key={e.id}
+                            className={
+                              index > 0 ? "border-t border-border" : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => selectEntry(e.id)}
+                              className="flex w-full cursor-pointer gap-3 bg-transparent py-3 text-left"
+                            >
+                              <span className="w-12 shrink-0 pt-0.5 text-[13px] text-muted">
+                                {timeLabel}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[15px] leading-snug text-foreground">
+                                  {body || (
+                                    <span className="italic text-muted">
+                                      Empty thought
+                                    </span>
+                                  )}
+                                </span>
+                                {journalEntryNeedsSyncNote(e.id) ? (
+                                  <span className="mt-1 inline-flex items-center gap-1 text-[12px] text-muted">
+                                    <CloudOff
+                                      className="size-3 shrink-0"
+                                      strokeWidth={2}
+                                      aria-hidden
+                                    />
+                                    Not synced yet
+                                  </span>
+                                ) : null}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
             ) : sidebarGroups.length === 0 ? (
               searchQuery.trim() || jumpDate ? (
                 <EmptyState
@@ -2989,8 +3632,8 @@ export function JournalView() {
               ) : (
                 <EmptyState
                   message="No entries yet"
-                  actionLabel="New entry"
-                  onAction={() => createEntry()}
+                  actionLabel="New"
+                  onAction={() => setNewTypeSheetOpen(true)}
                 />
               )
             ) : (
@@ -3025,14 +3668,178 @@ export function JournalView() {
                   {/* Mobile journal: one card per group with hairline rows. */}
                   {journalTab === "journal" ? (
                     <ul className="overflow-hidden rounded-[18px] border border-border bg-card px-3.5 sm:hidden">
-                      {group.entries.map((e, index) => {
+                      {journalListRows(group.entries).map((row, index, rows) => {
+                        const prev = index > 0 ? rows[index - 1] : null;
+                        const prevDayKey = prev
+                          ? prev.type === "thoughts" || prev.type === "gratitudes"
+                            ? prev.dayKey
+                            : localDateKeyFromIso(
+                                journalEntryDateIso(prev.entry),
+                              )
+                          : null;
+                        if (row.type === "gratitudes") {
+                          const e = row.entry;
+                          const iso = journalEntryDateIso(e);
+                          const parts = journalListDateParts(iso);
+                          const isFirstOfDay = row.dayKey !== prevDayKey;
+                          const lines = (e.gratitude ?? [])
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                          const moodId = isJournalMoodId(e.mood) ? e.mood : null;
+                          const mood = moodId ? journalMoodLabel(moodId) : null;
+                          const moodPill = moodId
+                            ? JOURNAL_MOOD_PILL[moodId]
+                            : null;
+                          return (
+                            <li
+                              key={`gratitudes-${row.dayKey}`}
+                              className={
+                                index > 0 ? "border-t border-border" : undefined
+                              }
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTypeFilter("gratitude");
+                                  setActiveEntryId(null);
+                                }}
+                                className="flex w-full cursor-pointer gap-3.5 bg-transparent py-3.5 text-left transition-colors"
+                              >
+                                <time
+                                  dateTime={iso}
+                                  className="flex w-11 shrink-0 flex-col items-center gap-0"
+                                >
+                                  {isFirstOfDay ? (
+                                    <>
+                                      <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6424]">
+                                        {parts.weekday}
+                                      </span>
+                                      <span className="font-display text-[26px] leading-none text-foreground">
+                                        {parts.day}
+                                      </span>
+                                      {parts.month ? (
+                                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                                          {parts.month}
+                                        </span>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <span className="pt-1 text-center text-[11px] leading-snug text-muted">
+                                      ·
+                                    </span>
+                                  )}
+                                </time>
+                                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                  <span className="text-[16px] font-semibold leading-snug text-foreground">
+                                    Gratitudes
+                                  </span>
+                                  {lines.map((line) => (
+                                    <span
+                                      key={line}
+                                      className="flex items-start gap-2 text-[14px] leading-snug text-foreground/80"
+                                    >
+                                      <span
+                                        className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#C8A46A]"
+                                        aria-hidden
+                                      />
+                                      <span className="min-w-0 line-clamp-1">
+                                        {line}
+                                      </span>
+                                    </span>
+                                  ))}
+                                  {mood && moodPill ? (
+                                    <span
+                                      className="mt-0.5 inline-flex h-6 w-fit items-center rounded-full px-2.5 text-[12.5px] font-semibold text-foreground"
+                                      style={{
+                                        backgroundColor: moodPill.background,
+                                      }}
+                                    >
+                                      {mood}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        }
+                        if (row.type === "thoughts") {
+                          const iso = journalEntryDateIso(row.thoughts[0]!);
+                          const parts = journalListDateParts(iso);
+                          const isFirstOfDay = row.dayKey !== prevDayKey;
+                          const shown = row.thoughts.slice(0, 3);
+                          const more = row.thoughts.length - shown.length;
+                          return (
+                            <li
+                              key={`thoughts-${row.dayKey}`}
+                              className={
+                                index > 0 ? "border-t border-border" : undefined
+                              }
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTypeFilter("thought");
+                                  setActiveEntryId(null);
+                                }}
+                                className="flex w-full cursor-pointer gap-3.5 bg-transparent py-3.5 text-left transition-colors"
+                              >
+                                <time
+                                  dateTime={iso}
+                                  className="flex w-11 shrink-0 flex-col items-center gap-0"
+                                >
+                                  {isFirstOfDay ? (
+                                    <>
+                                      <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#8A6424]">
+                                        {parts.weekday}
+                                      </span>
+                                      <span className="font-display text-[26px] leading-none text-foreground">
+                                        {parts.day}
+                                      </span>
+                                      {parts.month ? (
+                                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                                          {parts.month}
+                                        </span>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <span className="pt-1 text-center text-[11px] leading-snug text-muted">
+                                      ·
+                                    </span>
+                                  )}
+                                </time>
+                                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                  <span className="text-[16px] font-semibold leading-snug text-foreground">
+                                    Thoughts
+                                  </span>
+                                  {shown.map((t) => {
+                                    const tIso = journalEntryDateIso(t);
+                                    const tBody = entryBodyPlain(t);
+                                    return (
+                                      <span
+                                        key={t.id}
+                                        className="line-clamp-1 text-[14px] leading-snug text-foreground/80"
+                                      >
+                                        <span className="text-muted">
+                                          {formatJournalEntryTime(tIso)}{" "}
+                                        </span>
+                                        {tBody || "…"}
+                                      </span>
+                                    );
+                                  })}
+                                  {more > 0 ? (
+                                    <span className="text-[13px] text-muted">
+                                      + {more} more
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        }
+                        const e = row.entry;
                         const iso = journalEntryDateIso(e);
                         const parts = journalListDateParts(iso);
                         const dayKey = localDateKeyFromIso(iso);
-                        const prev = index > 0 ? group.entries[index - 1] : null;
-                        const prevDayKey = prev
-                          ? localDateKeyFromIso(journalEntryDateIso(prev))
-                          : null;
                         const isFirstOfDay = dayKey !== prevDayKey;
                         const sameDayCount = group.entries.filter(
                           (other) =>
@@ -3089,10 +3896,16 @@ export function JournalView() {
                                   </span>
                                 ) : (
                                   <>
-                                    <JournalImportedTitle
-                                      entry={e}
-                                      className="text-[16px] font-semibold leading-snug text-foreground"
-                                    />
+                                    {isMorningPagesEntry(e) ? (
+                                      <span className="text-[16px] font-semibold leading-snug text-foreground">
+                                        {journalListTitle(e)}
+                                      </span>
+                                    ) : (
+                                      <JournalImportedTitle
+                                        entry={e}
+                                        className="text-[16px] font-semibold leading-snug text-foreground"
+                                      />
+                                    )}
                                     {body ? (
                                       <span className="line-clamp-2 text-[14px] leading-snug text-foreground/80">
                                         {body}
@@ -3118,7 +3931,12 @@ export function JournalView() {
                                   ) : null;
                                 })()}
                                 {!empty && journalEntryNeedsSyncNote(e.id) ? (
-                                  <span className="text-[12px] text-muted">
+                                  <span className="inline-flex items-center gap-1 text-[12px] text-muted">
+                                    <CloudOff
+                                      className="size-3 shrink-0"
+                                      strokeWidth={2}
+                                      aria-hidden
+                                    />
                                     Not synced yet
                                   </span>
                                 ) : null}
@@ -3161,10 +3979,16 @@ export function JournalView() {
                                   : "border-border bg-card text-foreground hover:border-accent/40 dark:bg-background"
                             }`}
                           >
-                            <JournalImportedTitle
-                              entry={e}
-                              className="line-clamp-2 text-sm font-semibold"
-                            />
+                            {isMorningPagesEntry(e) || isThoughtEntry(e) ? (
+                              <span className="line-clamp-2 text-sm font-semibold">
+                                {journalListTitle(e)}
+                              </span>
+                            ) : (
+                              <JournalImportedTitle
+                                entry={e}
+                                className="line-clamp-2 text-sm font-semibold"
+                              />
+                            )}
                               <span className="truncate text-[12.5px] text-foreground/80">
                                 <time dateTime={iso} className="text-muted">
                                   {dateLabel}
@@ -3178,7 +4002,21 @@ export function JournalView() {
                                 <span className="text-muted"> · </span>
                                 {entryPreview(e)}
                               </span>
+                              {isMorningPagesEntry(e) ? (
+                                <MobileJournalListChips entry={e} />
+                              ) : isThoughtEntry(e) ? null : (
                               <JournalListChips entry={e} />
+                              )}
+                              {journalEntryNeedsSyncNote(e.id) ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                                  <CloudOff
+                                    className="size-3 shrink-0"
+                                    strokeWidth={2}
+                                    aria-hidden
+                                  />
+                                  Not synced yet
+                                </span>
+                              ) : null}
                               {(() => {
                                 const editedNote = formatJournalListEditedNote(
                                   e,
@@ -3303,11 +4141,28 @@ export function JournalView() {
                 key={`${activeEntryId}-${editorExternalSyncKey}`}
                 entryId={activeEntryId}
                 initialHtml={initialHtmlForEditor}
-                initialTitle={initialTitleForEditor}
+                initialTitle={
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry)
+                    ? ""
+                    : initialTitleForEditor
+                }
                 entryDate={journalEntryDateIso(activeEntry)}
                 createdAt={activeEntry.createdAt}
                 updatedAt={activeEntry.updatedAt}
                 onEntryDateChange={(iso) => patchActive({ entryDate: iso })}
+                bodyOnly={
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry)
+                }
+                headerBefore={
+                  isMorningPagesEntry(activeEntry) ? (
+                    <MorningPagesProgress
+                      entryDate={journalEntryDateIso(activeEntry)}
+                      words={draftWordCount}
+                    />
+                  ) : undefined
+                }
                 syncStatusLabel={(() => {
                   const emptyStub =
                     activeEntry &&
@@ -3418,7 +4273,11 @@ export function JournalView() {
                 }
                 onHtmlChange={(html) => {
                   latestHtmlRef.current = html;
-                  setDraftHasText(stripHtmlToText(html).length > 0);
+                  const plain = stripHtmlToText(html);
+                  setDraftHasText(plain.length > 0);
+                  setDraftWordCount(
+                    plain ? plain.split(/\s+/).filter(Boolean).length : 0,
+                  );
                   scheduleSave();
                 }}
                 onTitleChange={(title) => {
@@ -3445,17 +4304,27 @@ export function JournalView() {
                     ? "What came up for you?"
                     : "Write what's on your mind…"
                 }
-                promptSources={promptSources}
+                promptSources={
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry)
+                    ? undefined
+                    : promptSources
+                }
                 emptyBodyPrompts={
-                  activeEntry.meditationId
-                    ? [
-                        "What did you notice in your body?",
-                        "Did anything shift?",
-                        "What will you take into today?",
-                      ]
-                    : undefined
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry)
+                    ? undefined
+                    : activeEntry.meditationId
+                      ? [
+                          "What did you notice in your body?",
+                          "Did anything shift?",
+                          "What will you take into today?",
+                        ]
+                      : undefined
                 }
                 headerAfter={
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry) ? null : (
                   <>
                     {mobileJournalEditor ? (
                       <div className="sm:hidden">
@@ -3527,8 +4396,11 @@ export function JournalView() {
                       ) : null}
                     </div>
                   </>
+                  )
                 }
                 belowHeader={
+                  isMorningPagesEntry(activeEntry) ||
+                  isThoughtEntry(activeEntry) ? undefined : (
                   <div className={mobileJournalEditor ? "hidden sm:block" : undefined}>
                   {(() => {
                     const made = journalMeditationForEntry(activeEntry.id);
@@ -3550,9 +4422,12 @@ export function JournalView() {
                   })()}
                   <JournalEntryLinks entry={activeEntry} onChange={patchActive} />
                   </div>
+                  )
                 }
                 afterBody={<JournalEntryThemes entry={activeEntry} />}
               >
+                {isMorningPagesEntry(activeEntry) ||
+                isThoughtEntry(activeEntry) ? null : (
                 <div className="flex items-center gap-2.5">
                   <div className="min-w-0 flex-1">
                     <JournalEntryMeta
@@ -3577,6 +4452,7 @@ export function JournalView() {
                     </button>
                   ) : null}
                 </div>
+                )}
               </JournalRichEditor>
               {unlinkUndo ? (
                 <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex justify-center px-4">
@@ -3614,6 +4490,11 @@ export function JournalView() {
       />
     ) : null}
             </div>
+    <JournalNewTypeSheet
+      open={newTypeSheetOpen}
+      onClose={() => setNewTypeSheetOpen(false)}
+      onPick={onPickNewType}
+    />
     <JournalSettingsDialog
       open={settingsOpen}
       onClose={() => setSettingsOpen(false)}

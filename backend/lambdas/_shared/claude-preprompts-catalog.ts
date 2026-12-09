@@ -6,7 +6,10 @@
 
 import { buildSystemPrompt as buildJournalInsightsSystemPrompt } from "../journal-insights";
 import { buildSystemPrompt as buildJournalWeeklySystemPrompt } from "../journal-weekly-reflection";
-import { visionBoardPolishSystemPrompt } from "../vision-generate";
+import {
+  visionBoardPolishSystemPrompt,
+  visionBoardRetouchPrompt,
+} from "../vision-generate";
 import { buildAssistantChatSystemPrompt } from "./assistant-chat-system-prompt";
 import { ASSISTANT_CHAT_TITLE_SYSTEM } from "./assistant-chat-title-system";
 import { buildClaudeCoachSystemPrompt } from "./claude-coach-system-prompt";
@@ -27,6 +30,7 @@ import {
   scriptLabV3Pass1SystemPrompt,
 } from "./script-lab-generate-v3";
 import { soundCategorySuggestSystemPrompt } from "./sound-category-suggest";
+import { AFFIRMATIONS_MIX_INSTRUCTIONS } from "./affirmations-mix-prompt";
 import { ILLUSTRATION_STYLE_PREPROMPT } from "./illustration-style";
 import { SPEAKER_PORTRAIT_STYLE_PREPROMPT } from "./speaker-portrait";
 
@@ -257,6 +261,15 @@ export function buildClaudePrepromptCatalog(): ClaudePrepromptEntry[] {
       sortOrder: next(),
     },
     {
+      id: "vision-board-retouch",
+      title: "Vision board face retouch",
+      feature: "Manifest › Vision board",
+      kind: "fragment",
+      sourcePath: "backend/lambdas/vision-generate.ts",
+      text: visionBoardRetouchPrompt(),
+      sortOrder: next(),
+    },
+    {
       id: "script-lab-v2-pass1",
       title: "Script Lab V2 — pass 1 skeleton",
       feature: "Script Lab V2",
@@ -317,6 +330,15 @@ export function buildClaudePrepromptCatalog(): ClaudePrepromptEntry[] {
       kind: "fragment",
       sourcePath: "backend/lambdas/_shared/speaker-portrait.ts",
       text: SPEAKER_PORTRAIT_STYLE_PREPROMPT,
+      sortOrder: next(),
+    },
+    {
+      id: "affirmations-mix-system",
+      title: "Daily affirmations (balanced mix)",
+      feature: "Manifest › Affirmations",
+      kind: "system",
+      sourcePath: "backend/lambdas/_shared/affirmations-mix-prompt.ts",
+      text: AFFIRMATIONS_MIX_INSTRUCTIONS,
       sortOrder: next(),
     },
   ];

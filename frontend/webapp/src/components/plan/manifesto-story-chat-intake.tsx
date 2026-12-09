@@ -788,6 +788,24 @@ export function ManifestoStoryChatIntake({
         firstName,
         pronouns,
       });
+      let sections = written.sections;
+      try {
+        const { tagStorySectionsWithLifeAreas } = await import(
+          "@/lib/story-slideshow"
+        );
+        const { loadIdeateStore } = await import("@/lib/plan-ideate-store");
+        const { isDemoIdeateDream } = await import("@/lib/ideate-demo-seed");
+        const lifeAreas = loadIdeateStore()
+          .dreams.filter((d) => !isDemoIdeateDream(d))
+          .map((d) => ({
+            id: d.id,
+            title: d.title,
+            visionText: d.visionText,
+          }));
+        sections = await tagStorySectionsWithLifeAreas(sections, lifeAreas);
+      } catch {
+        /* best-effort */
+      }
       // Old: writeStoryFromIntake({ coverage, userMessages, firstName, pronouns })
       onStoreChange((s) => {
         const base: ManifestoStoryStoreV1 = {
@@ -800,7 +818,7 @@ export function ManifestoStoryChatIntake({
             updatedAt: new Date().toISOString(),
           },
         };
-        return addStoryVersion(base, written.text, written.sections, {
+        return addStoryVersion(base, written.text, sections, {
           draft,
           inputHash,
         });

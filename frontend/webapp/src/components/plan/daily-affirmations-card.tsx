@@ -1,20 +1,35 @@
-import { Bookmark, Headphones, MoreHorizontal, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  Bookmark,
+  Headphones,
+  Loader2,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Quote,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLibraryPlayer } from "@/components/library-player-provider";
+import { BottomSheet } from "@/components/plan/raise-ceiling-panel";
 import { SelectChevron } from "@/components/select-chevron";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { CREATE_MEDITATE_ROOT } from "@/lib/create-meditation-path";
+import { readRecentSoundIds } from "@/lib/create-sound-picks";
 import {
+  AFFIRMATION_LINE_COUNT,
   affirmationDateLabel,
   armAffirmationMeditation,
   buildAffirmationContext,
   dismissAffirmation,
   ensureTodayAffirmations,
+  estimateAffirmationNarrationCredits,
   hasAffirmationContext,
   loadAffirmations,
   localDateKey,
   noteAffirmationEngagement,
+  patchAffirmationNarration,
   regenerateTodayAffirmations,
   removeSavedAffirmation,
   resumeAffirmations,
@@ -22,16 +37,40 @@ import {
   setAffirmationsOnDashboard,
   setAffirmationsUseHeal,
   subscribeAffirmations,
+  todayNarration,
   toggleKeepAffirmation,
   turnOffAffirmations,
   turnOnAffirmations,
   undoDismissAffirmation,
   visibleAffirmationLines,
+  type AffirmationNarrationMeta,
   type AffirmationsStore,
 } from "@/lib/daily-affirmations";
+import {
+  affirmationNarrationS3Key,
+  affirmationPlaybackIndex,
+  isAffirmationNarrationTrack,
+  narrateTodayAffirmations,
+  playTodayAffirmationNarration,
+  setAffirmationPlaybackRepeat,
+  syncAffirmationPlaybackSoundscape,
+} from "@/lib/daily-affirmations-narration";
 import { affirmationSpeechBlob } from "@/lib/daily-affirmations-speak";
 import { subscribeIdeateCloud } from "@/lib/ideate-cloud";
+import {
+  getMedimadeMediaBaseUrl,
+  listBackgroundAudio,
+  type BackgroundAudioItem,
+} from "@/lib/medimade-api";
+import { affirmationsForNowLine } from "@/lib/manifest-getting-started";
+import { ManifestForNowLine } from "@/components/plan/manifest-for-now-line";
+import { soundDisplayName } from "@/lib/sound-taxonomy";
 import { Link } from "@/lib/spa-nav";
+
+function repeatLabel(repeatFor: AffirmationNarrationMeta["repeatFor"]): string {
+  if (repeatFor === "until") return "until I stop";
+  return `${repeatFor} min`;
+}
 
 function useAffirmations(): AffirmationsStore {
   return useSyncExternalStore(subscribeAffirmations, loadAffirmations, loadAffirmations);
@@ -119,17 +158,43 @@ export function DailyAffirmationsCard() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const wide = useMinWidth(768);
-  const { playTrack } = useLibraryPlayer();
+  const {
+    playTrack,
+    patchNowPlaying,
+    seekTo,
+    dismiss,
+    setPlaybackTimeListener,
+    playingS3Key,
+    nowPlaying,
+    toggleCurrent,
+    playbackTimeSeconds,
+  } = useLibraryPlayer();
+  const playerHandles = useMemo(
+    () => ({
+      playTrack,
+      patchNowPlaying,
+      seekTo,
+      dismiss,
+      setPlaybackTimeListener,
+    }),
+    [playTrack, patchNowPlaying, seekTo, dismiss, setPlaybackTimeListener],
+  );
   const [menu, setMenu] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [phase, setPhase] = useState<"idle" | "writing" | "failed">("idle");
   const [note, setNote] = useState<string | null>(null);
+  const [soundscapes, setSoundscapes] = useState<BackgroundAudioItem[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [soundPickerOpen, setSoundPickerOpen] = useState(false);
   const urlRef = useRef<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const today = localDateKey();
   const day = store.today?.dateKey === today ? store.today : null;
   const lines = day?.lines ?? [];
+  const narration = todayNarration(store);
+  const visibleTexts = lines.filter((line) => !line.removed).map((line) => line.text);
+  const creditEstimate = estimateAffirmationNarrationCredits(visibleTexts);
   const hasContext = hasAffirmationContext(buildAffirmationContext(store.useHeal, store));
 
   useEffect(() => {
@@ -155,6 +220,34 @@ export function DailyAffirmationsCard() {
       cancelled = true;
     };
   }, [day, hasContext, store.enabled, store.paused]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listBackgroundAudio()
+      .then((data) => {
+        if (cancelled) return;
+        setSoundscapes(data.compositions ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setSoundscapes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (narration.soundscapeKey || !soundscapes.length) return;
+    const recent = readRecentSoundIds();
+    const hit =
+      recent.map((id) => soundscapes.find((c) => c.key === id)).find(Boolean) ??
+      soundscapes[0];
+    if (!hit) return;
+    patchAffirmationNarration({
+      soundscapeKey: hit.key,
+      soundscapeName: soundDisplayName(hit.name),
+    });
+  }, [narration.soundscapeKey, soundscapes]);
 
   useEffect(() => {
     if (!menu) return;
@@ -183,6 +276,40 @@ export function DailyAffirmationsCard() {
     }
   }
 
+  async function narrate() {
+    if (narration.status === "narrating" || !visibleTexts.length) return;
+    setNote(null);
+    try {
+      await narrateTodayAffirmations();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Couldn't narrate these");
+    }
+  }
+
+  async function playNarration() {
+    if (narration.status !== "ready") return;
+    setNote(null);
+    try {
+      await playTodayAffirmationNarration(playerHandles, {
+        soundscapeKey: narration.soundscapeKey,
+        soundscapeName: narration.soundscapeName,
+        repeatFor: narration.repeatFor,
+      });
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Couldn't play narration");
+    }
+  }
+
+  const playNarrationRef = useRef(playNarration);
+  playNarrationRef.current = playNarration;
+  useEffect(() => {
+    function onReadyPlay() {
+      void playNarrationRef.current();
+    }
+    window.addEventListener("mm-affirmations-play-ready", onReadyPlay);
+    return () => window.removeEventListener("mm-affirmations-play-ready", onReadyPlay);
+  }, []);
+
   function makeMeditation() {
     const texts = lines.filter((line) => !line.removed).map((line) => line.text);
     if (!texts.length) return;
@@ -204,14 +331,23 @@ export function DailyAffirmationsCard() {
     }
   }
 
-  const first = lines.find((line) => !line.removed) ?? lines[0];
   const expanded = store.expanded && Boolean(lines.length);
+  const lineCount = lines.length || AFFIRMATION_LINE_COUNT;
+  const affirmationsForNow = affirmationsForNowLine();
+  const narrationKey = affirmationNarrationS3Key(today);
+  const affirmationsPlaying =
+    isAffirmationNarrationTrack(nowPlaying?.s3Key) &&
+    playingS3Key === narrationKey;
+  const affirmationsLoaded =
+    isAffirmationNarrationTrack(nowPlaying?.s3Key) &&
+    nowPlaying?.s3Key === narrationKey;
+  /* playbackTimeSeconds keeps the row's "n of 33" in sync while playing. */
+  void playbackTimeSeconds;
+  const playIndex = affirmationPlaybackIndex();
 
   async function turnOn() {
-    if (!hasContext) {
-      setNote("Add a dream, a value, or your manifesto, and then turn this on.");
-      return;
-    }
+    /* Was: required a dream/value/manifesto first
+       (consciously-manifest-getting-started → general lines OK). */
     setPhase("writing");
     setNote(null);
     try {
@@ -243,8 +379,8 @@ export function DailyAffirmationsCard() {
           label="Daily affirmations"
           body={
             wide
-              ? "Eleven short lines each day, written from your dreams, values and what you're working through."
-              : "Eleven lines each day from your dreams and values"
+              ? "Thirty-three short lines each day, written from your foundations, dreams, story and manifesto."
+              : "33 lines each day from your dreams, story and values"
           }
           action="Turn on"
           busy={phase === "writing"}
@@ -274,233 +410,497 @@ export function DailyAffirmationsCard() {
 
   if (!lines.length && !hasContext && phase !== "writing") return null;
 
+  const showCollapsedRow = Boolean(lines.length) && !expanded && !savedOpen;
+
   return (
     <section
       id="affirmations"
       aria-label="Today's affirmations"
-      className="mx-auto mt-3 max-w-6xl px-4 sm:px-6"
+      className="mx-auto max-w-6xl px-4 sm:px-6"
     >
-      <div className="rounded-2xl border border-border bg-card px-[18px] py-4 shadow-[0_2px_10px_rgba(15,27,45,0.04)]">
-        {savedOpen ? (
-          <SavedList
-            store={store}
-            listening={listening}
-            onBack={() => setSavedOpen(false)}
-            onListen={() =>
-              void listen(
-                store.saved.map((row) => row.text),
-                "Saved affirmations",
-                "affirmations:saved",
-              )
-            }
-          />
-        ) : !lines.length ? (
-          phase === "failed" ? (
-            <p className="text-[15px] text-muted">
-              Today&apos;s affirmations will show up the next time they can be written.
-            </p>
+      {showCollapsedRow ? (
+        <CollapsedNarrateCard
+          lineCount={lineCount}
+          narration={narration}
+          creditEstimate={creditEstimate}
+          playing={affirmationsPlaying}
+          playIndex={playIndex}
+          onSeeAll={() => setAffirmationsExpanded(true)}
+          onNarrate={() => void narrate()}
+          onPlay={() => {
+            if (affirmationsLoaded) toggleCurrent();
+            else void playNarration();
+          }}
+          onPause={() => toggleCurrent()}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      ) : (
+        <div className="rounded-2xl border border-border bg-card px-[18px] py-4 shadow-[0_2px_10px_rgba(15,27,45,0.04)]">
+          {savedOpen ? (
+            <SavedList
+              store={store}
+              listening={listening}
+              onBack={() => setSavedOpen(false)}
+              onListen={() =>
+                void listen(
+                  store.saved.map((row) => row.text),
+                  "Saved affirmations",
+                  "affirmations:saved",
+                )
+              }
+            />
+          ) : !lines.length ? (
+            phase === "failed" ? (
+              <p className="text-[15px] text-muted">
+                Today&apos;s affirmations will show up the next time they can be written.
+              </p>
+            ) : (
+              <AffirmationSkeleton />
+            )
           ) : (
-            <AffirmationSkeleton />
-          )
-        ) : expanded ? (
-          <>
-            <header className="flex flex-wrap items-start gap-3">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-link">
-                  {affirmationDateLabel()}
-                </p>
-                <h2 className="mt-1 font-display text-[28px] leading-tight text-foreground">
-                  Your affirmations
-                </h2>
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                <IconButton
-                  label="Listen"
-                  disabled={listening}
-                  onClick={() =>
-                    void listen(
-                      lines.filter((line) => !line.removed).map((line) => line.text),
-                      "Today's affirmations",
-                      `affirmations:${today}`,
-                    )
-                  }
+            <>
+              {affirmationsForNow ? (
+                <ManifestForNowLine
+                  text={affirmationsForNow.text}
+                  href={affirmationsForNow.href}
                 />
-                {wide ? (
+              ) : null}
+              <header className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-link">
+                    {affirmationDateLabel()}
+                  </p>
+                  <h2 className="mt-1 font-display text-[28px] leading-tight text-foreground">
+                    Your affirmations
+                  </h2>
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  {/* Was: Listen all via Speechify blob (consciously-affirmations-narrate-v3 → strip Play). */}
+                  <IconButton
+                    label="Listen"
+                    disabled={listening}
+                    onClick={() =>
+                      void listen(
+                        lines.filter((line) => !line.removed).map((line) => line.text),
+                        "Today's affirmations",
+                        `affirmations:${today}`,
+                      )
+                    }
+                  />
+                  {wide ? (
+                    <button
+                      type="button"
+                      onClick={makeMeditation}
+                      className="inline-flex h-[38px] cursor-pointer items-center rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold text-foreground"
+                    >
+                      Make a meditation
+                    </button>
+                  ) : null}
+                  <div className="relative" ref={menuRef}>
+                    <IconButton label="More" onClick={() => setMenu((open) => !open)}>
+                      <MoreHorizontal className="h-4 w-4" aria-hidden />
+                    </IconButton>
+                    {menu ? (
+                      <Menu
+                        regenerated={Boolean(day?.regenerated)}
+                        useHeal={store.useHeal}
+                        showOnDashboard={store.showOnDashboard}
+                        showMake={!wide}
+                        onSaved={() => {
+                          setMenu(false);
+                          setSavedOpen(true);
+                        }}
+                        onNew={() => void newSet()}
+                        onTurnOff={() => {
+                          setMenu(false);
+                          turnOffAffirmations();
+                        }}
+                        onHeal={() => setAffirmationsUseHeal(!store.useHeal)}
+                        onDashboard={() => setAffirmationsOnDashboard(!store.showOnDashboard)}
+                        onMake={() => {
+                          setMenu(false);
+                          makeMeditation();
+                        }}
+                      />
+                    ) : null}
+                  </div>
                   <button
                     type="button"
-                    onClick={makeMeditation}
-                    className="inline-flex h-[38px] cursor-pointer items-center rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold text-foreground"
+                    aria-label="Show less"
+                    onClick={() => setAffirmationsExpanded(false)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 text-[13px] font-semibold text-muted"
                   >
-                    Make a meditation
+                    <SelectChevron open />
                   </button>
-                ) : null}
-                <div className="relative" ref={menuRef}>
-                  <IconButton label="More" onClick={() => setMenu((open) => !open)}>
-                    <MoreHorizontal className="h-4 w-4" aria-hidden />
-                  </IconButton>
-                  {menu ? (
-                    <Menu
-                      regenerated={Boolean(day?.regenerated)}
-                      useHeal={store.useHeal}
-                      showOnDashboard={store.showOnDashboard}
-                      showMake={!wide}
-                      onSaved={() => {
-                        setMenu(false);
-                        setSavedOpen(true);
-                      }}
-                      onNew={() => void newSet()}
-                      onTurnOff={() => {
-                        setMenu(false);
-                        turnOffAffirmations();
-                      }}
-                      onHeal={() => setAffirmationsUseHeal(!store.useHeal)}
-                      onDashboard={() => setAffirmationsOnDashboard(!store.showOnDashboard)}
-                      onMake={() => {
-                        setMenu(false);
-                        makeMeditation();
-                      }}
-                    />
-                  ) : null}
                 </div>
+              </header>
+              <ul className="mt-2">
+                {lines.map((line) => (
+                  <li
+                    key={line.id}
+                    className="flex items-start gap-3 border-t border-border py-[18px]"
+                  >
+                    {line.removed ? (
+                      <>
+                        <p className="min-w-0 flex-1 text-[14px] text-muted">
+                          Removed. It won&apos;t come back, and similar lines will show up less.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => undoDismissAffirmation(line.id)}
+                          className="shrink-0 text-[13px] font-semibold text-muted"
+                        >
+                          Undo
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[18px] font-medium leading-[1.4] text-foreground">
+                            {line.text}
+                          </p>
+                          {line.source ? (
+                            <span className="mt-2 inline-flex rounded-full border border-border px-2 py-0.5 text-[12px] font-semibold text-accent-link">
+                              {line.source}
+                            </span>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          aria-pressed={line.kept}
+                          aria-label={line.kept ? "Kept" : "Keep"}
+                          onClick={() => toggleKeepAffirmation(line.id)}
+                          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted"
+                        >
+                          <Bookmark
+                            className="h-4 w-4"
+                            fill={line.kept ? "currentColor" : "none"}
+                            aria-hidden
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Not for me"
+                          onClick={() => dismissAffirmation(line.id)}
+                          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted"
+                        >
+                          <X className="h-4 w-4" aria-hidden />
+                        </button>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <footer className="flex items-center gap-2.5 border-t border-border pt-3 text-[13px] text-muted">
+                <span>New ones tomorrow, from your foundations, dreams, story and manifesto.</span>
                 <button
                   type="button"
-                  aria-label="Show less"
-                  onClick={() => setAffirmationsExpanded(false)}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 text-[13px] font-semibold text-muted"
+                  onClick={() => setSavedOpen(true)}
+                  className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-semibold text-muted"
                 >
-                  <SelectChevron open />
+                  Saved · {store.saved.length}
+                  <SelectChevron direction="right" />
                 </button>
-              </div>
-            </header>
-            <ul className="mt-2">
-              {lines.map((line) => (
-                <li
-                  key={line.id}
-                  className="flex items-start gap-3 border-t border-border py-[18px]"
+              </footer>
+            </>
+          )}
+          {note ? <p className="mt-2 text-[13px] text-muted">{note}</p> : null}
+        </div>
+      )}
+      {note && showCollapsedRow ? (
+        <p className="mt-2 text-[13px] text-muted">{note}</p>
+      ) : null}
+      {settingsOpen ? (
+        <AffirmationsSettingsSheet
+          narration={narration}
+          onClose={() => setSettingsOpen(false)}
+          onOpenSoundscape={() => {
+            setSettingsOpen(false);
+            setSoundPickerOpen(true);
+          }}
+          onRepeat={(repeatFor) => {
+            patchAffirmationNarration({ repeatFor });
+            setAffirmationPlaybackRepeat(repeatFor);
+          }}
+        />
+      ) : null}
+      {soundPickerOpen ? (
+        <SoundscapePickSheet
+          items={soundscapes}
+          value={narration.soundscapeKey}
+          onClose={() => setSoundPickerOpen(false)}
+          onPick={(item) => {
+            patchAffirmationNarration({
+              soundscapeKey: item.key,
+              soundscapeName: soundDisplayName(item.name),
+            });
+            syncAffirmationPlaybackSoundscape(playerHandles, item.key);
+            setSoundPickerOpen(false);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function CollapsedNarrateCard({
+  lineCount,
+  narration,
+  creditEstimate,
+  playing,
+  playIndex,
+  onSeeAll,
+  onNarrate,
+  onPlay,
+  onPause,
+  onOpenSettings,
+}: {
+  lineCount: number;
+  narration: AffirmationNarrationMeta;
+  creditEstimate: number;
+  playing: boolean;
+  playIndex: number | null;
+  onSeeAll: () => void;
+  onNarrate: () => void;
+  onPlay: () => void;
+  onPause: () => void;
+  onOpenSettings: () => void;
+}) {
+  const ready = narration.status === "ready";
+  const narrating = narration.status === "narrating";
+  const credits = narration.credits || creditEstimate;
+  const soundscape = narration.soundscapeName || "Soundscape";
+
+  let subline: string;
+  if (playing) {
+    const n = (playIndex ?? 0) + 1;
+    subline = `${n} of ${lineCount} · ${soundscape}`;
+  } else if (ready) {
+    subline = `${soundscape} · ${repeatLabel(narration.repeatFor)}`;
+  } else if (narrating) {
+    subline = `${lineCount} for today`;
+  } else {
+    subline = `${lineCount} for today · ${credits} credit${credits === 1 ? "" : "s"}`;
+  }
+
+  return (
+    <div className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+      <button
+        type="button"
+        aria-label="See all affirmations"
+        onClick={onSeeAll}
+        className="absolute inset-0 z-0 cursor-pointer rounded-2xl"
+      />
+      <span
+        className="relative z-[1] inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
+        aria-hidden
+      >
+        <Quote className="size-[18px]" strokeWidth={2} />
+      </span>
+      <div className="relative z-[1] min-w-0 flex-1 pointer-events-none">
+        <p className="text-[15px] font-semibold leading-tight text-foreground">
+          Today&apos;s affirmations
+        </p>
+        {ready || playing ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenSettings();
+            }}
+            className="pointer-events-auto mt-0.5 block max-w-full cursor-pointer truncate text-left text-[13px] leading-snug text-muted"
+          >
+            {subline}
+          </button>
+        ) : (
+          <p className="mt-0.5 truncate text-[13px] leading-snug text-muted">
+            {subline}
+          </p>
+        )}
+      </div>
+      {!ready && !narrating ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNarrate();
+          }}
+          className="accent-fill-gradient relative z-[1] inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-on-accent"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden />
+          Narrate
+        </button>
+      ) : null}
+      {narrating ? (
+        <button
+          type="button"
+          disabled
+          className="relative z-[1] inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-[13px] font-semibold text-muted"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          Narrating…
+        </button>
+      ) : null}
+      {ready && !playing ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlay();
+          }}
+          className="accent-fill-gradient relative z-[1] inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-on-accent"
+        >
+          <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+          Play
+        </button>
+      ) : null}
+      {playing ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPause();
+          }}
+          className="accent-fill-gradient relative z-[1] inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-on-accent"
+        >
+          <Pause className="h-3.5 w-3.5 fill-current" aria-hidden />
+          Pause
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function AffirmationsSettingsSheet({
+  narration,
+  onClose,
+  onOpenSoundscape,
+  onRepeat,
+}: {
+  narration: AffirmationNarrationMeta;
+  onClose: () => void;
+  onOpenSoundscape: () => void;
+  onRepeat: (v: AffirmationNarrationMeta["repeatFor"]) => void;
+}) {
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title="Affirmations"
+      titleStyle="plain"
+      heightMode="fit"
+      top={120}
+    >
+      <div className="px-1 pb-5">
+        <button
+          type="button"
+          onClick={onOpenSoundscape}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 border-t border-border py-3 text-left text-[14px]"
+        >
+          <span className="text-muted">Soundscape</span>
+          <span className="flex min-w-0 items-center gap-0.5 font-medium text-foreground">
+            <span className="truncate">
+              {narration.soundscapeName || "Choose soundscape"}
+            </span>
+            <SelectChevron direction="right" />
+          </span>
+        </button>
+        <div className="border-t border-border pt-3">
+          <p className="text-[13px] text-muted">Keep repeating for</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(
+              [
+                ["until", "Until I stop"],
+                ["5", "5 min"],
+                ["10", "10 min"],
+                ["20", "20 min"],
+              ] as const
+            ).map(([id, label]) => {
+              const on = narration.repeatFor === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onRepeat(id)}
+                  className={
+                    on
+                      ? "inline-flex h-8 cursor-pointer items-center rounded-full bg-foreground px-3 text-[13px] font-semibold text-background"
+                      : "inline-flex h-8 cursor-pointer items-center rounded-full border border-border bg-card px-3 text-[13px] font-semibold text-foreground"
+                  }
                 >
-                  {line.removed ? (
-                    <>
-                      <p className="min-w-0 flex-1 text-[14px] text-muted">
-                        Removed. It won&apos;t come back, and similar lines will show up less.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => undoDismissAffirmation(line.id)}
-                        className="shrink-0 text-[13px] font-semibold text-muted"
-                      >
-                        Undo
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[18px] font-medium leading-[1.4] text-foreground">
-                          {line.text}
-                        </p>
-                        {line.source ? (
-                          <span className="mt-2 inline-flex rounded-full border border-border px-2 py-0.5 text-[12px] font-semibold text-accent-link">
-                            {line.source}
-                          </span>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        aria-pressed={line.kept}
-                        aria-label={line.kept ? "Kept" : "Keep"}
-                        onClick={() => toggleKeepAffirmation(line.id)}
-                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted"
-                      >
-                        <Bookmark
-                          className="h-4 w-4"
-                          fill={line.kept ? "currentColor" : "none"}
-                          aria-hidden
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Not for me"
-                        onClick={() => dismissAffirmation(line.id)}
-                        className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-muted"
-                      >
-                        <X className="h-4 w-4" aria-hidden />
-                      </button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <footer className="flex items-center gap-2.5 border-t border-border pt-3 text-[13px] text-muted">
-              <span>New ones tomorrow, from your dreams, values and what you&apos;re working through.</span>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+function SoundscapePickSheet({
+  items,
+  value,
+  onClose,
+  onPick,
+}: {
+  items: BackgroundAudioItem[];
+  value: string | null;
+  onClose: () => void;
+  onPick: (item: BackgroundAudioItem) => void;
+}) {
+  const mediaBase = getMedimadeMediaBaseUrl();
+  const recent = readRecentSoundIds();
+  const ordered = useMemo(() => {
+    const byKey = new Map(items.map((i) => [i.key, i]));
+    const head = recent
+      .map((k) => byKey.get(k))
+      .filter((x): x is BackgroundAudioItem => Boolean(x));
+    const rest = items.filter((i) => !recent.includes(i.key));
+    return [...head, ...rest];
+  }, [items, recent]);
+
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title="Soundscape"
+      titleStyle="plain"
+      heightMode="fit"
+      top={120}
+    >
+      <ul className="max-h-[60vh] overflow-y-auto px-1 pb-4">
+        {ordered.map((item) => {
+          const selected = item.key === value;
+          return (
+            <li key={item.key}>
               <button
                 type="button"
-                onClick={() => setSavedOpen(true)}
-                className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-semibold text-muted"
-              >
-                Saved · {store.saved.length}
-                <SelectChevron direction="right" />
-              </button>
-            </footer>
-          </>
-        ) : (
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              {wide ? (
-                <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-link">
-                  Today&apos;s affirmations
-                </p>
-              ) : (
-                <p className="text-[15px] font-semibold text-foreground">
-                  Daily affirmations
-                </p>
-              )}
-              <p
-                className={`truncate font-medium leading-snug text-foreground ${
-                  wide ? "mt-1 text-[17px]" : "mt-0.5 text-[14px] text-muted"
+                onClick={() => onPick(item)}
+                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-[15px] ${
+                  selected
+                    ? "bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] font-semibold text-foreground"
+                    : "text-foreground hover:bg-muted/40"
                 }`}
               >
-                {first && !first.removed
-                  ? first.text
-                  : "Cleared for today. New ones tomorrow."}
-              </p>
-            </div>
-            {wide ? (
-              <IconButton
-                label="Listen"
-                disabled={listening}
-                onClick={() =>
-                  void listen(
-                    lines
-                      .filter((line) => !line.removed)
-                      .map((line) => line.text),
-                    "Today's affirmations",
-                    `affirmations:${today}`,
-                  )
-                }
-              />
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setAffirmationsExpanded(true)}
-              className={
-                wide
-                  ? "inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-[13px] font-semibold text-muted"
-                  : "accent-fill-gradient inline-flex h-9 shrink-0 cursor-pointer items-center rounded-full px-3.5 text-[13px] font-semibold text-on-accent"
-              }
-            >
-              {wide ? (
-                <>
-                  Show all {lines.length}
-                  <SelectChevron />
-                </>
-              ) : (
-                "Open"
-              )}
-            </button>
-          </div>
-        )}
-        {note ? <p className="mt-2 text-[13px] text-muted">{note}</p> : null}
-      </div>
-    </section>
+                <span className="min-w-0 truncate">{soundDisplayName(item.name)}</span>
+                {selected ? (
+                  <span className="shrink-0 text-[12px] font-semibold text-accent-link">
+                    Selected
+                  </span>
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+        {!ordered.length ? (
+          <li className="px-3 py-6 text-[14px] text-muted">
+            No soundscapes available{mediaBase ? "" : " yet"}.
+          </li>
+        ) : null}
+      </ul>
+    </BottomSheet>
   );
 }
 

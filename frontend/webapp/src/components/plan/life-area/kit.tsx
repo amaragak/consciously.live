@@ -1,5 +1,9 @@
 import type { DrvTimelineEntry, PlanDream, ThoughtKind } from "@/lib/plan-dreams";
 import {
+  journalThoughtsForLifeArea,
+  thoughtPlainText,
+} from "@/lib/journal-thoughts";
+import {
   loadIdeateStore,
   saveIdeateStore,
   type IdeateStoreV2,
@@ -64,6 +68,31 @@ export function obstacleChips(text: string): string[] {
 }
 
 export function areaThoughts(dream: PlanDream): DrvTimelineEntry[] {
+  // Shared Journal thoughts (consciously-life-area-thoughts).
+  const journal = journalThoughtsForLifeArea(dream.id).map((e) => {
+    const tag = e.thoughtTag ?? null;
+    const legacyKind: ThoughtKind | null =
+      tag === "blocker"
+        ? "hard_blocker"
+        : tag === "win" || tag === "insight" || tag === "question"
+          ? tag
+          : null;
+    return {
+      id: e.id,
+      text: thoughtPlainText(e),
+      createdAt: e.entryDate || e.createdAt,
+      coachReply: "",
+      ...(legacyKind ? { kind: legacyKind } : {}),
+      ...(e.thoughtPinned ? { pinned: true } : {}),
+    } satisfies DrvTimelineEntry;
+  });
+  if (dream.lifeAreaThoughtsMigrated || journal.length > 0) {
+    return journal.sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }
+  // Was: thoughts only in dreamEntries / obstacleEntries / visionEntries.
   return [
     ...(dream.dreamEntries ?? []),
     ...(dream.obstacleEntries ?? []),
@@ -186,10 +215,13 @@ export function ProgressBar({
   done,
   total,
   className = "",
+  barColor,
 }: {
   done: number;
   total: number;
   className?: string;
+  /** Life-area deep colour for the fill (tracker summary). */
+  barColor?: string;
 }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
@@ -198,8 +230,11 @@ export function ProgressBar({
       aria-hidden
     >
       <span
-        className="block h-full rounded-full bg-accent"
-        style={{ width: `${pct}%` }}
+        className={`block h-full rounded-full ${barColor ? "" : "bg-accent"}`}
+        style={{
+          width: `${pct}%`,
+          ...(barColor ? { backgroundColor: barColor } : {}),
+        }}
       />
     </span>
   );

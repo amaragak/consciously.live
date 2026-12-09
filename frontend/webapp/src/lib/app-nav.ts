@@ -110,13 +110,14 @@ export const APP_NAV_MAIN: AppNavSection[] = [
         actionHref: "/journal/entries?new=1",
         actionAriaLabel: "New entry",
       },
-      {
-        id: "gratitudes",
-        label: "Gratitudes",
-        href: "/journal/gratitudes",
-        actionHref: "/journal/gratitudes?new=1",
-        actionAriaLabel: "New gratitude",
-      },
+      // Was: Gratitudes nav item (consciously-journal-types-v2 — type chip).
+      // {
+      //   id: "gratitudes",
+      //   label: "Gratitudes",
+      //   href: "/journal/gratitudes",
+      //   actionHref: "/journal/gratitudes?new=1",
+      //   actionAriaLabel: "New gratitude",
+      // },
       { id: "insights", label: "Insights", href: "/journal/insights" },
     ],
   },
@@ -874,28 +875,31 @@ export function buildAppBreadcrumbs(
         ];
       }
       if (entrySlug) {
-        // Open gratitude: Journal › short date (or title fallback).
+        // Open gratitude: Journal › short date; back → Entries · Gratitudes.
         const label = opts?.gratitudeEntryLabel?.trim() || "Gratitude";
         return [
-          { label: "Journal", href: "/journal/gratitudes" },
+          { label: "Journal", href: "/journal/entries?type=gratitude" },
           { label, href: null },
         ];
       }
-      // Hub: header is just "Journal"; mobile tabs switch the page.
-      return [{ label: "Journal", href: "/journal" }];
+      // Hub redirects to Entries; keep a sensible trail if still hit.
+      return [
+        { label: "Journal", href: "/journal" },
+        { label: "Entries", href: null },
+      ];
     }
     if (
       pathname === "/journal/insights" ||
       pathname.startsWith("/journal/insights/")
     ) {
-      // Theme page / all themes: "Journal › Insights"; Journal crumb returns to Insights.
+      // Theme page / all themes: "Journal › Insights".
       if (
         pathname.startsWith("/journal/insights/theme/") ||
         pathname === "/journal/insights/themes" ||
         pathname === "/journal/insights/themes/"
       ) {
         return [
-          { label: "Journal", href: "/journal/insights" },
+          { label: "Journal", href: "/journal" },
           { label: "Insights", href: null },
         ];
       }
@@ -914,8 +918,12 @@ export function buildAppBreadcrumbs(
         ];
       }
       */
-      // Hub: header is just "Journal"; mobile tabs switch the page.
-      return [{ label: "Journal", href: "/journal" }];
+      // Insights hub: Journal › Insights; back → overview
+      // (consciously-journal-types-v2).
+      return [
+        { label: "Journal", href: "/journal" },
+        { label: "Insights", href: null },
+      ];
     }
     if (new URLSearchParams(search).get("new") === "1") {
       return [
@@ -961,8 +969,12 @@ export function buildAppBreadcrumbs(
       pathname === "/journal/entries" ||
       pathname === "/journal/entries/"
     ) {
-      // Hub: header is just "Journal"; mobile tabs switch the page.
-      return [{ label: "Journal", href: "/journal" }];
+      // Entries hub: Journal › Entries; back → overview
+      // (consciously-journal-types-v2).
+      return [
+        { label: "Journal", href: "/journal" },
+        { label: "Entries", href: null },
+      ];
     }
     return [{ label: "Journal", href: "/journal" }];
   }
@@ -1139,14 +1151,11 @@ export function buildAppBreadcrumbs(
             general: "General",
           } as Record<string, string>
         )[sectionId] ?? sectionId;
+      // Was: custom-rules nested under Meditate in the trail — back flipped
+      // Settings ↔ Custom rules (consciously-custom-rules-in-create).
       return [
         { label: "Settings", href: "/settings" },
-        ...(sectionId === "custom-rules"
-          ? [
-              { label: "Meditate", href: "/settings/meditate" as string | null },
-              { label: sectionLabel, href: null as string | null },
-            ]
-          : [{ label: sectionLabel, href: null as string | null }]),
+        { label: sectionLabel, href: null },
       ];
     }
     return [{ label: "Settings", href: null }];

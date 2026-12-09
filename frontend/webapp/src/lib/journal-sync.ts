@@ -646,7 +646,10 @@ export function installJournalSyncBootHooks(): void {
     void syncJournal({ reason: "foreground", forcePull: true });
   };
   const onOnline = () => {
-    void syncJournal({ reason: "reconnect", forcePull: true });
+    void syncJournal({ reason: "reconnect", forcePull: true }).finally(() => {
+      // Offline bar → green “Back online · Synced” (consciously-offline-mode).
+      void import("@/lib/app-online").then((m) => m.markBackOnlineSynced());
+    });
   };
   const onVis = () => {
     if (document.visibilityState === "visible") onFg();

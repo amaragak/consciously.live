@@ -1,8 +1,10 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@/lib/spa-nav";
-import { PRIMARY_ACCENT_FILL_STYLE } from "@/components/primary-create-button";
+import { SelectChevron } from "@/components/select-chevron";
+import { LifeYouWantSheet } from "@/components/onboarding/life-you-want-sheet";
 import { subscribeAffirmations } from "@/lib/daily-affirmations";
 import {
   buildGetSetUpSnapshot,
@@ -13,7 +15,6 @@ import {
   clearGetSetUpVisitHide,
   hideGetSetUpForVisit,
   initialGetSetUpDoneMap,
-  skipGetSetUpItem,
   type GetSetUpDoneMap,
   type GetSetUpItemDef,
   type GetSetUpSnapshot,
@@ -23,161 +24,48 @@ import {
   onboardingGapRows,
   type OnboardingGapRow,
 } from "@/lib/onboarding-get-set-up";
-import { ONBOARDING_CHANGED } from "@/lib/onboarding-state";
+import {
+  ONBOARDING_CHANGED,
+  type OnboardingMode,
+  type OnboardingStep,
+} from "@/lib/onboarding-state";
 
-const PANEL =
-  "rounded-[22px] border border-border bg-surface-card shadow-[0_2px_14px_rgba(15,27,45,0.05)]";
-const MIST_BTN =
-  "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-[#AFC2DC] px-5 text-[14px] font-semibold text-on-accent";
-const OUTLINE_BTN =
-  "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-border bg-surface-card px-4 text-[14px] font-semibold text-foreground";
+/*
+Was: multi-tile Get set up card (consciously-home-dashboard → one next-step row).
+*/
+
 const SKIP =
   "cursor-pointer text-[13px] text-[#8A8478] underline-offset-2 hover:underline";
-/** Desktop tiles: border, no fill (desktop-navy-header-v2). */
-const TILE =
-  "flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-transparent p-4";
-const TILE_GRID =
-  "mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
-/* Previous item icons + done chips — tiles are text-first; count covers completed.
-const ICON_WRAP = "flex size-10 …";
-function ItemIcon({ id }: { id: GetSetUpItemDef["id"] }) { … }
-function TickMark() { … }
-function capitaliseFirst(label: string): string { … }
-*/
+type NextRow =
+  | { kind: "onboarding"; row: OnboardingGapRow }
+  | { kind: "item"; item: GetSetUpItemDef };
 
-function ProgressHeader({ snapshot }: { snapshot: GetSetUpSnapshot }) {
-  const pct = Math.round((snapshot.progress / GET_SET_UP_ITEMS.length) * 100);
-  return (
-    <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:gap-4">
-      <div className="flex items-baseline justify-between gap-3 md:contents">
-        <h2 className="font-display text-[21px] font-normal text-foreground md:text-[24px]">
-          Get set up
-        </h2>
-        <button
-          type="button"
-          onClick={() => hideGetSetUpForVisit()}
-          className={`${SKIP} md:order-last md:ml-auto`}
-        >
-          Hide for now
-        </button>
-      </div>
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className="h-1.5 w-full max-w-[160px] overflow-hidden rounded-full bg-[#E6DDCB] md:w-40">
-          <span
-            className="block h-full rounded-full bg-[#C8A46A] transition-[width] duration-300"
-            style={{ width: `${pct}%` }}
-          />
-        </span>
-        <span className="shrink-0 text-[13px] font-semibold text-foreground">
-          {snapshot.progress} of {GET_SET_UP_ITEMS.length}
-          <span className="md:hidden"> done</span>
-        </span>
-      </span>
-      {/* Completed chips — superseded by count-only header (navy-header-v2).
-      {snapshot.chips.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5 md:flex-1">
-          {snapshot.chips.map((chip) => (
-            <span key={chip.id} className="…">{chip.label}</span>
-          ))}
-        </div>
-      ) : null}
-      */}
-    </div>
-  );
+function parseOnboardingHref(href: string): {
+  step?: OnboardingStep;
+  mode?: OnboardingMode;
+} {
+  try {
+    const q = new URL(href, "https://consciously.local").searchParams;
+    const step = q.get("step") as OnboardingStep | null;
+    const mode = q.get("mode") as OnboardingMode | null;
+    return {
+      ...(step ? { step } : {}),
+      ...(mode ? { mode } : {}),
+    };
+  } catch {
+    return {};
+  }
 }
-
-function ItemTile({
-  item,
-  primary,
-}: {
-  item: GetSetUpItemDef;
-  primary: boolean;
-}) {
-  return (
-    <div className={TILE}>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="text-[15.5px] font-semibold text-foreground">{item.title}</p>
-        <p className="text-[13.5px] leading-snug text-muted">{item.body}</p>
-      </div>
-      <div className="mt-auto flex items-center gap-3">
-        <Link
-          href={item.href}
-          className={primary ? MIST_BTN : OUTLINE_BTN}
-          style={primary ? PRIMARY_ACCENT_FILL_STYLE : undefined}
-        >
-          {item.action}
-        </Link>
-        <button
-          type="button"
-          className={SKIP}
-          onClick={() => skipGetSetUpItem(item.id)}
-        >
-          Skip
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function GapTile({
-  row,
-  primary,
-}: {
-  row: OnboardingGapRow;
-  primary: boolean;
-}) {
-  return (
-    <div className={TILE}>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="text-[15.5px] font-semibold text-foreground">{row.title}</p>
-        <p className="text-[13.5px] leading-snug text-muted">{row.body}</p>
-      </div>
-      <div className="mt-auto flex items-center gap-3">
-        <Link
-          href={row.href}
-          className={primary ? MIST_BTN : OUTLINE_BTN}
-          style={primary ? PRIMARY_ACCENT_FILL_STYLE : undefined}
-        >
-          {row.action}
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-/** Talk it through — navy tile with mist CTA (first in the grid). */
-function VoiceTile({ row }: { row: OnboardingGapRow }) {
-  return (
-    <div className="relative flex min-w-0 flex-col gap-2.5 overflow-hidden rounded-2xl bg-[#1E232E] p-4 text-[#F7F1E6]">
-      <span className="navy-paisley-plate" aria-hidden />
-      <div className="relative z-[1] flex min-w-0 flex-1 flex-col gap-1">
-        <p className="text-[15.5px] font-semibold">{row.title}</p>
-        <p className="text-[13.5px] leading-snug text-[#D8D0C2]">{row.body}</p>
-      </div>
-      <div className="relative z-[1] mt-auto flex items-center gap-3">
-        <Link
-          href={row.href}
-          className={MIST_BTN}
-          style={PRIMARY_ACCENT_FILL_STYLE}
-        >
-          {row.action}
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-/* Previous row + card layouts — replaced by tile grid (navy-header-v2).
-function ItemCard({ item, primary }: { item: GetSetUpItemDef; primary: boolean }) { … }
-function ItemRow({ item, primary }: { item: GetSetUpItemDef; primary: boolean }) { … }
-function OnboardingGapRowView({ row, primary }: { row: OnboardingGapRow; primary: boolean }) { … }
-*/
 
 export function GetSetUpPanel() {
-  /* Sync local detections on first paint — avoid emptyDoneMap → all-rows flash. */
   const [done, setDone] = useState<GetSetUpDoneMap>(() => initialGetSetUpDoneMap());
   const [tick, setTick] = useState(0);
+  const [lifeWantOpen, setLifeWantOpen] = useState(false);
+  const [lifeWantOpts, setLifeWantOpts] = useState<{
+    step?: OnboardingStep;
+    mode?: OnboardingMode;
+  }>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -212,77 +100,178 @@ export function GetSetUpPanel() {
 
   const snapshot = useMemo(
     () => buildGetSetUpSnapshot(done),
-    // tick forces rebuild after skip / hide
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [done, tick],
   );
 
   const onboardingRows = useMemo(() => onboardingGapRows(), [tick]);
 
+  function openLifeWant(href: string) {
+    setLifeWantOpts(parseOnboardingHref(href));
+    setLifeWantOpen(true);
+  }
+
+  function closeLifeWant() {
+    setLifeWantOpen(false);
+    setTick((n) => n + 1);
+  }
+
   if (!snapshot && onboardingRows.length === 0) return null;
 
   if (snapshot?.hiddenThisVisit) {
+    const continueHref =
+      onboardingRows[0]?.href ?? snapshot.remaining[0]?.href ?? "/";
+    const continueIsLifeWant = onboardingRows[0]?.id === "onboarding_start";
     return (
-      <div
-        data-dash-reveal
-        className={`${PANEL} flex items-center justify-between gap-3 px-5 py-3`}
-      >
-        <p className="min-w-0 truncate text-[14px] text-muted">
-          Get set up · {snapshot.progress} of {GET_SET_UP_ITEMS.length} ·{" "}
-          {snapshot.remaining.length} left
-        </p>
-        <Link
-          href={
-            onboardingRows[0]?.href ??
-            snapshot.remaining[0]?.href ??
-            "/"
-          }
-          className="shrink-0 text-[13px] font-semibold text-accent-link"
-          onClick={() => clearGetSetUpVisitHide()}
+      <>
+        <div
+          data-dash-reveal
+          className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
         >
-          Continue
-        </Link>
-      </div>
+          <p className="min-w-0 truncate text-[14px] text-muted">
+            Get set up · {snapshot.progress} of {GET_SET_UP_ITEMS.length} ·{" "}
+            {snapshot.remaining.length} left
+          </p>
+          {continueIsLifeWant ? (
+            <button
+              type="button"
+              className="shrink-0 text-[13px] font-semibold text-accent-link"
+              onClick={() => {
+                clearGetSetUpVisitHide();
+                openLifeWant(continueHref);
+              }}
+            >
+              Continue
+            </button>
+          ) : (
+            <Link
+              href={continueHref}
+              className="shrink-0 text-[13px] font-semibold text-accent-link"
+              onClick={() => clearGetSetUpVisitHide()}
+            >
+              Continue
+            </Link>
+          )}
+        </div>
+        <LifeYouWantSheet
+          open={lifeWantOpen}
+          onClose={closeLifeWant}
+          initialStep={lifeWantOpts.step}
+          initialMode={lifeWantOpts.mode}
+        />
+      </>
     );
   }
 
-  const remaining = snapshot?.remaining ?? [];
-  const voiceRow = onboardingRows.find((r) => r.kind === "voice");
-  const gapRows = onboardingRows.filter((r) => r.kind === "row");
-  const hasTiles = Boolean(voiceRow) || gapRows.length > 0 || remaining.length > 0;
+  const next: NextRow | null = onboardingRows[0]
+    ? { kind: "onboarding", row: onboardingRows[0]! }
+    : snapshot?.remaining[0]
+      ? { kind: "item", item: snapshot.remaining[0]! }
+      : null;
+
+  if (!next && !snapshot) return null;
+
+  const href =
+    next?.kind === "onboarding"
+      ? next.row.href
+      : next?.kind === "item"
+        ? next.item.href
+        : "/";
+  const title =
+    next?.kind === "onboarding"
+      ? next.row.title
+      : next?.kind === "item"
+        ? next.item.title
+        : "Get set up";
+  const body =
+    next?.kind === "onboarding"
+      ? next.row.body
+      : next?.kind === "item"
+        ? next.item.body
+        : "";
+  const progress = snapshot?.progress ?? GET_SET_UP_ITEMS.length;
+  const pct = Math.round((progress / GET_SET_UP_ITEMS.length) * 100);
+  const openAsSheet =
+    next?.kind === "onboarding" && next.row.id === "onboarding_start";
+
+  const rowClass =
+    "relative flex w-full flex-col gap-2.5 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]";
+
+  const rowInner = (
+    <>
+      <span className="flex w-full items-center gap-3">
+        <span
+          className="relative z-[1] inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
+          aria-hidden
+        >
+          <Plus className="size-[18px]" strokeWidth={2.2} />
+        </span>
+        <span className="relative z-[1] min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-link">
+              Get set up · {progress} of {GET_SET_UP_ITEMS.length}
+            </span>
+            {snapshot ? (
+              <button
+                type="button"
+                className={`${SKIP} ml-auto shrink-0`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  hideGetSetUpForVisit();
+                }}
+              >
+                Hide for now
+              </button>
+            ) : null}
+          </span>
+          <span className="mt-0.5 block text-[15px] font-semibold leading-tight text-foreground">
+            {title}
+          </span>
+          {/* Was: truncate (consciously-home-sections-v2 → wrap to two lines). */}
+          <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-muted">
+            {body}
+          </span>
+        </span>
+        <SelectChevron direction="right" className="relative z-[1] shrink-0" />
+      </span>
+      <span className="ml-[3.25rem] mr-8 block h-1.5 max-w-[160px] overflow-hidden rounded-full bg-[#E6DDCB]">
+        <span
+          className="block h-full rounded-full bg-[#C8A46A] transition-[width] duration-300"
+          style={{ width: `${pct}%` }}
+        />
+      </span>
+    </>
+  );
 
   return (
-    <section
-      data-dash-reveal
-      aria-label="Get set up"
-      className={`${PANEL} px-4 py-4 md:px-[22px] md:py-5`}
-    >
-      {snapshot ? (
-        <ProgressHeader snapshot={snapshot} />
+    <>
+      {openAsSheet ? (
+        <button
+          type="button"
+          data-dash-reveal
+          aria-label="Get set up"
+          className={`${rowClass} cursor-pointer`}
+          onClick={() => openLifeWant(href)}
+        >
+          {rowInner}
+        </button>
       ) : (
-        <h2 className="font-display text-[21px] font-normal text-foreground md:text-[24px]">
-          Get set up
-        </h2>
+        <Link
+          href={href}
+          data-dash-reveal
+          aria-label="Get set up"
+          className={rowClass}
+        >
+          {rowInner}
+        </Link>
       )}
-      {hasTiles ? (
-        <div className={TILE_GRID}>
-          {voiceRow ? <VoiceTile row={voiceRow} /> : null}
-          {gapRows.map((row, index) => (
-            <GapTile
-              key={row.id}
-              row={row}
-              primary={!voiceRow && index === 0 && remaining.length === 0}
-            />
-          ))}
-          {remaining.map((item, index) => (
-            <ItemTile
-              key={item.id}
-              item={item}
-              primary={!voiceRow && gapRows.length === 0 && index === 0}
-            />
-          ))}
-        </div>
-      ) : null}
-    </section>
+      <LifeYouWantSheet
+        open={lifeWantOpen}
+        onClose={closeLifeWant}
+        initialStep={lifeWantOpts.step}
+        initialMode={lifeWantOpts.mode}
+      />
+    </>
   );
 }

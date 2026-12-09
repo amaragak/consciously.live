@@ -23,6 +23,11 @@ import {
   healItemHeroBase,
   healItemHeroGradient,
 } from "@/lib/heal-item-colors";
+import {
+  isHealPinned,
+  tryPinHomeOrToast,
+  unpinHeal,
+} from "@/lib/home-pins";
 /* Was: healItemPaisleyUrl (consciously-heal-item-hero-flat → flat gradient). */
 import { meditationIdFromLibraryItem } from "@/lib/journal-meditation-reflect";
 import {
@@ -33,6 +38,7 @@ import {
   subscribeJournalEntries,
   subscribeMeditationOrigins,
 } from "@/lib/journal-links";
+import { libraryMeditationDisplaySeconds } from "@/components/library-meditation-card";
 import { listLibraryMeditations, type LibraryMeditationItem } from "@/lib/medimade-api";
 import { loadIdeateStore, saveIdeateStore } from "@/lib/plan-ideate-store";
 import {
@@ -129,9 +135,15 @@ function HealMeditationCard({
       live = false;
     };
   }, [latest]);
-  const minutes = libraryItem?.durationSeconds
-    ? Math.max(1, Math.round(libraryItem.durationSeconds / 60))
+  const sessionSec = libraryItem
+    ? libraryMeditationDisplaySeconds(libraryItem)
     : null;
+  const minutes =
+    sessionSec != null && sessionSec > 0
+      ? Math.max(1, Math.round(sessionSec / 60))
+      : libraryItem?.durationSeconds
+        ? Math.max(1, Math.round(libraryItem.durationSeconds / 60))
+        : null;
   const cover = libraryItem?.coverImageUrl || "";
   function play() {
     if (!latest) return;
@@ -668,6 +680,32 @@ export function LegacyHealItemView({ itemId }: { itemId: string }) {
                 >
                   <Leaf className="size-3.5" aria-hidden />
                   Lay to rest
+                </button>
+                <button
+                  type="button"
+                  className="block w-full cursor-pointer px-3 py-2 text-left text-sm font-semibold"
+                  onClick={() => {
+                    setMobileMenu(false);
+                    if (isHealPinned(current.id)) {
+                      unpinHeal(current.id);
+                    } else {
+                      tryPinHomeOrToast({
+                        kind: "heal",
+                        healItemId: current.id,
+                      });
+                    }
+                  }}
+                >
+                  <span className="block">
+                    {isHealPinned(current.id)
+                      ? "Unpin from Home"
+                      : "Pin to Home"}
+                  </span>
+                  {!isHealPinned(current.id) ? (
+                    <span className="mt-0.5 block text-[12px] font-normal text-muted">
+                      Shows it at the top of Home
+                    </span>
+                  ) : null}
                 </button>
               </div>
             </>,

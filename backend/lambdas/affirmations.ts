@@ -1,6 +1,6 @@
 /**
- * POST /affirmations/generate — eleven daily lines (Haiku). With `plan`, one line
- * per slot of the app's balanced mix; with `context` (older builds), free-form.
+ * POST /affirmations/generate — thirty-three daily lines (Haiku). With `plan`, one
+ * line per slot of the app's balanced mix; with `context` (older builds), free-form.
  * POST /affirmations/speak — read those lines in a Speechify voice.
  */
 
@@ -16,21 +16,25 @@ import {
   CLAUDE_HAIKU_45_MODEL_ID,
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
+import { AFFIRMATIONS_MIX_INSTRUCTIONS } from "./_shared/affirmations-mix-prompt";
 import { requireUserJson } from "./_shared/consciously-auth-http";
 import { getSpeechifyApiKey, speechifyTtsMp3 } from "./_shared/speechify-tts";
 
 const secrets = new SecretsManagerClient({});
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 
-const INSTRUCTIONS = `You write eleven short daily affirmations for one person.
+/* Older free-form path (pre-mix). Kept for older app builds. */
+const INSTRUCTIONS = `You write thirty-three short daily affirmations for one person.
 
 Below is what they've written in the app. Use it only to understand who they are, what they want and what they're working through. It is context, not a checklist: you don't need to cover any particular part of it, and the lines don't need to map to it.
 
 CONTEXT (JSON):
 - dreams: life areas with their dream, "the moment", and current goal
 - values: their values
+- foundations: questions to self and answers
 - manifesto: their manifesto line
-- working_through: Heal items (bad-day and good-day lines) and recurring doubts or worries from their writing (left out if they've turned this off)
+- story: a short excerpt of their story
+- working_through: Heal items — only the good thing they point towards (never the bad day)
 - recent: affirmations from the last 14 days, kept lines, and lines they marked "not for me"
 
 RULES FOR EVERY LINE:
@@ -38,43 +42,20 @@ RULES FOR EVERY LINE:
 - Believable today. A stretch, not a fantasy. If they wouldn't nod while reading it, rewrite it.
 - Never invent achievements, numbers, fame, money or outcomes they haven't written about.
 - Prefer process and identity ("I make time for…", "I'm becoming someone who…", "I can…") over finished results.
-- Where something is hard for them, acknowledge it and turn towards what's true and possible; never deny it outright.
+- Heal / hard things: only through the good they point towards. Never name or hint at the bad thing.
 - Reuse their own words and phrases where it helps.
 - Plain language: no "universe", "abundance", "vibration", "manifesting", no exclamation marks, no emoji, no clichés ("I am enough", "everything happens for a reason").
 - Don't repeat or closely paraphrase anything in recent, and steer away from the themes of "not for me" lines.
-- The eleven lines should feel different from each other; don't write several variations of the same idea.
+- The thirty-three lines should feel different from each other; don't write several variations of the same idea.
 
 OUTPUT (JSON only):
 {"affirmations":[
  {"text":"…","drew_on":"Music"},
- …11 items
+ …33 items
 ]}
 "drew_on" is the short name of the life area, value or Heal item the line most clearly comes from, or null if it isn't clearly from one.`;
 
-/** Balanced daily mix: the app picks the eleven slots, the model writes one line per slot. */
-const MIX_INSTRUCTIONS = `You write a person's daily affirmations, one line per slot.
-
-INPUT (JSON):
-- slots: eleven slots in order. Each has a "kind":
-  - "general": nothing personal. A universal affirmation of worth, gratitude, love, calm, trust, the body or the present moment. Examples of the register: "I am grateful for my life." "I am loved." "I am enough as I am." "I trust myself." Usually under 8 words.
-  - "value": one of their values ("value"). Write a line about living that value. Don't just name it; show it in what they do or how they are.
-  - "area": one of their life areas ("area": name, dream, the moment, current goal). Write about who they are and what they do in that area, not the goal restated. If two slots share an area, the "angle" says which to write: "identity" (who they are becoming) or "practice" (what they do, day to day). Never two versions of the same idea.
-  - "block": something in their way ("block": an obstacle from a life area, or a Heal item with its hard-day and good-day lines). Write the positive stance they're growing into. Don't name the problem, and never describe it harshly.
-- manifesto: their manifesto line, for tone only.
-- recent: lines from the last 14 days, kept lines, and lines they marked "not for me".
-
-RULES FOR EVERY LINE:
-- First person, present tense, one sentence, under 15 words.
-- Plain, concrete and believable today. No hype, nothing that promises outcomes, no invented achievements, numbers, fame or money.
-- No "universe", "abundance", "vibration", "manifesting", no exclamation marks, no emoji.
-- Don't repeat or closely paraphrase anything in recent; steer away from the themes of "not for me" lines.
-- No two lines (including alternatives) open with the same three words. Vary the openings; don't start every line with "I am".
-- Reuse their own words where it helps, for personal slots only.
-
-For each slot also write "alt": a second, different line for the same slot, following the same rules.
-
-OUTPUT (JSON only):
-{"affirmations":[{"slot":1,"text":"…","alt":"…"}, …one per slot]}`;
+const MIX_INSTRUCTIONS = AFFIRMATIONS_MIX_INSTRUCTIONS;
 
 let cachedClaudeKey: string | undefined;
 
@@ -235,20 +216,22 @@ export async function handler(
     }
 
     if (body.plan && typeof body.plan === "object") {
-      const parsed = await haikuJson(`INPUT:\n${JSON.stringify(body.plan).slice(0, 24000)}`, {
+      const parsed = await haikuJson(`INPUT:\n${JSON.stringify(body.plan).slice(0, 48000)}`, {
         system: MIX_INSTRUCTIONS,
-        maxTokens: 2000,
+        maxTokens: 8000,
         temperature: 0.7,
       });
-      const affirmations = parseMixLines(parsed).slice(0, 11);
+      const affirmations = parseMixLines(parsed).slice(0, 33);
       if (!affirmations.length) return json(502, { error: "No affirmations in the reply" });
       return json(200, { affirmations });
     }
 
-    // Older app builds send the whole context and get eleven free-form lines.
+    // Older app builds send the whole context and get free-form lines.
     const context = body.context && typeof body.context === "object" ? body.context : {};
-    const parsed = await haikuJson(`CONTEXT:\n${JSON.stringify(context).slice(0, 24000)}`);
-    const affirmations = parseAffirmations(parsed).slice(0, 11);
+    const parsed = await haikuJson(`CONTEXT:\n${JSON.stringify(context).slice(0, 48000)}`, {
+      maxTokens: 8000,
+    });
+    const affirmations = parseAffirmations(parsed).slice(0, 33);
     if (!affirmations.length) return json(502, { error: "No affirmations in the reply" });
     return json(200, { affirmations });
   } catch (e) {

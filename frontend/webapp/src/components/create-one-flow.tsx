@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -80,10 +81,14 @@ import {
 import { healItemColorDeep } from "@/lib/heal-item-colors";
 import {
   addCustomRule,
+  alwaysAddCustomRuleIds,
   customRulesPromptBlock,
   extractCustomRuleCandidate,
   loadCustomRulesStore,
+  sameCustomRuleIdSet,
+  subscribeCustomRules,
 } from "@/lib/custom-rules";
+import { CustomRulesSection } from "@/components/settings/custom-rules-section";
 import { findEntityByPathSlug } from "@/lib/entity-href";
 import { currentView, loadHealStore } from "@/lib/heal-store";
 import {
@@ -400,17 +405,22 @@ export function CreateOneFlow({
     () => Boolean(overviewCreateHandoffRef.current?.shapeSkipped),
   );
 
-  // Custom rules: attach by default when the setting is on (consciously-custom-rules-vb-collapse).
+  // Custom rules: Always add ids attach on new Create
+  // (consciously-custom-rules-always-add).
   const customRulesAttachedOnceRef = useRef(false);
   useEffect(() => {
     if (customRulesAttachedOnceRef.current) return;
     customRulesAttachedOnceRef.current = true;
-    const store = loadCustomRulesStore();
-    if (!store.useInEveryNewMeditation || store.rules.length === 0) return;
+    const ids = alwaysAddCustomRuleIds(loadCustomRulesStore());
+    if (ids.length === 0) return;
     setState((p) =>
-      p.customRulesAttached ? p : { ...p, customRulesAttached: true },
+      p.customRuleIds.length > 0 ? p : { ...p, customRuleIds: ids },
     );
   }, []);
+
+  const [customRulesDraftIds, setCustomRulesDraftIds] = useState<string[]>(
+    [],
+  );
 
   // Offer to save a lasting constraint from Shape chat.
   const [ruleOffer, setRuleOffer] = useState<{
@@ -536,6 +546,11 @@ export function CreateOneFlow({
   const [draftLifeAreaId, setDraftLifeAreaId] = useState<string | null>(null);
   const [draftGoalId, setDraftGoalId] = useState<string | null>(null);
   const [draftHealId, setDraftHealId] = useState<string | null>(null);
+  const customRulesStore = useSyncExternalStore(
+    subscribeCustomRules,
+    loadCustomRulesStore,
+    loadCustomRulesStore,
+  );
   const [healStore] = useHealStore();
   const mdUp = useMinWidth(768);
   const shapeMobile = step === "shape" && !mdUp;
@@ -1597,15 +1612,15 @@ export function CreateOneFlow({
       setDraftGoalId(state.goal?.goalId ?? null);
     }
     if (kind === "heal") setDraftHealId(state.heal?.itemId ?? null);
+    // Was: empty → navigate Settings; with rules → attach immediately
+    // (consciously-custom-rules-in-create — stay in Create panel).
     if (kind === "customRules") {
       const store = loadCustomRulesStore();
-      if (store.rules.length === 0) {
-        setPicker(null);
-        navigate("/settings/custom-rules");
-        return;
-      }
-      setState((p) => ({ ...p, customRulesAttached: true }));
-      setPicker(null);
+      const attached = state.customRuleIds;
+      setCustomRulesDraftIds(
+        attached.length > 0 ? [...attached] : alwaysAddCustomRuleIds(store),
+      );
+      setPicker("customRules");
       return;
     }
     setPicker(kind);
@@ -1895,8 +1910,8 @@ export function CreateOneFlow({
         );
       }
     }
-    if (state.customRulesAttached) {
-      const block = customRulesPromptBlock();
+    if (state.customRuleIds.length > 0) {
+      const block = customRulesPromptBlock(undefined, state.customRuleIds);
       if (block) lines.push(block);
     }
     if (state.heal) {
@@ -2158,7 +2173,7 @@ export function CreateOneFlow({
       state.journals.length > 0 ||
       state.goal ||
       state.heal ||
-      state.customRulesAttached ||
+      state.customRuleIds.length > 0 ||
       state.chatAttachment,
   );
 
@@ -2308,18 +2323,18 @@ export function CreateOneFlow({
           }
         />
       ) : null}
-      {state.customRulesAttached ? (
+      {state.customRuleIds.length > 0 ? (
         <ContextToken
-          name={`Custom rules · ${loadCustomRulesStore().rules.length}`}
+          name={`Custom rules · ${state.customRuleIds.length}`}
           kindLabel={opts?.kindLabels ? "Rules" : undefined}
-          onOpen={() => navigate("/settings/custom-rules")}
+          onOpen={() => openPicker("customRules")}
           onRemove={
             removable
               ? () => {
                   removeShapeAttachment({
                     contextKind: "customRules",
                     label: "Custom rules",
-                    apply: (p) => ({ ...p, customRulesAttached: false }),
+                    apply: (p) => ({ ...p, customRuleIds: [] }),
                   });
                 }
               : undefined
@@ -3129,8 +3144,17 @@ export function CreateOneFlow({
                 type="button"
                 className="cursor-pointer text-[13px] font-semibold text-accent-link"
                 onClick={() => {
-                  addCustomRule(ruleOffer.text);
-                  setState((p) => ({ ...p, customRulesAttached: true }));
+                  const next = addCustomRule(ruleOffer.text, {
+                    alwaysAdd: true,
+                  });
+                  const added = next.rules[next.rules.length - 1];
+                  setState((p) => ({
+                    ...p,
+                    customRuleIds:
+                      added && !p.customRuleIds.includes(added.id)
+                        ? [...p.customRuleIds, added.id]
+                        : p.customRuleIds,
+                  }));
                   setRuleOffer(null);
                 }}
               >
@@ -4349,8 +4373,8 @@ export function CreateOneFlow({
                 kind: "customRules" as const,
                 title: "Custom rules",
                 line:
-                  loadCustomRulesStore().rules.length > 0
-                    ? `Your ${loadCustomRulesStore().rules.length} rules`
+                  customRulesStore.rules.length > 0
+                    ? `Your ${customRulesStore.rules.length} rules`
                     : "Add rules every meditation follows",
               },
             ] as const
@@ -4374,6 +4398,37 @@ export function CreateOneFlow({
             </li>
           ))}
         </ul>
+      </CreateOneFlowPickerShell>
+
+      <CreateOneFlowPickerShell
+        open={picker === "customRules"}
+        host="viewport"
+        eyebrow="Add · Context"
+        title="Custom rules"
+        subtitle="Every meditation can follow these."
+        confirmLabel={
+          sameCustomRuleIdSet(customRulesDraftIds, state.customRuleIds)
+            ? "Done"
+            : "Add to meditation"
+        }
+        confirmDisabled={
+          customRulesDraftIds.length === 0 && state.customRuleIds.length === 0
+        }
+        mobileConfirm="pinned"
+        onClose={() => setPicker(null)}
+        onConfirm={() => {
+          setState((p) => ({
+            ...p,
+            customRuleIds: [...customRulesDraftIds],
+          }));
+          setPicker(null);
+        }}
+      >
+        <CustomRulesSection
+          embedded
+          selectedIds={customRulesDraftIds}
+          onSelectedIdsChange={setCustomRulesDraftIds}
+        />
       </CreateOneFlowPickerShell>
 
       <CreateOneFlowPickerShell

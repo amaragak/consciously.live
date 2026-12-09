@@ -134,9 +134,26 @@ function stripDemoDreams(ideate: unknown): unknown {
   };
 }
 
+function isUsableSelfRef(r: unknown): boolean {
+  if (!r || typeof r !== "object") return false;
+  const o = r as { mediaId?: unknown; url?: unknown; key?: unknown };
+  if (typeof o.mediaId === "string" && o.mediaId.startsWith("demo-")) return false;
+  return Boolean(
+    (typeof o.url === "string" && o.url.trim()) ||
+      (typeof o.key === "string" && o.key.trim()) ||
+      (typeof o.mediaId === "string" && o.mediaId.trim()),
+  );
+}
+
 function stripDemoVision(vision: unknown): unknown {
   if (!vision || typeof vision !== "object") {
-    return { v: 2, items: [], selfReference: null, extraReferences: [] };
+    return {
+      v: 2,
+      items: [],
+      selfReference: null,
+      selfReferences: [],
+      extraReferences: [],
+    };
   }
   const o = vision as Record<string, unknown>;
   const items = Array.isArray(o.items)
@@ -146,11 +163,18 @@ function stripDemoVision(vision: unknown): unknown {
         return typeof id === "string" && !id.startsWith("demo-vb-") && !id.startsWith("demo-");
       })
     : [];
-  let selfReference = o.selfReference ?? null;
-  if (selfReference && typeof selfReference === "object") {
-    const mid = (selfReference as { mediaId?: unknown }).mediaId;
-    if (typeof mid === "string" && mid.startsWith("demo-")) selfReference = null;
-  }
+  // Photos of you: keep up to three (consciously-vision-board-likeness).
+  // Was: only selfReference — selfReferences[] was dropped on every PUT.
+  const listed = Array.isArray(o.selfReferences)
+    ? o.selfReferences.filter(isUsableSelfRef).slice(0, 3)
+    : [];
+  let selfReference = listed[0] ?? o.selfReference ?? null;
+  if (selfReference && !isUsableSelfRef(selfReference)) selfReference = null;
+  const selfReferences = listed.length
+    ? listed
+    : selfReference
+      ? [selfReference]
+      : [];
   const extraReferences = Array.isArray(o.extraReferences)
     ? o.extraReferences
         .filter((r) => {
@@ -160,7 +184,18 @@ function stripDemoVision(vision: unknown): unknown {
         })
         .slice(0, 3)
     : [];
-  return { v: 2, items: items.slice(0, 48), selfReference, extraReferences };
+  return {
+    v: 2,
+    items: items.slice(0, 48),
+    selfReference: selfReferences[0] ?? null,
+    selfReferences,
+    extraReferences,
+    ...(o.imageStyle === "illustrated" || o.imageStyle === "realistic"
+      ? { imageStyle: o.imageStyle }
+      : {}),
+    ...(o.boardGrouped === true ? { boardGrouped: true } : {}),
+    ...(o.defaultHeroSeeded === true ? { defaultHeroSeeded: true } : {}),
+  };
 }
 
 function stripDemoQuestions(qs: unknown): unknown {
@@ -450,6 +485,8 @@ export async function handler(
       updatedAt: new Date().toISOString(),
     };
     let existingStory: unknown = null;
+    /** Demo guests keep seed metadata on the same STORE row — must survive PUT. */
+    let existingGuestDeviceSeed: unknown = undefined;
     try {
       const existingOut = await ddb.send(
         new GetCommand({
@@ -457,7 +494,12 @@ export async function handler(
           Key: { pk: ownerId, sk: SK_STORE },
         }),
       );
-      const existingRow = existingOut.Item as { store?: unknown } | undefined;
+      const existingRow = existingOut.Item as
+        | { store?: unknown; guestDeviceSeed?: unknown }
+        | undefined;
+      if (existingRow && "guestDeviceSeed" in existingRow) {
+        existingGuestDeviceSeed = existingRow.guestDeviceSeed;
+      }
       if (
         existingRow?.store &&
         typeof existingRow.store === "object"
@@ -532,6 +574,12 @@ export async function handler(
             sk: SK_STORE,
             store: bundle,
             updatedAt: bundle.updatedAt,
+            // Was: omitted — every Ideate flush dropped guestDeviceSeed, so the
+            // next app open treated the guest as unseeded and fixture-reseeding
+            // wiped photos-of-you / vision board (empty fixture VB).
+            ...(existingGuestDeviceSeed !== undefined
+              ? { guestDeviceSeed: existingGuestDeviceSeed }
+              : {}),
           },
         }),
       );

@@ -36,6 +36,10 @@ export type VisionStylePicture = {
    * Missing means the picture was not made from a photo.
    */
   sourceKey?: string;
+  /** Unretouched photoreal (kept, not shown). */
+  rawImageUrl?: string;
+  rawMediaKey?: string;
+  rawMediaId?: string;
 };
 
 export type VisionStylePictures = {
@@ -100,6 +104,13 @@ export type VisionBoardItem = {
   caption?: string;
   /** Caption was written as "Me …" or a scene description, not a clipped prompt. */
   captionVoice?: boolean;
+  /**
+   * Original "What do you want to see?" text (before image-prompt polish).
+   * Used to regenerate presentation captions.
+   */
+  userIdea?: string;
+  /** Caption was tidied once from userIdea / original text (new rules). */
+  captionTidied?: boolean;
   /** Last picture this tile showed, kept until the next redraw. */
   previousImage?: VisionPreviousImage | null;
 };
@@ -159,31 +170,27 @@ export type IdeateVisionBoardStoreV1 = {
   imageStyle?: VisionImageStyle;
   /** Existing boards have been ordered favourites-first within each area. */
   boardGrouped?: boolean;
+  /**
+   * True once the default mountain “hero” picture was created after the first
+   * Photos of you upload. Stays true if the user deletes it (do not remake).
+   */
+  defaultHeroSeeded?: boolean;
 };
 
 export function visionImageStyleOf(
   value: VisionImageStyle | null | undefined,
 ): VisionImageStyle {
-  return value === "illustrated" ? "illustrated" : "realistic";
+  // TEMP: illustration-first — omitted / unknown defaults to illustrated.
+  return value === "realistic" ? "realistic" : "illustrated";
 }
 
 /** The style the board is showing. The store setting wins; otherwise the pictures already on the board. */
 export function resolvedVisionImageStyle(
   store: Pick<IdeateVisionBoardStoreV1, "imageStyle" | "items"> | null | undefined,
 ): VisionImageStyle {
-  if (store?.imageStyle === "illustrated" || store?.imageStyle === "realistic") {
-    return store.imageStyle;
-  }
-  const styles = (store?.items ?? [])
-    .map((item) => item.imageStyle)
-    .filter(
-      (style): style is VisionImageStyle =>
-        style === "illustrated" || style === "realistic",
-    );
-  if (styles.length > 0 && styles.every((style) => style === "illustrated")) {
-    return "illustrated";
-  }
-  return "realistic";
+  // TEMP: illustration-first — board always views illustrated.
+  void store;
+  return "illustrated";
 }
 
 /** Photo soften used on vision-board images elsewhere in the app. Illustrations stay unfiltered. */
@@ -427,9 +434,13 @@ function normalizeItem(x: unknown): VisionBoardItem | null {
       : {}),
     ...(normalizeStyles(o.styles) ? { styles: normalizeStyles(o.styles) } : {}),
     ...(typeof o.caption === "string" && o.caption.trim()
-      ? { caption: o.caption.trim().slice(0, 80) }
+      ? { caption: o.caption.trim().slice(0, 160) }
       : {}),
     ...(o.captionVoice === true ? { captionVoice: true } : {}),
+    ...(typeof o.userIdea === "string" && o.userIdea.trim()
+      ? { userIdea: o.userIdea.trim().slice(0, 500) }
+      : {}),
+    ...(o.captionTidied === true ? { captionTidied: true } : {}),
     ...(normalizePreviousImage(o.previousImage)
       ? { previousImage: normalizePreviousImage(o.previousImage) }
       : {}),
@@ -448,6 +459,9 @@ function normalizeStylePicture(raw: unknown): VisionStylePicture | null {
     ...(typeof o.sourceKey === "string" && o.sourceKey.trim()
       ? { sourceKey: o.sourceKey.trim().slice(0, 240) }
       : {}),
+    ...(typeof o.rawImageUrl === "string" ? { rawImageUrl: o.rawImageUrl } : {}),
+    ...(typeof o.rawMediaKey === "string" ? { rawMediaKey: o.rawMediaKey } : {}),
+    ...(typeof o.rawMediaId === "string" ? { rawMediaId: o.rawMediaId } : {}),
   };
   if (!next.imageUrl && !next.mediaId) return null;
   return next;
@@ -668,6 +682,7 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
     extraReferences?: unknown[];
     imageStyle?: unknown;
     boardGrouped?: unknown;
+    defaultHeroSeeded?: unknown;
   };
   if ((parsed?.v !== 1 && parsed?.v !== 2) || !Array.isArray(parsed.items)) {
     return emptyBoard();
@@ -702,6 +717,7 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
       ? { imageStyle: parsed.imageStyle }
       : {}),
     ...(parsed.boardGrouped === true ? { boardGrouped: true } : {}),
+    ...(parsed.defaultHeroSeeded === true ? { defaultHeroSeeded: true } : {}),
   };
 }
 
@@ -735,6 +751,7 @@ export function saveIdeateVisionBoardStoreLocal(store: IdeateVisionBoardStoreV1)
       ? { imageStyle: store.imageStyle }
       : {}),
     ...(store.boardGrouped ? { boardGrouped: true } : {}),
+    ...(store.defaultHeroSeeded ? { defaultHeroSeeded: true } : {}),
     extraReferences: (store.extraReferences ?? [])
       .slice(0, MAX_VISION_EXTRA_REFERENCES)
       .map((r) => ({
@@ -755,11 +772,11 @@ export function saveIdeateVisionBoardStoreLocal(store: IdeateVisionBoardStoreV1)
   }
 }
 
-/** Persist and schedule cloud PUT when signed in. */
+/** Persist and send to the cloud now (board edits are discrete changes). */
 export function saveIdeateVisionBoardStore(store: IdeateVisionBoardStoreV1) {
   saveIdeateVisionBoardStoreLocal(store);
   if (typeof window !== "undefined" && isSignedIn()) {
-    void import("@/lib/ideate-cloud").then((m) => m.scheduleIdeateCloudPush());
+    void import("@/lib/ideate-cloud").then((m) => m.scheduleIdeateCloudPush(0));
   }
 }
 

@@ -136,7 +136,7 @@ import {
 } from "@/components/mix-editor-panel";
 import type { MixerFactoryPreset } from "@/lib/mixer-factory-presets";
 import {
-  formatDuration,
+  formatLibraryMeditationDuration,
   IconHeart,
   isPendingRow,
   LibraryMeditationCard,
@@ -144,7 +144,6 @@ import {
   type LibraryMeditationRow,
   type SpeechifyEmotionPlayback,
 } from "@/components/library-meditation-card";
-import { meditationSessionDurationSeconds } from "@consciously/common";
 import {
   armReflectMeditationHandoff,
   meditationIdFromLibraryItem,
@@ -287,18 +286,7 @@ function fishCostTooltipText(m: LibraryMeditationItem): string | null {
     lines.push("");
   }
   lines.push(
-    `Length: ${formatDuration(
-      meditationSessionDurationSeconds({
-        voiceSeconds: m.durationSeconds,
-        liveMix: m.liveMix,
-        leadInSeconds: m.leadInSeconds,
-        fadeOut: m.fadeOut,
-        backgroundNatureKey: m.backgroundNatureKey,
-        backgroundMusicKey: m.backgroundMusicKey,
-        backgroundDrumsKey: m.backgroundDrumsKey,
-        backgroundNoiseKey: m.backgroundNoiseKey,
-      }),
-    )}`,
+    `Length: ${formatLibraryMeditationDuration(m)}`,
   );
   let voiceUsd = 0;
   if (ttsProvider === "speechify") {

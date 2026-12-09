@@ -3,21 +3,26 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import {
   getMedimadeSessionJwt,
+  isMedimadeAccessJwtUsable,
   isMedimadeSessionActive,
 } from "@/lib/auth-session";
 import {
   clearIdeateCloudSessionCache,
+  flushIdeatePendingNow,
   hydrateIdeateFromDeviceCache,
   pullIdeateStoreFromCloud,
   signedInIdeateMemoryHasContent,
   subscribeIdeateCloud,
-  wasIdeateStorePulledThisSession,
 } from "@/lib/ideate-cloud";
+import { usePathname } from "@/lib/spa-nav";
+import { installSyncFlushTriggers } from "@/lib/sync/sync-outbox";
+import { subscribeAppOnline, isAppOffline } from "@/lib/app-online";
 
 type IdeateCloudContextValue = {
   ready: boolean;
@@ -38,36 +43,39 @@ export function useIdeateCloud(): IdeateCloudContextValue {
   return useContext(IdeateCloudContext);
 }
 
-/** Cloud Ideate needs a real access JWT — sticky ACTIVE_KEY alone is not enough. */
+/**
+ * Ideate cloud needs a *usable* access JWT. A sticky/expired token still keeps
+ * the shell signed-in for offline (device copy paints), but cannot fetch.
+ */
 function hasIdeateCloudSession(): boolean {
-  return isMedimadeSessionActive() && Boolean(getMedimadeSessionJwt());
-}
-
-function canPaintStale(): boolean {
   return (
-    wasIdeateStorePulledThisSession() ||
-    signedInIdeateMemoryHasContent() ||
-    hydrateIdeateFromDeviceCache()
+    isMedimadeSessionActive() &&
+    isMedimadeAccessJwtUsable(getMedimadeSessionJwt())
   );
 }
 
 /**
- * Signed-in: GET /ideate/store (once per session force, then soft revalidate).
- * Paints immediately from memory / device cache when available (SWR).
- * Logged out: leave device stores alone, ready immediately.
+ * Signed-in Manifest data: paint the IndexedDB copy immediately, then fetch
+ * the cloud on app open, every screen change, foreground and back-online,
+ * replacing the device copy. Pending writes flush when leaving a screen.
  */
 export function IdeateCloudProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname() || "/";
   const [signedIn, setSignedIn] = useState(() => hasIdeateCloudSession());
   const [authEpoch, setAuthEpoch] = useState(0);
-  const [ready, setReady] = useState(() => {
-    if (!hasIdeateCloudSession()) return true;
-    return canPaintStale();
-  });
+  const [ready, setReady] = useState(
+    () => !isMedimadeSessionActive() || signedInIdeateMemoryHasContent(),
+  );
   const [revision, setRevision] = useState(0);
+  const bootedRef = useRef(false);
 
   const refresh = useCallback(() => setRevision((n) => n + 1), []);
 
   useEffect(() => subscribeIdeateCloud(refresh), [refresh]);
+
+  useEffect(() => {
+    installSyncFlushTriggers();
+  }, []);
 
   useEffect(() => {
     const syncAuth = () => {
@@ -76,11 +84,8 @@ export function IdeateCloudProvider({ children }: { children: ReactNode }) {
         if (prev === next) return prev;
         clearIdeateCloudSessionCache();
         // Do NOT wipe Ideate here. Explicit Log out already calls
-        // wipeIdeateDeviceData via clearMedimadeSession. Transient JWT gaps
-        // (refresh / race) must never destroy device data.
+        // wipeIdeateDeviceData via clearMedimadeSession.
         setAuthEpoch((e) => e + 1);
-        if (!next) setReady(true);
-        else if (!canPaintStale()) setReady(false);
         return next;
       });
     };
@@ -92,74 +97,73 @@ export function IdeateCloudProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("medimade-session-changed", syncAuth);
   }, []);
 
+  /** App open / session change: device copy first, then cloud. */
   useEffect(() => {
     let alive = true;
-
     void (async () => {
-      await import("@/lib/auth-session").then((m) => m.ensureMedimadeSession());
-      if (!alive) return;
-
-      if (isMedimadeSessionActive() && !getMedimadeSessionJwt()) {
-        await import("@/lib/auth-session").then((m) =>
-          m.ensureMedimadeSession({ force: true }),
-        );
-        if (!alive) return;
-      }
-
-      const cloud = hasIdeateCloudSession();
-      setSignedIn(cloud);
-
-      if (!cloud) {
-        if (alive) {
-          setReady(true);
-          setRevision((n) => n + 1);
-        }
-        return;
-      }
-
-      // Stale-while-revalidate: paint cached Ideate immediately.
-      const stale = canPaintStale();
-      if (stale && alive) {
+      if (!isMedimadeSessionActive()) {
+        setSignedIn(false);
         setReady(true);
         setRevision((n) => n + 1);
-      } else if (alive) {
-        setReady(false);
+        return;
+      }
+      const painted = await hydrateIdeateFromDeviceCache();
+      if (!alive) return;
+      if (painted) {
+        setReady(true);
+        setRevision((n) => n + 1);
       }
 
-      const alreadyPulled = wasIdeateStorePulledThisSession();
-      let result = await pullIdeateStoreFromCloud({
-        // First pull this JS session is forced; later visits soft-skip unless empty.
-        force: !alreadyPulled,
-      });
+      const auth = await import("@/lib/auth-session");
+      await auth.ensureMedimadeSession();
       if (
-        alive &&
-        !result.applied &&
-        !signedInIdeateMemoryHasContent() &&
-        !alreadyPulled
+        isMedimadeSessionActive() &&
+        !isMedimadeAccessJwtUsable(getMedimadeSessionJwt()) &&
+        !isAppOffline()
       ) {
-        result = await pullIdeateStoreFromCloud({ force: true });
-      }
-      // Background revalidate when we painted from cache and already pulled once.
-      if (alive && alreadyPulled && stale) {
-        void pullIdeateStoreFromCloud({ force: true }).then(() => {
-          if (alive) setRevision((n) => n + 1);
-        });
+        await auth.ensureMedimadeSession({ force: true });
       }
       if (!alive) return;
+      setSignedIn(hasIdeateCloudSession());
+
+      const result = await pullIdeateStoreFromCloud();
+      if (!alive) return;
       if (!result.applied && !signedInIdeateMemoryHasContent()) {
-        console.error(
-          "[ideate] cloud pull did not apply; UI may look empty",
-          result,
-        );
+        console.warn("[ideate] no cloud or device copy yet", result);
       }
+      bootedRef.current = true;
       setReady(true);
       setRevision((n) => n + 1);
     })();
-
     return () => {
       alive = false;
     };
   }, [authEpoch]);
+
+  /** Every screen load: re-fetch. Leaving a screen: send pending edits now. */
+  useEffect(() => {
+    if (bootedRef.current && hasIdeateCloudSession()) {
+      void pullIdeateStoreFromCloud();
+    }
+    return () => {
+      void flushIdeatePendingNow();
+    };
+  }, [pathname]);
+
+  /** Foreground and back-online: re-fetch. */
+  useEffect(() => {
+    const revalidate = () => {
+      if (!bootedRef.current || !hasIdeateCloudSession()) return;
+      if (document.visibilityState !== "visible" || isAppOffline()) return;
+      void pullIdeateStoreFromCloud();
+    };
+    document.addEventListener("visibilitychange", revalidate);
+    const unsub = subscribeAppOnline(revalidate);
+    return () => {
+      document.removeEventListener("visibilitychange", revalidate);
+      unsub();
+    };
+  }, []);
 
   return (
     <IdeateCloudContext.Provider

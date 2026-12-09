@@ -507,6 +507,39 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
       ),
     });
 
+    const adminUsers = new lambda_nodejs.NodejsFunction(
+      this,
+      "AdminUsersFunction",
+      {
+        entry: path.join(__dirname, "../../lambdas/admin-users.ts"),
+        handler: "handler",
+        runtime: lambda.Runtime.NODEJS_20_X,
+        timeout: cdk.Duration.seconds(30),
+        memorySize: 512,
+        role,
+        environment: {
+          AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+          ADMIN_EMAILS: adminEmails,
+          USERS_TABLE_NAME: usersTable.tableName,
+          IDEATE_TABLE_NAME: ideateTable.tableName,
+          AUTH_WEBAPP_ORIGIN: authWebappOrigin,
+        },
+      },
+    );
+    addNestHttpRoutes(this, httpApi, {
+      id: "AdminUsersRoute",
+      path: "/admin/users",
+      methods: [
+        apigwv2.HttpMethod.GET,
+        apigwv2.HttpMethod.POST,
+        apigwv2.HttpMethod.OPTIONS,
+      ],
+      integration: new integrations.HttpLambdaIntegration(
+        "AdminUsersIntegration",
+        adminUsers,
+      ),
+    });
+
     const adminPrograms = new lambda_nodejs.NodejsFunction(
       this,
       "AdminProgramsFunction",

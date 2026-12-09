@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatDuration } from "@/components/library-meditation-card";
+import { formatLibraryMeditationDuration } from "@/components/library-meditation-card";
 import { MeditateOverviewCreateHero } from "@/components/meditate-overview-create-hero";
 import { MeditateGuidesGrid } from "@/components/meditate-guide-cards";
 import {
@@ -112,10 +112,8 @@ function MeditationOverviewCard({
   const voice = item.speakerName?.trim() || "Voice";
   const when = formatRelativeShort(item.createdAt);
   const detailHref = libraryMeditationDetailHref(item);
-  const length =
-    item.durationSeconds != null && item.durationSeconds > 0
-      ? formatDuration(item.durationSeconds)
-      : null;
+  const lengthLabel = formatLibraryMeditationDuration(item);
+  const length = lengthLabel !== "—" ? lengthLabel : null;
 
   return (
     <div className={divider ? "max-md:border-t max-md:border-border" : ""}>

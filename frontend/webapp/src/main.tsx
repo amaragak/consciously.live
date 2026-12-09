@@ -74,17 +74,32 @@ function render(LaunchOverlay: ComponentType | null): void {
 
 if (native) {
   const apiBase = import.meta.env.VITE_MEDIMADE_API_URL?.trim();
+  const visionGenerateUrl = import.meta.env.VITE_VISION_GENERATE_URL?.trim();
   // Live-reload serves the app + `/__api` proxy from http://<LAN>:5173. Keep those
   // on WKWebView fetch (same-origin). CapacitorHttp is only for the real HTTPS API
   // from capacitor://localhost (CORS). Routing the Vite host through native HTTP
   // fails cleartext ATS and falsely trips the offline screen.
-  const nativeHttpOrigins =
+  const nativeHttpOrigins: string[] = [];
+  if (
     nativePlatform() === "ios" &&
     apiBase &&
     apiBase.startsWith("https:") &&
     !apiBase.includes("/__api")
-      ? [new URL(apiBase).origin]
-      : [];
+  ) {
+    nativeHttpOrigins.push(new URL(apiBase).origin);
+  }
+  // Vision generate Function URL (long jobs) — native HTTP avoids WKWebView CORS.
+  if (
+    nativePlatform() === "ios" &&
+    visionGenerateUrl &&
+    visionGenerateUrl.startsWith("https:")
+  ) {
+    try {
+      nativeHttpOrigins.push(new URL(visionGenerateUrl).origin);
+    } catch {
+      /* ignore bad env */
+    }
+  }
   scopeNativeHttp(nativeHttpOrigins);
 
   document.documentElement.style.backgroundColor = "#1A1820";

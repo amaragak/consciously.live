@@ -6,7 +6,10 @@ import { CognitoJwtVerifier } from "aws-jwt-verify";
 import { optionsAuth } from "./_shared/consciously-auth-http";
 import { corsHeadersForEvent } from "./_shared/consciously-auth-tokens";
 import { issueConsciouslySession } from "./_shared/consciously-session";
-import { getOrCreateUserByEmail } from "./_shared/consciously-users";
+import {
+  getOrCreateUserByEmail,
+  getUserPrivilegesByEmail,
+} from "./_shared/consciously-users";
 import { isAlwaysNewEmail } from "./_shared/guest-account-types";
 import {
   upsertAlwaysNewUserRow,
@@ -101,16 +104,18 @@ export async function handler(
     let user = await getOrCreateUserByEmail(emailRaw, { cognitoSub });
 
     // Always-new test account: end other sessions, wipe to empty signup, then issue JWT.
+    // Plan (Free/Paid) is preserved on the Users row through wipe.
     if (isAlwaysNewEmail(emailRaw)) {
       const row = await upsertAlwaysNewUserRow({ userId: user.userId });
       await wipeAlwaysNewAccount(row.userId);
+      const priv = await getUserPrivilegesByEmail(row.email);
       user = {
         ...user,
         userId: row.userId,
         email: row.email,
         displayName: "",
-        role: "user",
-        plan: "free",
+        role: priv.role,
+        plan: priv.plan,
       };
     }
 

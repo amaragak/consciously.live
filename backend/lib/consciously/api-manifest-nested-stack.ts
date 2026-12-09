@@ -23,6 +23,9 @@ export type ConsciouslyApiManifestNestedStackProps = cdk.NestedStackProps & {
  * One shared IAM execution role for all Lambdas in this nest.
  */
 export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
+  /** Photoreal + retouch exceeds HTTP API's 29s cap — clients call this URL. */
+  readonly visionGenerateUrl: lambda.FunctionUrl;
+
   constructor(
     scope: Construct,
     id: string,
@@ -39,6 +42,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
     const mediaBucket = props.media.bucket;
     const mediaDistribution = props.media.distribution;
     const ideateTable = props.database.ideate;
+    const usersTable = props.database.users;
     const aiUsageTable = props.database.aiUsage;
     const habitsTable = props.database.habits;
     const famousQuotesTable = props.database.famousQuotes;
@@ -54,6 +58,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
       ],
     });
     ideateTable.grantReadWriteData(role);
+    usersTable.grantReadWriteData(role);
     aiUsageTable.grantReadWriteData(role);
     famousQuotesTable.grantReadWriteData(role);
     habitsTable.grantReadWriteData(role);
@@ -73,31 +78,63 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         entry: path.join(__dirname, "../../lambdas/vision-generate.ts"),
         handler: "handler",
         runtime: lambda.Runtime.NODEJS_20_X,
-        timeout: cdk.Duration.seconds(180),
+        // Photoreal + face retouch (+ provider retries) — was 180s.
+        timeout: cdk.Duration.seconds(240),
         memorySize: 1024,
         role,
         environment: {
           GOOGLE_AI_SECRET_ARN: googleAiApiKeySecret.secretArn,
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
-          AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
           MEDIA_BUCKET_NAME: mediaBucket.bucketName,
           MEDIA_CLOUDFRONT_DOMAIN: mediaDistribution.domainName,
           AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
+          USERS_TABLE_NAME: usersTable.tableName,
+          IDEATE_TABLE_NAME: ideateTable.tableName,
           VISION_IMAGE_MODEL: "gemini-3-pro-image",
         },
       },
     );
 
+    // Keep the API Gateway route for older clients / health, but the HTTP API
+    // integration hard-caps at 29s — generate + face retouch needs longer.
     addNestHttpRoutes(this, httpApi, {
       id: "VisionGenerateRoute",
       path: "/ideate/vision/generate",
-      methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      methods: [
+        apigwv2.HttpMethod.GET,
+        apigwv2.HttpMethod.POST,
+        apigwv2.HttpMethod.OPTIONS,
+      ],
       integration: new integrations.HttpLambdaIntegration(
         "VisionGenerateIntegration",
         visionGenerate,
       ),
     });
+
+    this.visionGenerateUrl = visionGenerate.addFunctionUrl({
+      authType: lambda.FunctionUrlAuthType.NONE,
+      cors: {
+        allowedOrigins: ["*"],
+        allowedMethods: [lambda.HttpMethod.GET, lambda.HttpMethod.POST],
+        allowedHeaders: [
+          "content-type",
+          "authorization",
+          "x-consciously-authorization",
+          "x-medimade-authorization",
+        ],
+      },
+    });
+    const visionUrlInvokeFn = new lambda.CfnPermission(
+      this,
+      "VisionGeneratePublicInvokeFunction",
+      {
+        action: "lambda:InvokeFunction",
+        functionName: visionGenerate.functionName,
+        principal: "*",
+      },
+    );
+    visionUrlInvokeFn.addPropertyOverride("InvokedViaFunctionUrl", true);
 
     const visionMediaUpload = new lambda_nodejs.NodejsFunction(
       this,

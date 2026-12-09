@@ -30,6 +30,13 @@ import {
 import { BookOpen, SquarePen } from "lucide-react";
 import { isLocalDevHost } from "@/lib/dev-ui-settings";
 import { CardActionsMenuSurface } from "@/components/card-actions-menu-surface";
+import { HomePinMenuItem } from "@/components/home-pin-menu-item";
+import {
+  isMeditationPinned,
+  tryPinHomeOrToast,
+  unpinMeditation,
+} from "@/lib/home-pins";
+import { firstVisionArtworkForLifeArea } from "@/lib/story-slideshow";
 
 function isPendingMetaReady(raw: string | null | undefined): boolean {
   const t = (raw ?? "").trim();
@@ -230,6 +237,41 @@ export function formatDuration(seconds: number | null): string {
   const m = Math.floor(seconds / 60);
   const s = Math.max(0, Math.floor(seconds % 60));
   return `${m}m ${s}s`;
+}
+
+/** Fields needed to show full listen length (voice + lead-in + fade-out). */
+export type LibraryDurationFields = {
+  durationSeconds?: number | null;
+  liveMix?: boolean | null;
+  leadInSeconds?: number | null;
+  fadeOut?: boolean | null;
+  backgroundNatureKey?: string | null;
+  backgroundMusicKey?: string | null;
+  backgroundDrumsKey?: string | null;
+  backgroundNoiseKey?: string | null;
+};
+
+/** Same seconds the Library card + audio strip use (includes bed fade-out). */
+export function libraryMeditationDisplaySeconds(
+  m: LibraryDurationFields,
+): number | null {
+  return meditationSessionDurationSeconds({
+    voiceSeconds: m.durationSeconds,
+    liveMix: m.liveMix,
+    leadInSeconds: m.leadInSeconds,
+    fadeOut: m.fadeOut,
+    backgroundNatureKey: m.backgroundNatureKey,
+    backgroundMusicKey: m.backgroundMusicKey,
+    backgroundDrumsKey: m.backgroundDrumsKey,
+    backgroundNoiseKey: m.backgroundNoiseKey,
+  });
+}
+
+/** Formatted full listen length — use everywhere a meditation length is shown. */
+export function formatLibraryMeditationDuration(
+  m: LibraryDurationFields,
+): string {
+  return formatDuration(libraryMeditationDisplaySeconds(m));
 }
 
 export function formatWhen(iso: string | null): string {
@@ -727,18 +769,7 @@ export function LibraryMeditationCard({
 
   const open = scriptExpanded;
   const styleLine = libraryMeditationCategoryLabel(m);
-  const lengthLine = formatDuration(
-    meditationSessionDurationSeconds({
-      voiceSeconds: m.durationSeconds,
-      liveMix: m.liveMix,
-      leadInSeconds: m.leadInSeconds,
-      fadeOut: m.fadeOut,
-      backgroundNatureKey: m.backgroundNatureKey,
-      backgroundMusicKey: m.backgroundMusicKey,
-      backgroundDrumsKey: m.backgroundDrumsKey,
-      backgroundNoiseKey: m.backgroundNoiseKey,
-    }),
-  );
+  const lengthLine = formatLibraryMeditationDuration(m);
 
   const stars = showRating ? (
     <div className="flex items-center gap-0.5">
@@ -821,7 +852,8 @@ export function LibraryMeditationCard({
     canHowMade ||
     canOffline ||
     canDevRefresh ||
-    canSpeechifyEmotion;
+    canSpeechifyEmotion ||
+    Boolean(m.s3Key);
 
   const playButtonClass = alwaysShowRowChrome
     ? "flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full accent-fill-gradient text-on-accent opacity-100 pointer-events-auto transition-opacity sm:h-11 sm:w-11"
@@ -876,7 +908,9 @@ export function LibraryMeditationCard({
         style={{ width: edge, height: edge }}
       >
         <CoverArtThumb
-          src={m.coverImageUrl}
+          src={
+            firstVisionArtworkForLifeArea(m.lifeAreaId) || m.coverImageUrl
+          }
           alt=""
           edgePx={edge}
           className="!mb-0"
@@ -1150,6 +1184,27 @@ export function LibraryMeditationCard({
           Archive
         </button>
       ) : null}
+      {m.s3Key ? (
+        <HomePinMenuItem
+          className={menuItemClass}
+          pinned={isMeditationPinned(m.s3Key)}
+          onPin={() => {
+            tryPinHomeOrToast({
+              kind: "meditation",
+              meditationKey: m.s3Key,
+              title: m.title?.trim() || "Untitled",
+              coverImageUrl: m.coverImageUrl,
+              speakerName: m.speakerName,
+              durationSeconds: m.durationSeconds,
+            });
+            setMenuOpen(false);
+          }}
+          onUnpin={() => {
+            unpinMeditation(m.s3Key);
+            setMenuOpen(false);
+          }}
+        />
+      ) : null}
     </>
   );
 
@@ -1396,7 +1451,9 @@ export function LibraryMeditationCard({
       <div className="flex items-start gap-3">
         <span className="relative block h-[72px] w-[72px] shrink-0 overflow-hidden rounded-[10px]">
           <CoverArtThumb
-            src={m.coverImageUrl}
+            src={
+              firstVisionArtworkForLifeArea(m.lifeAreaId) || m.coverImageUrl
+            }
             alt=""
             edgePx={72}
             className="shrink-0 self-start [&_img]:rounded-[10px] [&]:!rounded-[10px]"

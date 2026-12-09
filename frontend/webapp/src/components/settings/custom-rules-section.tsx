@@ -1,5 +1,7 @@
 /**
  * Custom rules screen (consciously-custom-rules-vb-collapse).
+ * Per-rule Always add / Create attach checkboxes
+ * (consciously-custom-rules-always-add).
  */
 
 import { Pencil, Trash2 } from "lucide-react";
@@ -12,6 +14,7 @@ import {
   addCustomRule,
   deleteCustomRule,
   loadCustomRulesStore,
+  setCustomRuleAlwaysAdd,
   subscribeCustomRules,
   updateCustomRule,
   type CustomRule,
@@ -25,17 +28,41 @@ function useCustomRules() {
   );
 }
 
-export function CustomRulesSection() {
+const CHECKBOX_CLASS =
+  "size-4 shrink-0 cursor-pointer accent-[var(--accent,#C8A46A)]";
+
+export function CustomRulesSection({
+  embedded = false,
+  selectedIds,
+  onSelectedIdsChange,
+}: {
+  /** Create flow panel — skip Settings page chrome. */
+  embedded?: boolean;
+  /** Create: rule ids attached / drafting for this meditation. */
+  selectedIds?: string[];
+  onSelectedIdsChange?: (ids: string[]) => void;
+} = {}) {
   const store = useCustomRules();
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const createSelect =
+    embedded && typeof onSelectedIdsChange === "function";
+  const selected = new Set(selectedIds ?? []);
 
   function commitAdd() {
     const t = draft.trim();
     if (!t) return;
-    addCustomRule(t);
+    // Create: ticked for this meditation, Always add off.
+    // Settings: Always add off (new rules start unticked).
+    const next = addCustomRule(t, { alwaysAdd: false });
     setDraft("");
+    if (createSelect) {
+      const added = next.rules[next.rules.length - 1];
+      if (added && !selected.has(added.id)) {
+        onSelectedIdsChange!([...(selectedIds ?? []), added.id]);
+      }
+    }
   }
 
   function startEdit(rule: CustomRule) {
@@ -50,13 +77,31 @@ export function CustomRulesSection() {
     setEditText("");
   }
 
+  function toggleSelected(id: string) {
+    if (!createSelect) return;
+    const cur = selectedIds ?? [];
+    if (selected.has(id)) {
+      onSelectedIdsChange!(cur.filter((x) => x !== id));
+    } else {
+      onSelectedIdsChange!([...cur, id]);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
-      <SettingsSectionHeader
-        id="settings-custom-rules"
-        title="Custom rules"
-        lead="Every meditation follows these."
-      />
+      {embedded ? null : (
+        <SettingsSectionHeader
+          id="settings-custom-rules"
+          title="Custom rules"
+          lead="Every meditation follows these."
+        />
+      )}
+
+      {createSelect ? (
+        <p className="text-sm text-muted">
+          Rules set to Always add are ticked for you. Change that in Settings.
+        </p>
+      ) : null}
 
       <SettingsCard>
         {store.rules.length === 0 ? (
@@ -71,6 +116,15 @@ export function CustomRulesSection() {
                 key={rule.id}
                 className="flex items-start gap-3 px-4 py-3.5 sm:px-5"
               >
+                {createSelect ? (
+                  <input
+                    type="checkbox"
+                    className={`${CHECKBOX_CLASS} mt-1`}
+                    checked={selected.has(rule.id)}
+                    onChange={() => toggleSelected(rule.id)}
+                    aria-label={`Include “${rule.text}” in this meditation`}
+                  />
+                ) : null}
                 {editingId === rule.id ? (
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <textarea
@@ -92,9 +146,24 @@ export function CustomRulesSection() {
                     />
                   </div>
                 ) : (
-                  <p className="min-w-0 flex-1 text-[15px] leading-snug text-foreground">
-                    {rule.text}
-                  </p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] leading-snug text-foreground">
+                      {rule.text}
+                    </p>
+                    {!createSelect ? (
+                      <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-sm text-muted">
+                        <input
+                          type="checkbox"
+                          className={CHECKBOX_CLASS}
+                          checked={rule.alwaysAdd}
+                          onChange={(e) =>
+                            setCustomRuleAlwaysAdd(rule.id, e.target.checked)
+                          }
+                        />
+                        Always add
+                      </label>
+                    ) : null}
+                  </div>
                 )}
                 <div className="flex shrink-0 items-center gap-1">
                   <button
@@ -113,7 +182,14 @@ export function CustomRulesSection() {
                     type="button"
                     aria-label="Delete rule"
                     className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-danger/5 hover:text-danger"
-                    onClick={() => deleteCustomRule(rule.id)}
+                    onClick={() => {
+                      deleteCustomRule(rule.id);
+                      if (createSelect && selected.has(rule.id)) {
+                        onSelectedIdsChange!(
+                          (selectedIds ?? []).filter((x) => x !== rule.id),
+                        );
+                      }
+                    }}
                   >
                     <Trash2 className="size-3.5" strokeWidth={2} aria-hidden />
                   </button>

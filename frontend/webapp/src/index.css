@@ -209,6 +209,23 @@
   /*
    * Previous page-bg ::before fade — looked like a grey band over the pattern.
    * .app-top-bar::before { linear-gradient(var(--background) → transparent) }
+   *
+   * Always-on cream band (consciously-home-dashboard / home-sections) and the
+   * follow-up scroll-driven fill (--app-status-bar-fill) — reverted: status bar
+   * stays fully transparent so heroes and scrolled content show through.
+   *
+   * .app-top-bar::before {
+   *   content: "";
+   *   position: absolute;
+   *   inset-inline: 0;
+   *   top: 0;
+   *   height: env(safe-area-inset-top, 0px);
+   *   background-color: var(--app-status-bar-fill, #1e232e);
+   *   opacity: var(--app-status-bar-fill-opacity, 0);
+   *   transition: opacity 220ms ease, background-color 220ms ease;
+   *   pointer-events: none;
+   *   z-index: 0;
+   * }
    */
   .app-top-bar .app-top-bar-capsule {
     display: flex;
@@ -216,10 +233,11 @@
     width: 100%;
     flex-shrink: 0;
     align-items: center;
-    /* Equal inset so sun + avatar sit snug in the rounded ends. */
+    /* Equal inset so sun + avatar sit snug in the rounded ends.
+       overflow:visible so the unread badge can slightly overspill the pill. */
     padding-left: 4px;
     padding-right: 4px;
-    overflow: hidden;
+    overflow: visible;
     border-radius: 9999px;
     border: 1px solid var(--border);
     background-color: var(--card);
@@ -1531,6 +1549,16 @@ main[data-app-layout="focus"][data-focus-pattern="astrology"] .page-pattern-tile
 @media (max-width: 767px) {
   :root {
     --app-header-h: calc(4rem + env(safe-area-inset-top, 0px));
+    /*
+     * Fallback tab clearance before JS mounts the bar (pill + bottom offset + gap).
+     * app-mobile-tab-bar overwrites --app-mobile-tab-h when visible / hidden.
+     */
+    --app-offline-bar-h: 0px;
+    --app-offline-bar-h-active: 36px;
+    --app-mobile-tab-h: calc(
+      58px + max(16px, env(safe-area-inset-bottom, 0px) - 8px) + 8px
+    );
+    --app-mobile-mini-player-h: 0px;
   }
   /* Grow when the second header pill (tabs / create stepper) is mounted. */
   :root:has(.app-top-bar--with-subpill) {

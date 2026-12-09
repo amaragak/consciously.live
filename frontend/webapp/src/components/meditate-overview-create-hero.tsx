@@ -11,6 +11,7 @@ import { CreateProgramPicker } from "@/components/create-program-picker";
 import { DictationMicButton } from "@/components/dictation-mic-button";
 import { HealAvatar, useHealStore } from "@/components/heal/heal-bits";
 import {
+  alwaysAddCustomRuleIds,
   loadCustomRulesStore,
 } from "@/lib/custom-rules";
 import { JournalReflectPicker } from "@/components/journal-reflect-picker";
@@ -53,6 +54,7 @@ import {
   type MeditationStyleLabel,
 } from "@/lib/meditation-style-intake";
 import { writeMeditateOverviewCreateHandoff } from "@/lib/meditate-overview-create-handoff";
+import { requireOnline } from "@/lib/app-online";
 import {
   loadIdeateStore,
   sortSubtasks,
@@ -80,7 +82,7 @@ function contextAttachmentCount(state: CreateOneFlowState): number {
   let n = state.journals.length;
   if (state.goal) n += 1;
   if (state.heal) n += 1;
-  if (state.customRulesAttached) n += 1;
+  if (state.customRuleIds.length > 0) n += 1;
   return n;
 }
 
@@ -170,10 +172,10 @@ export function MeditateOverviewCreateHero() {
   const [healStore] = useHealStore();
 
   useEffect(() => {
-    const store = loadCustomRulesStore();
-    if (!store.useInEveryNewMeditation || store.rules.length === 0) return;
+    const ids = alwaysAddCustomRuleIds(loadCustomRulesStore());
+    if (ids.length === 0) return;
     setState((p) =>
-      p.customRulesAttached ? p : { ...p, customRulesAttached: true },
+      p.customRuleIds.length > 0 ? p : { ...p, customRuleIds: ids },
     );
   }, []);
 
@@ -268,7 +270,12 @@ export function MeditateOverviewCreateHero() {
         router.push("/settings/custom-rules");
         return;
       }
-      setState((p) => ({ ...p, customRulesAttached: true }));
+      const always = alwaysAddCustomRuleIds(store);
+      setState((p) => ({
+        ...p,
+        customRuleIds:
+          always.length > 0 ? always : store.rules.map((r) => r.id),
+      }));
       setPicker(null);
       return;
     }
@@ -350,6 +357,7 @@ export function MeditateOverviewCreateHero() {
     nextState: CreateOneFlowState = state,
     opts?: { shapeSkipped?: boolean },
   ) {
+    if (!requireOnline("create a meditation")) return;
     writeMeditateOverviewCreateHandoff({
       v: 1,
       step,
@@ -431,12 +439,10 @@ export function MeditateOverviewCreateHero() {
           onRemove={() => setState((p) => ({ ...p, heal: null }))}
         />
       ) : null}
-      {state.customRulesAttached ? (
+      {state.customRuleIds.length > 0 ? (
         <TokenChip
-          label={`Custom rules · ${loadCustomRulesStore().rules.length}`}
-          onRemove={() =>
-            setState((p) => ({ ...p, customRulesAttached: false }))
-          }
+          label={`Custom rules · ${state.customRuleIds.length}`}
+          onRemove={() => setState((p) => ({ ...p, customRuleIds: [] }))}
         />
       ) : null}
     </>
@@ -473,12 +479,10 @@ export function MeditateOverviewCreateHero() {
           onRemove={() => setState((p) => ({ ...p, heal: null }))}
         />
       ) : null}
-      {state.customRulesAttached ? (
+      {state.customRuleIds.length > 0 ? (
         <TokenChip
-          label={`Custom rules · ${loadCustomRulesStore().rules.length}`}
-          onRemove={() =>
-            setState((p) => ({ ...p, customRulesAttached: false }))
-          }
+          label={`Custom rules · ${state.customRuleIds.length}`}
+          onRemove={() => setState((p) => ({ ...p, customRuleIds: [] }))}
         />
       ) : null}
     </>

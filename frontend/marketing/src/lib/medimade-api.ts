@@ -894,7 +894,7 @@ export type VisionGenerateResult = {
 /**
  * Generates a vision-board scene with Gemini Nano Banana Pro, using a self-reference photo.
  * Optional `changeRequest` is merged with `prompt` via Haiku before generation.
- * `POST /ideate/vision/generate`
+ * Prefers `NEXT_PUBLIC_VISION_GENERATE_URL` (Function URL); falls back to API Gateway.
  */
 export async function generateVisionBoardScene(params: {
   prompt: string;
@@ -912,9 +912,17 @@ export async function generateVisionBoardScene(params: {
     mimeType?: string;
   }>;
 }): Promise<VisionGenerateResult> {
+  const fnUrl = (() => {
+    const u = process.env.NEXT_PUBLIC_VISION_GENERATE_URL;
+    if (!u || typeof u !== "string") return null;
+    const t = u.trim().replace(/\/$/, "");
+    return t || null;
+  })();
   const base = getMedimadeApiBase();
-  if (!base) {
-    throw new Error("NEXT_PUBLIC_MEDIMADE_API_URL is not set");
+  if (!fnUrl && !base) {
+    throw new Error(
+      "NEXT_PUBLIC_VISION_GENERATE_URL or NEXT_PUBLIC_MEDIMADE_API_URL is not set",
+    );
   }
   if (!params.referenceBase64 && !params.referenceKey) {
     throw new Error("Reference photo is required");
@@ -930,7 +938,10 @@ export async function generateVisionBoardScene(params: {
       ...(e.referenceBase64 ? { referenceBase64: e.referenceBase64 } : {}),
       ...(e.mimeType ? { mimeType: e.mimeType } : {}),
     }));
-  const res = await medimadeFetch(`${base}/ideate/vision/generate${qs}`, {
+  const endpoint = fnUrl
+    ? `${fnUrl}${qs}`
+    : `${base}/ideate/vision/generate${qs}`;
+  const res = await medimadeFetch(endpoint, {
     method: "POST",
     headers: medimadeJsonHeaders(),
     body: JSON.stringify({

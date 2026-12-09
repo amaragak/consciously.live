@@ -23,7 +23,7 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
-import { formatDuration } from "@/components/library-meditation-card";
+import { formatLibraryMeditationDuration } from "@/components/library-meditation-card";
 import {
   insightsCreateMeditationHref,
   writeInsightsMeditationPrompt,
@@ -446,8 +446,8 @@ export function AppGlobalSearch({
             title: m.title || "Meditation",
             body: [
               "Meditation",
-              m.durationSeconds != null
-                ? formatDuration(m.durationSeconds)
+              formatLibraryMeditationDuration(m) !== "—"
+                ? formatLibraryMeditationDuration(m)
                 : null,
               formatRelativeDay(m.createdAt),
             ]

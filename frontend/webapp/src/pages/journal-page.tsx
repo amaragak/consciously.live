@@ -1,20 +1,22 @@
+import { Navigate } from "react-router-dom";
 import { JournalInsightsAutoRefresh } from "@/components/journal-insights-autorefresh";
 import { JournalGratitudesAll } from "@/components/journal-gratitudes-all";
-import { JournalGratitudesHub } from "@/components/journal-gratitudes-hub";
 import { JournalView } from "@/components/journal-view";
 import { isGratitudesAllPath } from "@/lib/journal-gratitudes";
-import { usePathname } from "@/lib/spa-nav";
+import { usePathname, useSearchParams } from "@/lib/spa-nav";
 
 /**
- * Journal / Gratitudes / Insights share one mounted JournalView so tab switches
+ * Journal / Insights share one mounted JournalView so section switches
  * only change the URL + local section state (no remount / re-fetch).
  * Nested routes under `/journal/entries/*` all render this same shell; pathname
  * parsing inside JournalView drives section + entry selection.
  *
- * Gratitudes hub (`/journal/gratitudes`) and All (`…/all`) are dedicated pages.
+ * Gratitudes hub redirects to Entries with the Gratitudes chip
+ * (consciously-journal-types-v2). All (`…/all`) stays a dedicated page.
  */
 export function JournalPage() {
   const path = usePathname() || "";
+  const searchParams = useSearchParams();
   const isGratitudesHub =
     path === "/journal/gratitudes" ||
     path === "/journal/gratitude" ||
@@ -22,9 +24,15 @@ export function JournalPage() {
     path === "/journal/gratitude/";
   const isGratitudesAll = isGratitudesAllPath(path);
 
+  if (isGratitudesHub) {
+    const next = new URLSearchParams(searchParams);
+    if (!next.get("type")) next.set("type", "gratitude");
+    const q = next.toString();
+    return <Navigate to={`/journal/entries${q ? `?${q}` : ""}`} replace />;
+  }
+
   let body = <JournalView />;
   if (isGratitudesAll) body = <JournalGratitudesAll />;
-  else if (isGratitudesHub) body = <JournalGratitudesHub />;
 
   return (
     <>

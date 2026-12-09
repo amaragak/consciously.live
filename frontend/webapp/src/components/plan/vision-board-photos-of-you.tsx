@@ -87,7 +87,9 @@ export function VisionBoardPhotosOfYou({
           })}
         </div>
         <p className="mt-4 text-[13px] leading-snug text-muted">
-          Only used to make your vision board images. Remove them any time.
+          Two or three photos from different angles, in daylight, give the best
+          likeness. Only used to make your vision board images. Remove them any
+          time.
         </p>
       </div>
       <button

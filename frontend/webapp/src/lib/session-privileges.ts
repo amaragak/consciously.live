@@ -6,7 +6,7 @@
 import { getMedimadeSessionJwt } from "@/lib/auth-session";
 
 export type ConsciouslyRole = "user" | "admin";
-export type ConsciouslyPlan = "free" | "create" | "pro";
+export type ConsciouslyPlan = "free" | "paid" | "create" | "pro";
 
 export type SessionPrivileges = {
   role: ConsciouslyRole;
@@ -29,6 +29,7 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
 function normalizePlan(raw: unknown): ConsciouslyPlan {
   if (raw === "pro") return "pro";
   if (raw === "create") return "create";
+  if (raw === "paid") return "paid";
   return "free";
 }
 
@@ -49,5 +50,10 @@ export function isSessionAdmin(): boolean {
 
 export function isSessionPaid(): boolean {
   const p = getSessionPrivileges();
-  return p.role === "admin" || p.plan === "create" || p.plan === "pro";
+  return (
+    p.role === "admin" ||
+    p.plan === "paid" ||
+    p.plan === "create" ||
+    p.plan === "pro"
+  );
 }

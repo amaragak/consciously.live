@@ -228,6 +228,34 @@ export async function getUserPrivilegesByEmail(emailRaw: string): Promise<{
   }
 }
 
+/** Accounts that should stay Paid (admin / ops seed — no checkout yet). */
+export const SEEDED_PAID_EMAILS = [
+  "alexmaragakis@hotmail.co.uk",
+  "guest@consciously.live",
+  "new@consciously.live",
+] as const;
+
+/** Set plan=paid when the Users row already exists. Skips missing emails. */
+export async function ensureSeededPaidPlans(
+  emails: readonly string[] = SEEDED_PAID_EMAILS,
+): Promise<{ email: string; ok: boolean; error?: string }[]> {
+  const out: { email: string; ok: boolean; error?: string }[] = [];
+  for (const raw of emails) {
+    const email = raw.trim().toLowerCase();
+    try {
+      await updateUserPlan(email, "paid");
+      out.push({ email, ok: true });
+    } catch (e) {
+      out.push({
+        email,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+  return out;
+}
+
 /** Elevate / demote plan after Stripe events. Optionally stash customer ids. */
 export async function updateUserPlan(
   emailRaw: string,

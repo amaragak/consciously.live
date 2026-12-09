@@ -11,6 +11,7 @@ import {
   PutCommand,
   QueryCommand,
   ScanCommand,
+  UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { createHash, randomUUID } from "crypto";
 import { readFileSync } from "fs";
@@ -387,8 +388,31 @@ export async function upsertAlwaysNewUserRow(params?: {
       typeof existing.Item?.aiSpendSinceResetUsd === "number"
         ? existing.Item.aiSpendSinceResetUsd
         : 0,
-    role: "user",
-    plan: "free",
+    role:
+      existing.Item?.role === "admin" ? ("admin" as const) : ("user" as const),
+    // Plan survives ensure/wipe — only product data is cleared.
+    plan:
+      typeof existing.Item?.plan === "string" && existing.Item.plan.trim()
+        ? existing.Item.plan
+        : "free",
+    ...(typeof existing.Item?.stripeCustomerId === "string"
+      ? { stripeCustomerId: existing.Item.stripeCustomerId }
+      : {}),
+    ...(typeof existing.Item?.stripeSubscriptionId === "string"
+      ? { stripeSubscriptionId: existing.Item.stripeSubscriptionId }
+      : {}),
+    ...(typeof existing.Item?.visionPicturesUsed === "number"
+      ? { visionPicturesUsed: existing.Item.visionPicturesUsed }
+      : {}),
+    ...(typeof existing.Item?.visionMonthKey === "string"
+      ? { visionMonthKey: existing.Item.visionMonthKey }
+      : {}),
+    ...(typeof existing.Item?.visionMonthUsed === "number"
+      ? { visionMonthUsed: existing.Item.visionMonthUsed }
+      : {}),
+    ...(existing.Item?.visionAllowanceInitialized === true
+      ? { visionAllowanceInitialized: true }
+      : {}),
     // Fresh signup: no onboarding progress.
     appSettings: {},
   };
@@ -474,8 +498,30 @@ export async function wipeAlwaysNewAccount(userId: string): Promise<void> {
           typeof base.aiSpendLimitUsd === "number"
             ? base.aiSpendLimitUsd
             : DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD,
-        role: "user",
-        plan: "free",
+        role: base.role === "admin" ? "admin" : "user",
+        // Keep Free/Paid across wipe — only product data is cleared.
+        plan:
+          typeof base.plan === "string" && base.plan.trim()
+            ? base.plan
+            : "free",
+        ...(typeof base.stripeCustomerId === "string"
+          ? { stripeCustomerId: base.stripeCustomerId }
+          : {}),
+        ...(typeof base.stripeSubscriptionId === "string"
+          ? { stripeSubscriptionId: base.stripeSubscriptionId }
+          : {}),
+        ...(typeof base.visionPicturesUsed === "number"
+          ? { visionPicturesUsed: base.visionPicturesUsed }
+          : {}),
+        ...(typeof base.visionMonthKey === "string"
+          ? { visionMonthKey: base.visionMonthKey }
+          : {}),
+        ...(typeof base.visionMonthUsed === "number"
+          ? { visionMonthUsed: base.visionMonthUsed }
+          : {}),
+        ...(base.visionAllowanceInitialized === true
+          ? { visionAllowanceInitialized: true }
+          : {}),
         appSettings: {},
       },
     }),
@@ -570,8 +616,52 @@ export async function getGuestDeviceSeed(
 }
 
 /**
- * Return device seed, reseeding from fixture JSON when content version changed.
- * Demo guests pick up new seed packs on next app open — no admin Reset click.
+ * Refresh guestDeviceSeed from fixture without wiping Ideate/journal/VB.
+ * Pack seed updates land as overlays; seededAt bumps so clients re-hydrate.
+ */
+export async function overlayGuestDeviceSeedFromFixture(params: {
+  userId: string;
+  email: string;
+}): Promise<DeviceSeedPayload> {
+  const { ideate } = tables();
+  if (!ideate) throw new Error("IDEATE_TABLE_NAME is not set");
+
+  const hand = loadHandGuestFixture();
+  const converted = convertHandGuestFixture(hand);
+  const deviceSeed: DeviceSeedPayload = {
+    heal: converted.heal,
+    focusSessions: converted.focusSessions,
+    seededAt: new Date().toISOString(),
+    fixtureVersion: 1,
+    fixtureContentVersion: guestFixtureContentVersion(),
+    expectedThemes: converted.expectedThemes,
+    testHooks: converted.testHooks,
+    supportCountry: converted.supportCountry ?? null,
+    supportNation: converted.supportNation ?? null,
+  };
+
+  await ddb.send(
+    new UpdateCommand({
+      TableName: ideate,
+      Key: { pk: params.userId, sk: "STORE" },
+      UpdateExpression:
+        "SET guestDeviceSeed = :seed, updatedAt = :updatedAt",
+      ExpressionAttributeValues: {
+        ":seed": deviceSeed,
+        ":updatedAt": new Date().toISOString(),
+      },
+    }),
+  );
+
+  void params.email;
+  return deviceSeed;
+}
+
+/**
+ * Ensure guest has device seed:
+ * - missing → one-off full fixture seed
+ * - fixture hash changed → overlay update on top (no wipe)
+ * - same hash → return existing
  */
 export async function ensureFreshGuestDeviceSeed(params: {
   userId: string;
@@ -579,12 +669,13 @@ export async function ensureFreshGuestDeviceSeed(params: {
 }): Promise<DeviceSeedPayload | null> {
   const current = guestFixtureContentVersion();
   const existing = await getGuestDeviceSeed(params.userId);
-  if (existing?.fixtureContentVersion === current) {
-    return existing;
+  if (!existing) {
+    const seeded = await seedGuestUserFromFixture(params);
+    await markGuestReset(params.email, { ...seeded.counts, auto: 1 });
+    return seeded.deviceSeed;
   }
-  const seeded = await seedGuestUserFromFixture(params);
-  await markGuestReset(params.email, { ...seeded.counts, auto: 1 });
-  return seeded.deviceSeed;
+  if (existing.fixtureContentVersion === current) return existing;
+  return overlayGuestDeviceSeedFromFixture(params);
 }
 
 export async function upsertGuestUserRow(params: {
@@ -605,36 +696,38 @@ export async function upsertGuestUserRow(params: {
     (typeof existing.Item?.userId === "string" && existing.Item.userId.trim()) ||
     params.userId ||
     randomUUID();
-  const row: GuestUserRecord = {
+  const prev = (existing.Item ?? {}) as Record<string, unknown>;
+  const row: GuestUserRecord & Record<string, unknown> = {
+    ...prev,
     email,
     userId,
     displayName: params.displayName?.trim() || "Sam",
     createdAt:
-      typeof existing.Item?.createdAt === "string"
-        ? existing.Item.createdAt
-        : now,
+      typeof prev.createdAt === "string" ? prev.createdAt : now,
     updatedAt: now,
     isGuestAccount: true,
     isTestAccount: true,
     guestIndex: params.guestIndex,
     guestLabel: guestLabelForIndex(params.guestIndex),
     lastResetAt:
-      typeof existing.Item?.lastResetAt === "string"
-        ? existing.Item.lastResetAt
-        : null,
+      typeof prev.lastResetAt === "string" ? prev.lastResetAt : null,
     aiSpendLimitUsd:
       typeof params.aiSpendLimitUsd === "number"
         ? params.aiSpendLimitUsd
-        : typeof existing.Item?.aiSpendLimitUsd === "number"
-          ? existing.Item.aiSpendLimitUsd
+        : typeof prev.aiSpendLimitUsd === "number"
+          ? prev.aiSpendLimitUsd
           : DEFAULT_GUEST_AI_SPEND_LIMIT_USD,
     aiSpendSinceResetUsd:
-      typeof existing.Item?.aiSpendSinceResetUsd === "number"
-        ? existing.Item.aiSpendSinceResetUsd
+      typeof prev.aiSpendSinceResetUsd === "number"
+        ? prev.aiSpendSinceResetUsd
         : 0,
+    // Privileges / billing / vision counters survive upsert.
+    role: prev.role === "admin" ? "admin" : "user",
+    plan:
+      typeof prev.plan === "string" && prev.plan.trim() ? prev.plan : "free",
   };
   await ddb.send(new PutCommand({ TableName: users, Item: row }));
-  return row;
+  return row as GuestUserRecord;
 }
 
 export async function markGuestReset(

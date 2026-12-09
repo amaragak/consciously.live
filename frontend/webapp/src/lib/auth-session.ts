@@ -506,10 +506,26 @@ export function bootMedimadeAuthGate(): "in" | "out" | "pending" {
 }
 
 /**
+ * Keep remembered session chrome for local offline use when the API is
+ * unreachable. Cloud calls still fail until refresh succeeds; the shell must
+ * not bounce a logged-in user to login on airplane mode / captive Wi‑Fi.
+ */
+function retainStickySessionForOffline(): boolean {
+  if (typeof window === "undefined") return false;
+  if (!isMedimadeSessionActive() && !getMedimadeRefreshToken()) return false;
+  // Keep ACTIVE so the shell stays in-app offline. Do not emit
+  // medimade-session-changed — that re-enters ensure and can loop.
+  writeStorage(ACTIVE_KEY, "1");
+  setHasSessionHintCookie();
+  return true;
+}
+
+/**
  * Restore / rotate access JWT from refresh cookie or durable local refresh token.
  * Safe to call often — coalesces concurrent calls (including across HMR).
  *
- * Returns true only when a usable (non-expired) access JWT is available.
+ * Returns true when a usable access JWT is available, or when a remembered
+ * session is retained for offline use (API unreachable / network error).
  * On definitive refresh failure with no live access token, demotes sticky
  * "signed in" chrome so the shell offers login — not an empty middle state.
  * Explicit Log out (clearMedimadeSession) still wipes identity + local stores.
@@ -534,6 +550,8 @@ export async function ensureMedimadeSession(opts?: {
   if (refreshInFlight) return refreshInFlight;
 
   const previousJwt = memoryAccessJwt;
+  const hadStickySession =
+    isMedimadeSessionActive() || Boolean(getMedimadeRefreshToken());
 
   const run = (async () => {
     try {
@@ -563,13 +581,21 @@ export async function ensureMedimadeSession(opts?: {
         return true;
       }
 
-      // No usable access JWT. Definitive refresh failures (and network errors with
-      // an already-dead access token) must not keep "Signed in as …" chrome while
-      // cloud fetches 401 — demote to logged-out shell.
       const definitive =
         result.status === "expired" ||
         result.status === "missing" ||
         result.status === "invalid";
+
+      // Unreachable API / gateway noise — keep local session for offline mode.
+      if (!definitive && hadStickySession) {
+        if (previousJwt) {
+          memoryAccessJwt = previousJwt;
+          writeStorage(ACCESS_JWT_KEY, previousJwt);
+        }
+        return retainStickySessionForOffline();
+      }
+
+      // Definitive refresh failure with a dead access JWT — demote to login.
       demoteUnusableAccessSession({ clearRefresh: definitive });
       return false;
     } catch {
@@ -579,7 +605,14 @@ export async function ensureMedimadeSession(opts?: {
         scheduleAccessRefresh();
         return true;
       }
-      // Transient network with a dead access JWT — still leave the empty chrome.
+      // Fetch threw (offline / DNS / timeout) — open the app offline.
+      if (hadStickySession) {
+        if (previousJwt) {
+          memoryAccessJwt = previousJwt;
+          writeStorage(ACCESS_JWT_KEY, previousJwt);
+        }
+        return retainStickySessionForOffline();
+      }
       demoteUnusableAccessSession({ clearRefresh: false });
       return false;
     } finally {

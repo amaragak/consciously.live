@@ -291,7 +291,7 @@ export async function loginAsMedimadeGuest(): Promise<MedimadeMagicLinkVerifyRes
 }
 
 export type ConsciouslyRole = "user" | "admin";
-export type ConsciouslyPlan = "free" | "create" | "pro";
+export type ConsciouslyPlan = "free" | "paid" | "create" | "pro";
 
 export type MedimadeMagicLinkVerifyResult = {
   token: string;
@@ -309,7 +309,13 @@ function parseSessionPrivileges(data: {
   plan?: unknown;
 }): { role: ConsciouslyRole; plan: ConsciouslyPlan } {
   const plan =
-    data.plan === "pro" ? "pro" : data.plan === "create" ? "create" : "free";
+    data.plan === "pro"
+      ? "pro"
+      : data.plan === "create"
+        ? "create"
+        : data.plan === "paid"
+          ? "paid"
+          : "free";
   return {
     role: data.role === "admin" ? "admin" : "user",
     plan,
@@ -1007,6 +1013,14 @@ export function getMedimadeChatUrl(): string | null {
   return t || null;
 }
 
+/** Vision board generate (Function URL — photoreal + retouch; bypasses API GW 29s). */
+export function getVisionGenerateUrl(): string | null {
+  const u = import.meta.env.VITE_VISION_GENERATE_URL;
+  if (!u || typeof u !== "string") return null;
+  const t = u.trim().replace(/\/$/, "");
+  return t || null;
+}
+
 /**
  * Public base URL for files in the media bucket (same host as library MP3s), no trailing slash.
  * Set from CDK output `MediaCloudFrontDomain` as `https://<domain>`.
@@ -1163,6 +1177,18 @@ export async function fetchJournalVoiceUsage(): Promise<JournalVoiceUsage | null
   }
 }
 
+export type VisionPictureAllowance = {
+  plan: "free" | "paid";
+  phase: "free" | "starter" | "monthly";
+  remaining: number;
+  canCreate: boolean;
+  used: number;
+  monthUsed: number;
+  monthKey: string;
+  moreOn: string;
+  label: string;
+};
+
 export type VisionGenerateResult = {
   imageBase64: string;
   mimeType: string;
@@ -1172,16 +1198,55 @@ export type VisionGenerateResult = {
   caption?: string;
   url?: string;
   key?: string;
+  /** Unretouched photoreal (kept, not shown). */
+  rawImageBase64?: string;
+  rawMimeType?: string;
+  rawUrl?: string;
+  rawKey?: string;
   model?: string;
   /** True when an illustration was drawn from a photoreal scene or likeness photo. */
   referenced?: boolean;
+  allowance?: VisionPictureAllowance;
 };
 
 /**
  * Generates a vision-board scene with Gemini Nano Banana Pro, using a self-reference photo.
  * Optional `changeRequest` is merged with `prompt` via Haiku before generation.
- * `POST /ideate/vision/generate`
+ * Prefers `VITE_VISION_GENERATE_URL` (Function URL); falls back to API Gateway.
  */
+
+export async function fetchVisionPictureAllowance(): Promise<VisionPictureAllowance> {
+  const fnUrl = getVisionGenerateUrl();
+  const base = getMedimadeApiBase();
+  if (!fnUrl && !base) {
+    throw new Error("VITE_VISION_GENERATE_URL or VITE_MEDIMADE_API_URL is not set");
+  }
+  const token = sessionTokenForBody();
+  const qs = token ? `?sessionToken=${encodeURIComponent(token)}` : "";
+  const endpoint = fnUrl
+    ? `${fnUrl}${qs}`
+    : `${base}/ideate/vision/generate${qs}`;
+  const res = fnUrl
+    ? await fetch(endpoint, {
+        method: "GET",
+        headers: medimadeApiAuthHeaders(),
+        credentials: "omit",
+      })
+    : await medimadeFetch(endpoint, {
+        method: "GET",
+        headers: medimadeApiAuthHeaders(),
+      });
+  const data = (await res.json()) as {
+    allowance?: VisionPictureAllowance;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(data.error?.trim() || res.statusText || "Allowance failed");
+  }
+  if (!data.allowance) throw new Error("Allowance missing from response");
+  return data.allowance;
+}
+
 export async function generateVisionBoardScene(params: {
   prompt: string;
   changeRequest?: string;
@@ -1190,6 +1255,15 @@ export async function generateVisionBoardScene(params: {
   referenceBase64?: string;
   referenceKey?: string;
   mimeType?: string;
+  /**
+   * Extra Photos of you (angles 2–3) as identity references.
+   * Primary stays on referenceKey / referenceBase64.
+   */
+  selfReferences?: Array<{
+    referenceKey?: string;
+    referenceBase64?: string;
+    mimeType?: string;
+  }>;
   /** Optional supporting refs (people/pets/places) with descriptions. */
   extraReferences?: Array<{
     description: string;
@@ -1204,14 +1278,20 @@ export async function generateVisionBoardScene(params: {
   sceneKey?: string;
   sceneBase64?: string;
   sceneMimeType?: string;
+  /** Default mountain hero — does not count against allowance. */
+  skipAllowance?: boolean;
 }): Promise<VisionGenerateResult> {
+  const fnUrl = getVisionGenerateUrl();
   const base = getMedimadeApiBase();
-  if (!base) {
-    throw new Error("VITE_MEDIMADE_API_URL is not set");
+  if (!fnUrl && !base) {
+    throw new Error("VITE_VISION_GENERATE_URL or VITE_MEDIMADE_API_URL is not set");
   }
   const illustrated = params.style === "illustrated";
   const hasScene = Boolean(params.sceneKey?.trim() || params.sceneBase64?.trim());
-  const skipLikeness = !illustrated && params.skipLikeness === true;
+  // Upload → illustration: scene only. Photoreal without likeness also skips.
+  const skipLikeness =
+    (!illustrated && params.skipLikeness === true) ||
+    (illustrated && hasScene && params.skipLikeness === true);
   if (!skipLikeness && !hasScene && !params.referenceBase64 && !params.referenceKey) {
     throw new Error("Reference photo is required");
   }
@@ -1226,35 +1306,70 @@ export async function generateVisionBoardScene(params: {
       ...(e.referenceBase64 ? { referenceBase64: e.referenceBase64 } : {}),
       ...(e.mimeType ? { mimeType: e.mimeType } : {}),
     }));
-  const res = await medimadeFetch(`${base}/ideate/vision/generate${qs}`, {
-    method: "POST",
-    headers: medimadeJsonHeaders(),
-    body: JSON.stringify({
-      prompt: params.prompt,
-      ...(params.changeRequest?.trim()
-        ? { changeRequest: params.changeRequest.trim() }
-        : {}),
-      ...(params.polishPrompt === false ? { polishPrompt: false } : {}),
-      ...(skipLikeness || !params.referenceBase64
-        ? {}
-        : { referenceBase64: params.referenceBase64 }),
-      ...(skipLikeness || !params.referenceKey
-        ? {}
-        : { referenceKey: params.referenceKey }),
-      ...(params.sceneKey?.trim() ? { sceneKey: params.sceneKey.trim() } : {}),
-      ...(params.sceneBase64?.trim()
-        ? {
-            sceneBase64: params.sceneBase64.trim(),
-            ...(params.sceneMimeType ? { sceneMimeType: params.sceneMimeType } : {}),
-          }
-        : {}),
-      ...(params.style ? { style: params.style } : {}),
-      ...(skipLikeness ? { skipLikeness: true } : {}),
-      mimeType: params.mimeType,
-      ...(!extras.length ? {} : { extraReferences: extras }),
-      ...(token ? { sessionToken: token } : {}),
-    }),
+  const moreSelves = (params.selfReferences ?? [])
+    .filter((e) => e.referenceKey || e.referenceBase64)
+    .slice(0, 2)
+    .map((e) => ({
+      ...(e.referenceKey ? { referenceKey: e.referenceKey } : {}),
+      ...(e.referenceBase64 ? { referenceBase64: e.referenceBase64 } : {}),
+      ...(e.mimeType ? { mimeType: e.mimeType } : {}),
+    }));
+  const endpoint = fnUrl
+    ? `${fnUrl}${qs}`
+    : `${base}/ideate/vision/generate${qs}`;
+  const body = JSON.stringify({
+    prompt: params.prompt,
+    ...(params.changeRequest?.trim()
+      ? { changeRequest: params.changeRequest.trim() }
+      : {}),
+    ...(params.polishPrompt === false ? { polishPrompt: false } : {}),
+    ...(skipLikeness || !params.referenceBase64
+      ? {}
+      : { referenceBase64: params.referenceBase64 }),
+    ...(skipLikeness || !params.referenceKey
+      ? {}
+      : { referenceKey: params.referenceKey }),
+    ...(params.sceneKey?.trim() ? { sceneKey: params.sceneKey.trim() } : {}),
+    ...(params.sceneBase64?.trim()
+      ? {
+          sceneBase64: params.sceneBase64.trim(),
+          ...(params.sceneMimeType ? { sceneMimeType: params.sceneMimeType } : {}),
+        }
+      : {}),
+    ...(params.style ? { style: params.style } : {}),
+    ...(skipLikeness ? { skipLikeness: true } : {}),
+    mimeType: params.mimeType,
+    ...(!moreSelves.length || skipLikeness
+      ? {}
+      : { selfReferences: moreSelves }),
+    ...(!extras.length ? {} : { extraReferences: extras }),
+    ...(params.skipAllowance === true ? { skipAllowance: true } : {}),
+    ...(token ? { sessionToken: token } : {}),
   });
+  // Function URLs use CORS *; credentialed fetch fails in WKWebView ("Load failed").
+  // Same pattern as chat Function URLs — Authorization header only, credentials omit.
+  let res: Response;
+  try {
+    res = fnUrl
+      ? await fetch(endpoint, {
+          method: "POST",
+          headers: medimadeJsonHeaders(),
+          credentials: "omit",
+          body,
+        })
+      : await medimadeFetch(endpoint, {
+          method: "POST",
+          headers: medimadeJsonHeaders(),
+          body,
+        });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      /load failed|failed to fetch|networkerror/i.test(msg)
+        ? "Couldn’t reach the image service. Check your connection and try again."
+        : msg || "Vision generate failed",
+    );
+  }
   let data: Record<string, unknown> = {};
   try {
     data = (await res.json()) as Record<string, unknown>;
@@ -1262,13 +1377,24 @@ export async function generateVisionBoardScene(params: {
     /* ignore */
   }
   if (!res.ok) {
-    const errMsg =
+    const rawErr =
       typeof data.error === "string" && data.error.trim()
         ? data.error.trim()
         : "";
-    // Prefer the API's user-facing message; never dump raw provider JSON.
+    const providerBusy =
+      res.status === 503 ||
+      /high demand|UNAVAILABLE|try again later/i.test(rawErr);
+    const errMsg = providerBusy
+      ? "The image model is busy right now. Try again in a minute."
+      : rawErr && !/^\{/.test(rawErr)
+        ? rawErr
+        : "";
     throw new Error(
-      errMsg || res.statusText || `Vision generate failed (${res.status})`,
+      errMsg ||
+        (res.statusText && !/^load failed$/i.test(res.statusText)
+          ? res.statusText
+          : "") ||
+        `Vision generate failed (${res.status})`,
     );
   }
   const imageBase64 =
@@ -1286,8 +1412,19 @@ export async function generateVisionBoardScene(params: {
       : {}),
     ...(typeof data.url === "string" ? { url: data.url } : {}),
     ...(typeof data.key === "string" ? { key: data.key } : {}),
+    ...(typeof data.rawImageBase64 === "string"
+      ? { rawImageBase64: data.rawImageBase64 }
+      : {}),
+    ...(typeof data.rawMimeType === "string"
+      ? { rawMimeType: data.rawMimeType }
+      : {}),
+    ...(typeof data.rawUrl === "string" ? { rawUrl: data.rawUrl } : {}),
+    ...(typeof data.rawKey === "string" ? { rawKey: data.rawKey } : {}),
     ...(typeof data.model === "string" ? { model: data.model } : {}),
     ...(data.referenced === true ? { referenced: true } : {}),
+    ...(data.allowance && typeof data.allowance === "object"
+      ? { allowance: data.allowance as VisionPictureAllowance }
+      : {}),
   };
 }
 
@@ -1363,6 +1500,8 @@ export type IdeateCloudBundle = {
   manifesto?: unknown;
   /** Optional — Manifesto Story draft + versions. */
   story?: unknown;
+  /** Optional — Home pinned shortcuts (consciously-home-pinned). */
+  homePins?: unknown;
 };
 
 export type FamousQuotesKind = "author" | "work";
@@ -1529,7 +1668,7 @@ export async function fetchIdeateStoreRemote(): Promise<{
  */
 export async function putIdeateStoreRemote(
   store: IdeateCloudBundle,
-): Promise<void> {
+): Promise<IdeateCloudBundle | null> {
   const ideate = store?.ideate as { dreams?: unknown[] } | null | undefined;
   const vision = store?.visionBoard as
     | { items?: unknown[]; selfReference?: { url?: string; key?: string } | null }
@@ -1574,6 +1713,8 @@ export async function putIdeateStoreRemote(
       res.statusText;
     throw new Error(msg);
   }
+  const saved = data.store;
+  return saved && typeof saved === "object" ? (saved as IdeateCloudBundle) : null;
 }
 
 export type UserContentSearchHit = {
@@ -5658,6 +5799,59 @@ export type AdminGuestRegenerateEstimate = {
   estimatedUsd: number;
   model: string;
 };
+
+export type AdminUserDetail = {
+  email: string;
+  userId: string | null;
+  displayName: string | null;
+  role: string;
+  plan: string;
+  planTier: "free" | "paid";
+  createdAt: string | null;
+  isGuestAccount: boolean;
+  isAlwaysNewAccount: boolean;
+  allowance: VisionPictureAllowance | null;
+};
+
+export async function adminUsersGet(email: string): Promise<AdminUserDetail> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const qs = `email=${encodeURIComponent(email.trim().toLowerCase())}`;
+  const res = await medimadeFetch(`${base}/admin/users?${qs}`, {
+    headers: medimadeApiAuthHeaders(),
+  });
+  const data = (await res.json()) as {
+    user?: AdminUserDetail;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  if (!data.user) throw new Error("User missing from response");
+  return data.user;
+}
+
+export async function adminUsersSetPlan(
+  email: string,
+  plan: "free" | "paid",
+): Promise<AdminUserDetail> {
+  const base = getMedimadeApiBase();
+  if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
+  const res = await medimadeFetch(`${base}/admin/users`, {
+    method: "POST",
+    headers: medimadeJsonHeaders(),
+    body: JSON.stringify({
+      action: "set-plan",
+      email: email.trim().toLowerCase(),
+      plan,
+    }),
+  });
+  const data = (await res.json()) as {
+    user?: AdminUserDetail;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  if (!data.user) throw new Error("User missing from response");
+  return data.user;
+}
 
 export async function adminGuestAccountsList(): Promise<{
   guests: AdminGuestAccountRow[];

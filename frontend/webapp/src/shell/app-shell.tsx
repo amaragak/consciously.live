@@ -10,16 +10,25 @@ import {
   ensureMedimadeSession,
   getMedimadeSessionJwt,
   isMedimadeAccessJwtUsable,
+  isMedimadeSessionActive,
 } from "@/lib/auth-session";
 import { markNativeAppReady } from "@/lib/native/native-bridge";
 import { MvpFlagsProvider } from "@/lib/mvp-flags";
 import { LoggedOutShell } from "./logged-out-shell";
+
+function settleFromStickySession(): "in" | "out" {
+  if (isMedimadeAccessJwtUsable(getMedimadeSessionJwt())) return "in";
+  // Offline / unreachable API may leave an expired JWT but ACTIVE sticky.
+  if (isMedimadeSessionActive()) return "in";
+  return "out";
+}
 
 /**
  * Pure SPA auth gate — no SSR/hydration tricks.
  * A known session paints the app at once. A refresh can wait, but that wait is
  * blank: the home page is not a list, so it does not get list cards.
  * The wait cannot sit forever if the session call never returns.
+ * Offline with a remembered session opens the app (banner), not login.
  */
 export function AppShell() {
   const location = useLocation();
@@ -39,16 +48,14 @@ export function AppShell() {
       if (!cancelled) setAuthState(next);
     };
     const giveUp = window.setTimeout(() => {
-      settle(isMedimadeAccessJwtUsable(getMedimadeSessionJwt()) ? "in" : "out");
+      settle(settleFromStickySession());
     }, 8_000);
     void (async () => {
       try {
         const valid = await ensureMedimadeSession();
-        const inApp =
-          valid && isMedimadeAccessJwtUsable(getMedimadeSessionJwt());
-        settle(inApp ? "in" : "out");
+        settle(valid ? "in" : "out");
       } catch {
-        settle(isMedimadeAccessJwtUsable(getMedimadeSessionJwt()) ? "in" : "out");
+        settle(settleFromStickySession());
       } finally {
         window.clearTimeout(giveUp);
       }
@@ -62,9 +69,7 @@ export function AppShell() {
   useEffect(() => {
     const sync = () => {
       void ensureMedimadeSession().then((valid) => {
-        const inApp =
-          valid && isMedimadeAccessJwtUsable(getMedimadeSessionJwt());
-        setAuthState(inApp ? "in" : "out");
+        setAuthState(valid ? "in" : settleFromStickySession());
       });
     };
     window.addEventListener("medimade-session-changed", sync);

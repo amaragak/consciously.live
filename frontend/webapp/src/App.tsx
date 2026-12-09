@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAiCostsPanel } from "./components/admin-ai-costs-panel";
 import { AdminGuestAccountsPanel } from "./components/admin-guest-accounts-panel";
+import { AdminUsersPanel } from "./components/admin-users-panel";
 import { AdminHealCheckPanel } from "./components/admin-heal-check-panel";
 import { AdminCompositionCoversPanel } from "./components/admin-composition-covers-panel";
 import { AdminAnalyticsPanel } from "./components/admin-analytics-panel";
@@ -252,6 +253,7 @@ export function App() {
           <Route path="email" element={<AdminEmailPanel />} />
           <Route path="analytics" element={<AdminAnalyticsPanel />} />
           <Route path="ai-costs" element={<AdminAiCostsPanel />} />
+          <Route path="users" element={<AdminUsersPanel />} />
           <Route path="guest-accounts" element={<AdminGuestAccountsPanel />} />
           <Route path="script-lab" element={<AdminScriptLabPanel />} />
           <Route path="stress-test" element={<AdminStressTestPanel />} />

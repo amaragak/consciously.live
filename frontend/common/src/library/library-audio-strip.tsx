@@ -324,6 +324,8 @@ export function LibraryAudioStrip({
   /** Optional Reflect action (meditations only). */
   onReflect = null,
   reflectActive = false,
+  /** Open meditation detail / story slideshow (artwork, title, up chevron). */
+  onOpen = null,
 }: {
   track: LibraryActiveTrack | null;
   musicItems: BackgroundAudioItem[];
@@ -350,6 +352,7 @@ export function LibraryAudioStrip({
   onReflect?: (() => void) | null;
   /** Accent outline when viewing this meditation’s linked journal entry. */
   reflectActive?: boolean;
+  onOpen?: (() => void) | null;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const dualRef = useRef<DualStemPlayer>(getLibraryVoicePlayer());
@@ -1416,6 +1419,7 @@ export function LibraryAudioStrip({
         pausePlayback();
         onDismiss();
       }}
+      onOpen={onOpen}
       onReflect={onReflect}
       reflectActive={reflectActive}
       onHeightChange={onHeightChange}

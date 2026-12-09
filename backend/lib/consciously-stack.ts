@@ -188,6 +188,11 @@ export class ConsciouslyStack extends cdk.Stack {
         "Admin Script Lab (Function URL — long generate/TTS jobs; use instead of API Gateway)",
       value: this.apiAdmin.adminScriptLabUrl.url,
     });
+    new cdk.CfnOutput(this, "VisionGenerateUrl", {
+      description:
+        "Vision board generate (Function URL — photoreal + retouch; use instead of API Gateway)",
+      value: this.apiManifest.visionGenerateUrl.url,
+    });
     new cdk.CfnOutput(this, "FishAudioSecretName", {
       value: FISH_AUDIO_SECRET_NAME,
     });

@@ -1,5 +1,5 @@
 /**
- * Today's eleven affirmations for Manifest.
+ * Today's thirty-three affirmations for Manifest.
  * Off until the user turns them on. While on, generated on the first signed-in
  * open of the local day (midnight to midnight on the device). Near-duplicates
  * and the occasional kept-line swap happen here.
@@ -9,21 +9,34 @@ import { readAccountLocalStorage, writeAccountLocalStorage } from "@/lib/account
 import { isMedimadeSessionActive } from "@/lib/auth-session";
 import { wasIdeateStorePulledThisSession } from "@/lib/ideate-cloud";
 import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
+import { loadIdeateReflectionQuestionsStore } from "@/lib/ideate-reflection-questions";
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
 import { currentView, loadHealStore } from "@/lib/heal-store";
 import { currentGoalForLifeArea } from "@/lib/life-area-summary";
+import {
+  draftPlainText,
+  loadManifestoStoryStore,
+} from "@/lib/manifesto-story";
 import { getMedimadeApiBase, medimadeApiAuthHeaders, medimadeFetch } from "@/lib/medimade-api";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 
 const LS_KEY = "mm_daily_affirmations_v1";
 const EVENT = "mm-affirmations-changed";
-const LINE_COUNT = 11;
+export const AFFIRMATION_LINE_COUNT = 33;
+const LINE_COUNT = AFFIRMATION_LINE_COUNT;
 /** "Under about 15 words." */
 const MAX_WORDS = 15;
 const PAUSE_AFTER_DAYS = 7;
 
 /** Where a line in the daily mix comes from. General lines have no tag. */
-export type AffirmationKind = "general" | "value" | "area" | "block";
+export type AffirmationKind =
+  | "general"
+  | "value"
+  | "foundation"
+  | "area"
+  | "story"
+  | "manifesto"
+  | "block";
 
 export type AffirmationLine = {
   id: string;
@@ -48,10 +61,23 @@ export type AffirmationDay = {
   lines: AffirmationLine[];
   regenerated: boolean;
   generatedAt: string;
-  /** 2 = balanced mix (general, values, life areas, blocks). */
-  mix?: 2;
+  /** 2 = balanced mix (general, values, life areas, blocks). 3 = 33-line mix. */
+  mix?: 2 | 3;
   /** An older set already had its one rewrite into the balanced mix attempted. */
   mixTried?: boolean;
+};
+
+/** Today's narration (clips live in IndexedDB; this is the light meta). */
+export type AffirmationNarrationMeta = {
+  dateKey: string;
+  status: "idle" | "narrating" | "ready";
+  credits: number;
+  /** ISO when narration finished. */
+  readyAt: string | null;
+  soundscapeKey: string | null;
+  soundscapeName: string | null;
+  /** "until" | "5" | "10" | "20" */
+  repeatFor: "until" | "5" | "10" | "20";
 };
 
 export type AffirmationsStore = {
@@ -71,6 +97,7 @@ export type AffirmationsStore = {
   shown: { dateKey: string; text: string }[];
   saved: SavedAffirmation[];
   rejected: { dateKey: string; text: string }[];
+  narration: AffirmationNarrationMeta | null;
 };
 
 export type AffirmationContext = {
@@ -82,8 +109,11 @@ export type AffirmationContext = {
     obstacle: string | null;
   }[];
   values: string[];
+  foundations: { question: string; answer: string }[];
   manifesto: string | null;
-  working_through: { name: string; bad_day: string | null; good_day: string | null; doubt: string | null }[];
+  story: string | null;
+  /** Heal items — only the positive destination they point towards. */
+  working_through: { name: string; towards: string }[];
   recent: { shown: string[]; kept: string[]; not_for_me: string[] };
 };
 
@@ -104,7 +134,35 @@ function emptyStore(): AffirmationsStore {
     shown: [],
     saved: [],
     rejected: [],
+    narration: null,
   };
+}
+
+function emptyNarration(dateKey: string): AffirmationNarrationMeta {
+  return {
+    dateKey,
+    status: "idle",
+    credits: 0,
+    readyAt: null,
+    soundscapeKey: null,
+    soundscapeName: null,
+    repeatFor: "until",
+  };
+}
+
+function asKind(raw: unknown): AffirmationKind | undefined {
+  if (
+    raw === "general" ||
+    raw === "value" ||
+    raw === "foundation" ||
+    raw === "area" ||
+    raw === "story" ||
+    raw === "manifesto" ||
+    raw === "block"
+  ) {
+    return raw;
+  }
+  return undefined;
 }
 
 export function localDateKey(now = new Date()): string {
@@ -152,9 +210,37 @@ function asLine(raw: unknown): AffirmationLine | null {
     kept: o.kept === true,
     removed: o.removed === true,
     keptAt: typeof o.keptAt === "string" ? o.keptAt : null,
-    ...(o.kind === "general" || o.kind === "value" || o.kind === "area" || o.kind === "block"
-      ? { kind: o.kind }
-      : {}),
+    ...(asKind(o.kind) ? { kind: asKind(o.kind) } : {}),
+  };
+}
+
+function asNarration(raw: unknown): AffirmationNarrationMeta | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.dateKey !== "string" || !o.dateKey) return null;
+  /* Narrating doesn't survive a reload — in-memory job is gone. */
+  const status = o.status === "ready" ? "ready" : "idle";
+  const repeatFor =
+    o.repeatFor === "5" || o.repeatFor === "10" || o.repeatFor === "20"
+      ? o.repeatFor
+      : "until";
+  return {
+    dateKey: o.dateKey,
+    status,
+    credits:
+      typeof o.credits === "number" && Number.isFinite(o.credits)
+        ? Math.max(0, Math.round(o.credits))
+        : 0,
+    readyAt: typeof o.readyAt === "string" ? o.readyAt : null,
+    soundscapeKey:
+      typeof o.soundscapeKey === "string" && o.soundscapeKey.trim()
+        ? o.soundscapeKey.trim()
+        : null,
+    soundscapeName:
+      typeof o.soundscapeName === "string" && o.soundscapeName.trim()
+        ? o.soundscapeName.trim()
+        : null,
+    repeatFor,
   };
 }
 
@@ -187,10 +273,15 @@ export function loadAffirmations(): AffirmationsStore {
               lines,
               regenerated: todayRaw.regenerated === true,
               generatedAt: typeof todayRaw.generatedAt === "string" ? todayRaw.generatedAt : "",
-              ...(todayRaw.mix === 2 ? { mix: 2 as const } : {}),
+              ...(todayRaw.mix === 3
+                ? { mix: 3 as const }
+                : todayRaw.mix === 2
+                  ? { mix: 2 as const }
+                  : {}),
               ...(todayRaw.mixTried === true ? { mixTried: true } : {}),
             }
           : null,
+      narration: asNarration(o.narration),
       shown: Array.isArray(o.shown)
         ? o.shown.flatMap((row) => {
             if (!row || typeof row !== "object") return [];
@@ -293,35 +384,48 @@ export function buildAffirmationContext(useHeal: boolean, store = loadAffirmatio
   const values = loadIdeateValuesStore()
     .values.map((row) => row.text.trim())
     .filter(Boolean);
+  const foundations = loadIdeateReflectionQuestionsStore()
+    .questions.map((q) => {
+      const question = q.text.trim();
+      const answer = q.answer.trim();
+      if (!question || !answer) return null;
+      return { question, answer };
+    })
+    .filter((row): row is { question: string; answer: string } => Boolean(row));
   const manifesto = loadIdeateManifestoStore().text.trim() || null;
+  const storyStore = loadManifestoStoryStore();
+  const activeStory =
+    (storyStore.activeVersionId
+      ? storyStore.versions.find((v) => v.id === storyStore.activeVersionId)
+      : null) ??
+    storyStore.versions.find((v) => v.thirdPersonText.trim()) ??
+    null;
+  const storyRaw =
+    activeStory?.thirdPersonText.trim() ||
+    draftPlainText(storyStore.draft).trim() ||
+    "";
+  const story = storyRaw ? storyRaw.slice(0, 1200) : null;
   const heal = loadHealStore();
   const working = useHeal
     ? heal.items
         .filter((item) => item.status !== "at_peace")
         .map((item) => {
-          const bad = currentView(heal, item.id, "bad")?.text.trim() || null;
-          const good = currentView(heal, item.id, "good")?.text.trim() || null;
-          const doubt =
-            item.type === "pattern" ||
-            item.type === "recurring_thought" ||
-            item.type === "belief" ||
-            item.type === "fear"
-              ? item.title.trim() || item.aboutText.trim() || null
-              : null;
+          const good = currentView(heal, item.id, "good")?.text.trim() || "";
+          if (!good) return null;
           return {
             name: item.title.trim() || "Heal",
-            bad_day: bad,
-            good_day: good,
-            doubt,
+            towards: good,
           };
         })
-        .filter((row) => row.bad_day || row.good_day || row.doubt)
+        .filter((row): row is { name: string; towards: string } => Boolean(row))
     : [];
   const recentShown = store.shown.filter((row) => withinDays(row.dateKey, today, 14)).map((row) => row.text);
   return {
     dreams,
     values,
+    foundations,
     manifesto,
+    story,
     working_through: working,
     recent: {
       shown: recentShown,
@@ -331,23 +435,51 @@ export function buildAffirmationContext(useHeal: boolean, store = loadAffirmatio
   };
 }
 
-export function hasAffirmationContext(ctx = buildAffirmationContext(true)): boolean {
-  return Boolean(ctx.manifesto || ctx.values.length || ctx.dreams.length);
+/** True when something personal is available (for “for now” copy). */
+export function hasPersonalizedAffirmationContext(
+  ctx = buildAffirmationContext(true),
+): boolean {
+  return Boolean(
+    ctx.manifesto ||
+      ctx.story ||
+      ctx.values.length ||
+      ctx.foundations.length ||
+      ctx.dreams.length,
+  );
 }
 
-const VALUE_COUNT = 2;
-const AREA_COUNT = 4;
+/**
+ * Affirmations always generate — with nothing filled in they are general.
+ * Was: required manifesto / values / dreams (consciously-manifest-getting-started).
+ */
+export function hasAffirmationContext(
+  _ctx = buildAffirmationContext(true),
+): boolean {
+  void _ctx;
+  return true;
+}
 
-/** One of the day's eleven slots, chosen here; the model writes the line. */
+const VALUE_COUNT = 4;
+const FOUNDATION_COUNT = 4;
+const AREA_COUNT = 10;
+const STORY_COUNT = 3;
+const MANIFESTO_COUNT = 2;
+const BLOCK_COUNT = 4;
+const GENERAL_COUNT = 6;
+
+/** One of the day's thirty-three slots, chosen here; the model writes the line. */
 export type AffirmationSlot = {
   slot: number;
   kind: AffirmationKind;
   /** Chip shown on the line; null for general lines. */
   tag: string | null;
   value?: string;
+  foundation?: { question: string; answer: string };
   area?: { name: string; dream: string; moment: string; goal: string | null };
   angle?: "identity" | "practice";
-  block?: { source: "life_area" | "heal"; name: string; text: string; good_day?: string | null };
+  storyExcerpt?: string;
+  manifestoLine?: string;
+  block?: { source: "life_area" | "heal"; name: string; towards: string };
 };
 
 /**
@@ -391,25 +523,37 @@ function dayNumber(dateKey: string): number {
   return Number.isFinite(ms) ? Math.floor(ms / 86_400_000) : 0;
 }
 
-/** Indices for the day's four area lines: at most two per area, rotating so every area shows within a week. */
-function areaPicks(count: number, day: number): number[] {
-  if (count <= 0) return [];
-  if (count === 1) return [0, 0];
-  if (count === 2) return [0, 1, 0, 1];
-  if (count === 3) {
-    const s = day % 3;
-    return [s, (s + 1) % 3, (s + 2) % 3, s];
+/** Indices for the day's area lines: at most two per area, rotating across days. */
+function areaPicks(count: number, day: number, want: number): number[] {
+  if (count <= 0 || want <= 0) return [];
+  if (count === 1) return Array.from({ length: Math.min(want, 2) }, () => 0);
+  const out: number[] = [];
+  const seen = new Map<number, number>();
+  let i = 0;
+  while (out.length < want) {
+    const index = (day * want + i) % count;
+    const nth = (seen.get(index) ?? 0) + 1;
+    if (nth <= 2) {
+      seen.set(index, nth);
+      out.push(index);
+    }
+    i += 1;
+    if (i > want * count * 2) break;
   }
-  return Array.from({ length: AREA_COUNT }, (_, i) => (day * AREA_COUNT + i) % count);
+  return out;
 }
 
+type MixKind = Exclude<AffirmationKind, "general">;
+
 /** Next kind: the one with most left, never the same kind twice running when avoidable. */
-function interleave(groups: Record<"area" | "value" | "block", AffirmationSlot[]>): AffirmationSlot[] {
-  const queues = { area: [...groups.area], value: [...groups.value], block: [...groups.block] };
+function interleave(groups: Partial<Record<MixKind, AffirmationSlot[]>>): AffirmationSlot[] {
+  const queues = Object.fromEntries(
+    (Object.keys(groups) as MixKind[]).map((k) => [k, [...(groups[k] ?? [])]]),
+  ) as Record<MixKind, AffirmationSlot[]>;
   const out: AffirmationSlot[] = [];
   let prev: AffirmationKind | null = null;
   for (;;) {
-    const kinds = (Object.keys(queues) as (keyof typeof queues)[])
+    const kinds = (Object.keys(queues) as MixKind[])
       .filter((k) => queues[k].length)
       .sort((a, b) => queues[b].length - queues[a].length);
     if (!kinds.length) break;
@@ -420,17 +564,25 @@ function interleave(groups: Record<"area" | "value" | "block", AffirmationSlot[]
   return out;
 }
 
+function pickIndices(count: number, want: number, day: number): number[] {
+  if (count <= 0 || want <= 0) return [];
+  if (count === 1) return Array.from({ length: Math.min(want, count) }, () => 0);
+  const out: number[] = [];
+  for (let i = 0; i < want; i++) out.push((day * want + i) % count);
+  return out;
+}
+
 /**
- * The day's eleven: 4 general, 2 values, 4 life areas (max 2 per area), 1 block.
- * Shortfalls become general lines. General first, kinds mixed through the day.
+ * The day's thirty-three: general, values, foundations, life areas, story,
+ * manifesto, and Heal-positive blocks. Shortfalls become general lines.
  */
 export function planAffirmationDay(ctx: AffirmationContext, dateKey: string): AffirmationSlot[] {
   const day = dayNumber(dateKey);
   const slot = (s: Omit<AffirmationSlot, "slot">): AffirmationSlot => ({ slot: 0, ...s });
 
   const areaSeen = new Map<number, number>();
-  const area = areaPicks(ctx.dreams.length, day).map((index) => {
-    const d = ctx.dreams[index];
+  const area = areaPicks(ctx.dreams.length, day, AREA_COUNT).map((index) => {
+    const d = ctx.dreams[index]!;
     const nth = (areaSeen.get(index) ?? 0) + 1;
     areaSeen.set(index, nth);
     return slot({
@@ -441,41 +593,69 @@ export function planAffirmationDay(ctx: AffirmationContext, dateKey: string): Af
     });
   });
 
-  const values = ctx.values;
-  const valueIdx =
-    values.length >= VALUE_COUNT
-      ? [(day * VALUE_COUNT) % values.length, (day * VALUE_COUNT + 1) % values.length]
-      : values.length === 1
-        ? [0]
-        : [];
-  const value = valueIdx.map((i) => slot({ kind: "value", tag: values[i], value: values[i] }));
+  const value = pickIndices(ctx.values.length, VALUE_COUNT, day).map((i) => {
+    const text = ctx.values[i]!;
+    return slot({ kind: "value", tag: text, value: text });
+  });
+
+  const foundation = pickIndices(ctx.foundations.length, FOUNDATION_COUNT, day).map((i) => {
+    const row = ctx.foundations[i]!;
+    const tag = row.question.length > 28 ? `${row.question.slice(0, 26)}…` : row.question;
+    return slot({ kind: "foundation", tag, foundation: row });
+  });
+
+  const storyExcerpt = ctx.story;
+  const story = storyExcerpt
+    ? Array.from({ length: STORY_COUNT }, () =>
+        slot({ kind: "story", tag: "Story", storyExcerpt }),
+      )
+    : [];
+
+  const manifestoLine = ctx.manifesto;
+  const manifesto = manifestoLine
+    ? Array.from({ length: MANIFESTO_COUNT }, () =>
+        slot({ kind: "manifesto", tag: "Manifesto", manifestoLine }),
+      )
+    : [];
 
   const blocks: NonNullable<AffirmationSlot["block"]>[] = [
-    ...ctx.dreams
-      .filter((d) => d.obstacle)
-      .map((d) => ({ source: "life_area" as const, name: d.name, text: d.obstacle! })),
     ...ctx.working_through.map((item) => ({
       source: "heal" as const,
       name: item.name,
-      text: item.bad_day || item.doubt || item.name,
-      good_day: item.good_day,
+      towards: item.towards,
     })),
+    /* Life-area obstacles: only when we can pass a positive destination via the
+       area's dream/moment (never the obstacle text itself). */
+    ...ctx.dreams
+      .filter((d) => d.obstacle && (d.dream || d.moment || d.goal))
+      .map((d) => ({
+        source: "life_area" as const,
+        name: d.name,
+        towards: d.moment || d.dream || d.goal || d.name,
+      })),
   ];
-  const pickedBlock = blocks.length ? blocks[day % blocks.length] : null;
-  const block = pickedBlock
-    ? [
-        slot({
-          kind: "block",
-          tag: pickedBlock.source === "heal" ? "Heal" : pickedBlock.name,
-          block: pickedBlock,
-        }),
-      ]
-    : [];
+  const block = pickIndices(blocks.length, BLOCK_COUNT, day).map((i) => {
+    const picked = blocks[i]!;
+    return slot({
+      kind: "block",
+      tag: picked.source === "heal" ? "Heal" : picked.name,
+      block: picked,
+    });
+  });
 
-  const personal = interleave({ area, value, block });
-  const generalCount = LINE_COUNT - personal.length;
+  const personal = interleave({
+    area,
+    value,
+    foundation,
+    story,
+    manifesto,
+    block,
+  });
+  const generalWant = Math.max(GENERAL_COUNT, LINE_COUNT - personal.length);
   const generalAt = new Set(
-    Array.from({ length: generalCount }, (_, i) => Math.round((i * LINE_COUNT) / generalCount)),
+    Array.from({ length: Math.min(generalWant, LINE_COUNT) }, (_, i) =>
+      Math.round((i * (LINE_COUNT - 1)) / Math.max(1, generalWant - 1)),
+    ),
   );
   const out: AffirmationSlot[] = [];
   for (let i = 0; i < LINE_COUNT; i++) {
@@ -583,6 +763,8 @@ async function requestMixLines(
   const plan = {
     slots: slots.map(({ tag: _tag, ...rest }) => rest),
     manifesto: ctx.manifesto,
+    story: ctx.story,
+    foundations: ctx.foundations,
     recent: ctx.recent,
   };
   const res = await medimadeFetch(`${base}/affirmations/generate`, {
@@ -616,7 +798,6 @@ function rememberShown(store: AffirmationsStore, day: AffirmationDay): Affirmati
 
 async function writeToday(store: AffirmationsStore, regenerated: boolean): Promise<AffirmationsStore> {
   const ctx = buildAffirmationContext(store.useHeal, store);
-  if (!hasAffirmationContext(ctx)) return store;
   const dateKey = localDateKey();
   const slots = planAffirmationDay(ctx, dateKey);
   const raw = await requestMixLines(slots, ctx);
@@ -627,9 +808,16 @@ async function writeToday(store: AffirmationsStore, regenerated: boolean): Promi
     lines,
     regenerated,
     generatedAt: new Date().toISOString(),
-    mix: 2,
+    mix: 3,
   };
-  const next = rememberShown(store, day);
+  const next = rememberShown(
+    {
+      ...store,
+      /* New lines need a fresh Narrate — yesterday's audio is not kept. */
+      narration: emptyNarration(dateKey),
+    },
+    day,
+  );
   persist(next);
   return next;
 }
@@ -658,11 +846,11 @@ function pauseIfStale(store: AffirmationsStore): AffirmationsStore {
 }
 
 /**
- * Today's set from before the balanced mix, untouched by the user (nothing saved
- * or dismissed today; a kept line swapped in by the app doesn't count).
+ * Today's set from before the current balanced mix, untouched by the user
+ * (nothing saved or dismissed today; a kept line swapped in by the app doesn't count).
  */
 function canRewriteIntoMix(day: AffirmationDay): boolean {
-  if (day.mix === 2 || day.mixTried) return false;
+  if (day.mix === 3 || day.mixTried) return false;
   return !day.lines.some(
     (line) => line.removed || (line.kept && (!line.keptAt || line.keptAt >= day.generatedAt)),
   );
@@ -694,11 +882,6 @@ export async function ensureTodayAffirmations(): Promise<AffirmationsStore> {
   }
   if (store.settledOn === today) return store;
   if (!contextIsReady()) return store;
-  if (!hasAffirmationContext(buildAffirmationContext(store.useHeal, store))) {
-    const settled = { ...store, settledOn: today };
-    persist(settled);
-    return settled;
-  }
   if (inflight) return inflight;
   inflight = writeToday({ ...store, today: null, settledOn: today }, false).finally(() => {
     inflight = null;
@@ -846,6 +1029,40 @@ export function visibleAffirmationLines(store = loadAffirmations()): Affirmation
   const today = localDateKey();
   if (!store.today || store.today.dateKey !== today) return [];
   return store.today.lines;
+}
+
+export function todayNarration(store = loadAffirmations()): AffirmationNarrationMeta {
+  const today = localDateKey();
+  if (store.narration?.dateKey === today) return store.narration;
+  return emptyNarration(today);
+}
+
+export function patchAffirmationNarration(
+  patch: Partial<AffirmationNarrationMeta>,
+): AffirmationNarrationMeta {
+  const store = loadAffirmations();
+  const today = localDateKey();
+  const base =
+    store.narration?.dateKey === today ? store.narration : emptyNarration(today);
+  const next: AffirmationNarrationMeta = {
+    ...base,
+    ...patch,
+    dateKey: today,
+  };
+  persist({ ...store, narration: next });
+  return next;
+}
+
+export function estimateAffirmationNarrationCredits(texts: string[]): number {
+  const chars = texts
+    .map((t) => t.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" ")
+    .length;
+  if (!chars) return 0;
+  /* Same chars-per-credit as Standard (Speechify) meditation voice. */
+  const CHARS_PER_CREDIT = 1800;
+  return Math.max(1, Math.ceil(chars / CHARS_PER_CREDIT));
 }
 
 export const AFFIRMATIONS_CREATE_KEY = "mm_affirmations_create_v1";

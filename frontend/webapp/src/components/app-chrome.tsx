@@ -5,6 +5,8 @@ import { usePathname } from "@/lib/spa-nav";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AppTopBar } from "@/components/app-top-bar";
 import { AppMobileTabBar } from "@/components/app-mobile-tab-bar";
+import { AppOfflineBar } from "@/components/app-offline-bar";
+import { AppOfflineRouteGuard } from "@/components/app-offline-route-guard";
 import { AppPrimaryTabsProvider } from "@/components/app-primary-tabs";
 import { AppToastHost } from "@/components/app-toast";
 import { AssistantChatFab } from "@/components/assistant-chat-fab";
@@ -15,6 +17,7 @@ import {
   saveAppSidebarCollapsed,
 } from "@/lib/app-nav";
 import { hydrateGuestDeviceSeedIfNeeded } from "@/lib/guest-device-seed-hydrate";
+import { installAppOnlineListeners } from "@/lib/app-online";
 // Was: DemoGuestBanner — guest strip under the header.
 import { installJournalSyncBootHooks } from "@/lib/journal-sync";
 
@@ -43,6 +46,7 @@ export function AppChrome({ children }: Props) {
   }, []);
 
   useEffect(() => {
+    installAppOnlineListeners();
     installJournalSyncBootHooks();
   }, []);
 
@@ -120,6 +124,8 @@ export function AppChrome({ children }: Props) {
           <MainShell layout="app">{children}</MainShell>
         </div>
         <AppMobileTabBar />
+        <AppOfflineBar />
+        <AppOfflineRouteGuard />
         {/* Mobile floating chat commented out — Chat is a bottom-tab now
             (consciously-focus-into-manifest-chat-coach). Desktop FAB panel stays. */}
         <div className="hidden md:contents">

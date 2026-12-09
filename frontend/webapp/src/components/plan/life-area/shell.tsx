@@ -279,8 +279,9 @@ export function LifeAreaShell({
     journalCount,
   ]);
 
-  return (
-    <RaiseSideFrame className="min-h-[100dvh] bg-background pb-28 sm:pb-10">
+    return (
+    // Was: pb-28 for tab clearance — MainShell in-flow spacer owns that now.
+    <RaiseSideFrame className="min-h-[100dvh] bg-background pb-4 sm:pb-10">
       <LifeAreaHeroChrome
         dream={dream}
         onPatch={onPatch}
