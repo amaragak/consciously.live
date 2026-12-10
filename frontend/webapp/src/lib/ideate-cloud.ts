@@ -121,6 +121,10 @@ import {
   applyHomePinsStore,
   homePinsSnapshot,
 } from "@/lib/home-pins";
+import {
+  applyManifestPinsStore,
+  manifestPinsSnapshot,
+} from "@/lib/manifest-pins";
 
 export type { IdeateCloudBundle };
 
@@ -366,6 +370,10 @@ function stripVisionForCloud(
       ? { imageStyle: board.imageStyle }
       : {}),
     ...(board.boardGrouped ? { boardGrouped: true } : {}),
+    ...(board.defaultHeroSeeded ? { defaultHeroSeeded: true } : {}),
+    ...(typeof board.howYouLook === "string" && board.howYouLook.trim()
+      ? { howYouLook: board.howYouLook.trim().slice(0, 300) }
+      : {}),
     extraReferences: (board.extraReferences ?? [])
       .map(cloudExtraReference)
       .filter((r): r is VisionExtraReference => Boolean(r))
@@ -440,6 +448,7 @@ export function buildIdeateLocalSnapshot(): IdeateCloudBundle {
     manifesto: loadIdeateManifestoStore(),
     story: loadManifestoStoryStore(),
     homePins: homePinsSnapshot(),
+    manifestPins: manifestPinsSnapshot(),
   };
 }
 
@@ -480,6 +489,7 @@ function stripBundleForCloud(bundle: IdeateCloudBundle): IdeateCloudBundle {
       normalizeManifestoStoryStore(bundle.story) ?? emptyManifestoStoryStore(),
     ),
     homePins: bundle.homePins ?? { v: 1, pins: [] },
+    manifestPins: bundle.manifestPins ?? { v: 1, pins: [] },
   };
 }
 
@@ -547,6 +557,7 @@ const BUNDLE_SECTIONS = [
   "manifesto",
   "story",
   "homePins",
+  "manifestPins",
 ] as const;
 
 /** Three-way latest-change-wins merge of whole Manifest bundles. */
@@ -690,6 +701,9 @@ export function applyIdeateCloudBundle(
     if (bundle.homePins != null) {
       applyHomePinsStore(bundle.homePins);
     }
+    if (bundle.manifestPins != null) {
+      applyManifestPinsStore(bundle.manifestPins);
+    }
   });
   if (typeof bundle.updatedAt === "string") localEditedAt = bundle.updatedAt;
   memoryReady = true;
@@ -718,6 +732,7 @@ function emptyBundle(updatedAt: string): IdeateCloudBundle {
     manifesto: { v: 1, text: "", updatedAt },
     story: emptyManifestoStoryStore(),
     homePins: { v: 1, pins: [] },
+    manifestPins: { v: 1, pins: [] },
   };
 }
 

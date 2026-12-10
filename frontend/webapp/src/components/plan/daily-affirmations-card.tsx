@@ -143,7 +143,7 @@ export function DashboardAffirmationsCard() {
         <Headphones className="h-4 w-4" aria-hidden />
       </button>
       <Link
-        href="/manifest?affirmations=open"
+        href="/manifest/affirmations"
         onClick={() => noteAffirmationEngagement()}
         className="shrink-0 text-[13px] font-semibold text-muted"
       >

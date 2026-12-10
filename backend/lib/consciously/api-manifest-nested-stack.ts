@@ -35,6 +35,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
 
     const { httpApi } = props;
     const googleAiApiKeySecret = props.config.googleAiApiKey;
+    const openAiApiKeySecret = props.config.openAiApiKey;
     const claudeApiKeySecret = props.config.claudeApiKey;
     const speechifyApiKeySecret = props.config.speechifyApiKey;
     const authJwtSecret = props.config.authJwtSecret;
@@ -67,6 +68,7 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
     mediaBucket.grantReadWrite(role);
     authJwtSecret.grantRead(role);
     googleAiApiKeySecret.grantRead(role);
+    openAiApiKeySecret.grantRead(role);
     claudeApiKeySecret.grantRead(role);
     speechifyApiKeySecret.grantRead(role);
     algoliaSecret.grantRead(role);
@@ -78,12 +80,13 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         entry: path.join(__dirname, "../../lambdas/vision-generate.ts"),
         handler: "handler",
         runtime: lambda.Runtime.NODEJS_20_X,
-        // Photoreal + face retouch (+ provider retries) — was 180s.
-        timeout: cdk.Duration.seconds(240),
+        // GPT Image + Gemini fallback retries — was 240s Gemini-only.
+        timeout: cdk.Duration.seconds(300),
         memorySize: 1024,
         role,
         environment: {
           GOOGLE_AI_SECRET_ARN: googleAiApiKeySecret.secretArn,
+          OPENAI_SECRET_ARN: openAiApiKeySecret.secretArn,
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
           MEDIA_BUCKET_NAME: mediaBucket.bucketName,
@@ -91,7 +94,8 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
           AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
           USERS_TABLE_NAME: usersTable.tableName,
           IDEATE_TABLE_NAME: ideateTable.tableName,
-          VISION_IMAGE_MODEL: "gemini-3-pro-image",
+          // Was: VISION_IMAGE_MODEL: "gemini-3-pro-image" (Gemini primary).
+          // Primary is now gpt-image-2.5-flare in vision-board-image-gen.ts.
         },
       },
     );

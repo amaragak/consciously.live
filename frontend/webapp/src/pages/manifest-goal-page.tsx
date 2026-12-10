@@ -19,6 +19,7 @@ const MANIFEST_RESERVED = new Set([
   "insights",
   "words",
   "questions",
+  "say-positively",
   "goal",
   "my",
 ]);

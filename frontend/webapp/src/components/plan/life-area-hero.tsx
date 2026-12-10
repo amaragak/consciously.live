@@ -17,7 +17,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Sparkles } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLifeAreaHeroChrome } from "@/hooks/use-life-area-hero-chrome";
 import { LifeAreaHeroColourEditButtons } from "@/components/plan/life-area-hero-colour-edit";
 import {
@@ -26,9 +27,13 @@ import {
 } from "@/components/plan/life-area-page-tabs";
 import { LifeAreaColorPicker } from "@/components/plan/life-area-color-picker";
 import { LifeAreaIconPicker } from "@/components/plan/life-area-icon-picker";
+/* Was: activeOverviewGoal — Goal block in hero (consciously-manifest-positive-moment-goals).
 import { activeOverviewGoal } from "@/components/plan/life-area/kit";
-import { PlanLifeAreaVisionSections } from "@/components/plan/plan-life-area-reflect-sections";
 import { lifeAreaTrackerItemHref } from "@/lib/entity-href";
+import { newGoalHref } from "@/lib/life-area-summary";
+import { loadIdeateStore } from "@/lib/plan-ideate-store";
+*/
+import { PlanLifeAreaVisionSections } from "@/components/plan/plan-life-area-reflect-sections";
 import {
   healItemHeroBase,
   healItemHeroGradient,
@@ -38,15 +43,19 @@ import {
   type LifeAreaColorId,
 } from "@/lib/ideate-life-area-colors";
 import {
+  boardVisionItems,
+  loadIdeateVisionBoardStore,
+} from "@/lib/ideate-vision-board";
+import {
   isLifeAreaIconId,
   type LifeAreaIconId,
 } from "@/lib/life-area-icons";
 import { loadHealStore, pruneObstacleLinks, saveHealStore } from "@/lib/heal-store";
 import { HEAL_SETUP_GOLD } from "@/lib/heal-setup-kinds";
-import { newGoalHref } from "@/lib/life-area-summary";
 import { suggestObstacleLabels } from "@/lib/obstacle-labels";
 import type { PlanDream } from "@/lib/plan-dreams";
-import { loadIdeateStore } from "@/lib/plan-ideate-store";
+import { visionPicturesForLifeArea } from "@/lib/story-slideshow";
+import { useIdeateCloud } from "@/components/plan/ideate-cloud-provider";
 
 /** Reference `--band`: the slim strip of colour left under the top bar. */
 const BAND_PX = 8;
@@ -88,6 +97,7 @@ export function LifeAreaHeroChrome<T extends string>({
   const [search] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const [heroH, setHeroH] = useState(320);
+  const { revision } = useIdeateCloud();
 
   const obstacleWhenOpened = useRef("");
   const labelsTouched = useRef(false);
@@ -98,11 +108,29 @@ export function LifeAreaHeroChrome<T extends string>({
   const heroGradient = healItemHeroGradient(dream.colorId);
   useLifeAreaHeroChrome(anchorRef, heroBase);
 
+  /* Was: Goal from activeOverviewGoal (consciously-manifest-positive-moment-goals).
   const store = loadIdeateStore();
   const progress = activeOverviewGoal(store, dream);
   const goalTitle = progress?.goal?.title?.trim() || "";
+  */
   const dreamText = dream.dreamText.trim() || dream.firstThought.trim();
+  const moment = dream.visionText.trim();
   const name = dream.title.trim() || "Untitled";
+  const momentHasPicture =
+    visionPicturesForLifeArea(
+      dream.id,
+      boardVisionItems(loadIdeateVisionBoardStore().items),
+    ).length > 0;
+  void revision;
+
+  function createMomentPictureHref() {
+    const q = new URLSearchParams();
+    q.set("create", "1");
+    q.set("auto", "1");
+    q.set("area", dream.id);
+    if (moment) q.set("prompt", moment.slice(0, 500));
+    return `/manifest/vision-board?${q.toString()}`;
+  }
 
   /* Pack: --cap = safe-area + floating top bar + ~2px. */
   const cssVars = {
@@ -128,7 +156,7 @@ export function LifeAreaHeroChrome<T extends string>({
     const ro = new ResizeObserver(measure);
     ro.observe(hero);
     return () => ro.disconnect();
-  }, [isOverview, dream.id, dreamText, goalTitle, name, dream.colorId]);
+  }, [isOverview, dream.id, dreamText, moment, name, dream.colorId]);
 
   /* Was: IntersectionObserver row fades under the top bar
      (consciously-headers-name-in-topbar). Dropped — hero just scrolls away. */
@@ -231,43 +259,41 @@ export function LifeAreaHeroChrome<T extends string>({
             </span>
           </p>
 
-          <div
-            className="mx-4 h-px bg-[rgb(246_241_231_/_0.18)] sm:mx-6 md:mx-8"
-            aria-hidden
-          />
+          {/* Was: Goal block (consciously-manifest-positive-moment-goals → THE MOMENT).
+          <div className={`${padX} pb-[18px] pt-3`}>… Goal / Set one …</div>
+          */}
 
-          <div className={`${padX} pb-[18px] pt-3`}>
-            <div className="mx-auto w-full max-w-6xl">
-              <p
-                className="text-[11px] font-semibold uppercase tracking-[1.4px]"
-                style={{ color: "rgba(232,201,138,0.85)" }}
-              >
-                Goal
-              </p>
-              {goalTitle ? (
-                <button
-                  type="button"
-                  className="mt-0.5 cursor-pointer text-left text-[15px] font-semibold text-[#F6F1E7]"
-                  onClick={() => {
-                    if (!progress) return;
-                    navigate(lifeAreaTrackerItemHref(dream, progress.goal));
-                  }}
-                >
-                  {goalTitle}
-                </button>
-              ) : (
-                <p className="mt-0.5 text-[15px] text-[rgb(246_241_231_/_0.82)]">
-                  No goal yet ·{" "}
-                  <Link
-                    to={newGoalHref(dream.id)}
-                    className="font-semibold text-[#C8A46A]"
+          {moment ? (
+            <>
+              <div
+                className="mx-4 h-px bg-[rgb(246_241_231_/_0.18)] sm:mx-6 md:mx-8"
+                aria-hidden
+              />
+              <div className={`${padX} pb-[18px] pt-3`}>
+                <div className="mx-auto w-full max-w-6xl">
+                  <p
+                    className="text-[11px] font-semibold uppercase tracking-[1.4px]"
+                    style={{ color: "rgba(232,201,138,0.85)" }}
                   >
-                    Set one
-                  </Link>
-                </p>
-              )}
-            </div>
-          </div>
+                    The moment
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[15px] leading-[1.45] text-[rgb(246_241_231_/_0.9)]">
+                    {moment}
+                  </p>
+                  {!momentHasPicture ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(createMomentPictureHref())}
+                      className="mt-2.5 inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-full border border-[rgb(246_241_231_/_0.25)] bg-[rgb(246_241_231_/_0.12)] px-3 text-[13px] font-semibold text-[#F6F1E7]"
+                    >
+                      <Sparkles className="size-3.5" strokeWidth={2} aria-hidden />
+                      Picture this moment
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </>
+          ) : null}
 
           {/* Was: stuck sentinel (data-life-area-stuck-sentinel) for the name shrink. */}
         </header>

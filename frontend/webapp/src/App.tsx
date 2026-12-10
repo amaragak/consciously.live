@@ -57,6 +57,10 @@ import { ManifestInsightsPage } from "./pages/manifest-insights-page";
 import { ManifestQuestionsPage } from "./pages/manifest-questions-page";
 import { ManifestTrackerPage } from "./pages/manifest-tracker-page";
 import { ManifestVisionBoardPage } from "./pages/manifest-vision-board-page";
+import { ManifestFoundationsPage } from "./pages/manifest-foundations-page";
+import { ManifestAffirmationsPage } from "./pages/manifest-affirmations-page";
+import { ManifestAffirmationsKeptPage } from "./pages/manifest-affirmations-kept-page";
+import { ManifestSayPositivelyPage } from "./pages/manifest-say-positively-page";
 import { ManifestWordsPage } from "./pages/manifest-words-page";
 import { JournalOverviewPage } from "./pages/journal-overview-page";
 import { JournalImportPage } from "./pages/journal-import-page";
@@ -179,8 +183,25 @@ export function App() {
         <Route path="manifest/focus/history" element={<FocusHistoryPage />} />
         <Route path="manifest/focus/insights" element={<FocusInsightsPage />} />
         <Route path="manifest/insights" element={<ManifestInsightsPage />} />
+        <Route
+          path="manifest/foundations"
+          element={<ManifestFoundationsPage />}
+        />
+        <Route
+          path="manifest/affirmations/kept"
+          element={<ManifestAffirmationsKeptPage />}
+        />
+        <Route
+          path="manifest/affirmations"
+          element={<ManifestAffirmationsPage />}
+        />
         <Route path="manifest/words" element={<ManifestWordsPage />} />
         <Route path="manifest/questions" element={<ManifestQuestionsPage />} />
+        {/* Before `:areaSlug` so this review page is not treated as a life area. */}
+        <Route
+          path="manifest/say-positively"
+          element={<ManifestSayPositivelyPage />}
+        />
         {/* Legacy `/manifest/my/*` */}
         <Route path="manifest/my" element={<Navigate to="/manifest" replace />} />
         <Route

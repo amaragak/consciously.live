@@ -1,54 +1,89 @@
 /**
  * Overview › The dream as a picture (consciously-life-area-overview).
+ * Empty tile: create from the moment (consciously-manifest-positive-moment-goals).
  */
 
-import { Plus } from "lucide-react";
+import { ImageIcon, Plus, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { AREA_LABEL } from "@/components/plan/life-area/kit";
+import {
+  fetchVisionPictureAllowance,
+  type VisionPictureAllowance,
+} from "@/lib/medimade-api";
 import {
   getVisionMedia,
   visionMediaToObjectUrl,
 } from "@/lib/ideate-vision-media";
 import {
+  boardVisionItems,
   loadIdeateVisionBoardStore,
-  visionItemHasImage,
   type VisionBoardItem,
 } from "@/lib/ideate-vision-board";
 import type { PlanDream } from "@/lib/plan-dreams";
 import { visionPicturesForLifeArea } from "@/lib/story-slideshow";
 import { useIdeateCloud } from "@/components/plan/ideate-cloud-provider";
 
+/** Same membership as the vision board — on-board tiles only, not library/old takes. */
 function areaPictures(dreamId: string): VisionBoardItem[] {
   return visionPicturesForLifeArea(
     dreamId,
-    loadIdeateVisionBoardStore().items.filter(visionItemHasImage),
-  ).filter((item) => (item.lifeAreaIds ?? []).includes(dreamId));
+    boardVisionItems(loadIdeateVisionBoardStore().items),
+  );
 }
 
-function createHref(dream: PlanDream, prompt?: string): string {
+function createHref(dream: PlanDream, prompt?: string, auto = false): string {
   const q = new URLSearchParams();
   q.set("create", "1");
+  if (auto) q.set("auto", "1");
   q.set("area", dream.id);
   const moment = prompt?.trim() || dream.visionText.trim();
   if (moment) q.set("prompt", moment.slice(0, 500));
   return `/manifest/vision-board?${q.toString()}`;
 }
 
+function uploadHref(dream: PlanDream): string {
+  const q = new URLSearchParams();
+  q.set("add", "1");
+  q.set("area", dream.id);
+  return `/manifest/vision-board?${q.toString()}`;
+}
+
 export function OverviewDreamPictureCard({ dream }: { dream: PlanDream }) {
-  const { revision } = useIdeateCloud();
+  const { revision, signedIn } = useIdeateCloud();
   const navigate = useNavigate();
   const [pics, setPics] = useState(() => areaPictures(dream.id));
   const [index, setIndex] = useState(0);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [full, setFull] = useState(false);
+  const [allowance, setAllowance] = useState<VisionPictureAllowance | null>(
+    null,
+  );
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setPics(areaPictures(dream.id));
     setIndex(0);
   }, [dream.id, revision]);
+
+  useEffect(() => {
+    if (pics.length > 0 || !signedIn) {
+      if (!signedIn) setAllowance(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const next = await fetchVisionPictureAllowance();
+        if (!cancelled) setAllowance(next);
+      } catch {
+        if (!cancelled) setAllowance(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pics.length, signedIn, revision]);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,39 +108,50 @@ export function OverviewDreamPictureCard({ dream }: { dream: PlanDream }) {
 
   const item = pics[index] ?? null;
   const moment = dream.visionText.trim();
+  const canCreate = allowance?.canCreate !== false;
+  const allowanceLine = !allowance
+    ? null
+    : allowance.canCreate
+      ? `Uses 1 of your ${allowance.remaining} this month`
+      : "None left this month";
 
   if (!pics.length) {
     return (
-      <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        {moment ? (
-          <>
-            <p className={AREA_LABEL}>The moment it happened</p>
-            <p className="mt-2 font-display text-[17px] italic leading-snug text-foreground">
-              “{moment}”
-            </p>
-            <Link
-              to={createHref(dream, moment)}
-              className="mt-3 inline-block text-[13px] font-semibold text-accent-link"
-            >
-              Add a picture of it ›
-            </Link>
-          </>
-        ) : (
-          <>
-            <p className="text-[15px] text-foreground">
-              See this dream as a picture.
-            </p>
-            <Link
-              to={createHref(dream)}
-              className="mt-3 inline-block text-[13px] font-semibold text-accent-link"
-            >
-              Add a picture of it ›
-            </Link>
-          </>
-        )}
+      <section className="rounded-2xl border border-border bg-card p-2.5 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
+        {/* Was: quote + “Add a picture of it ›” (consciously-manifest-positive-moment-goals). */}
+        <div className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl bg-accent-soft px-5 text-center">
+          <ImageIcon
+            className="size-[26px] text-accent-link"
+            strokeWidth={1.75}
+            aria-hidden
+          />
+          <p className="text-[16px] font-semibold leading-snug text-foreground">
+            See your moment as a picture
+          </p>
+          <button
+            type="button"
+            disabled={!canCreate || !moment}
+            onClick={() => navigate(createHref(dream, moment, true))}
+            className="inline-flex h-11 w-full max-w-[240px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-accent-button px-4 text-[15px] font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Sparkles className="size-4" strokeWidth={2} aria-hidden />
+            Create picture
+          </button>
+          {allowanceLine ? (
+            <p className="text-[12.5px] text-muted">{allowanceLine}</p>
+          ) : null}
+          <Link
+            to={uploadHref(dream)}
+            className="text-[14px] font-semibold text-accent-link"
+          >
+            Upload instead
+          </Link>
+        </div>
       </section>
     );
   }
+
+  const caption = item?.caption?.trim() || moment || "";
 
   return (
     <>
@@ -154,9 +200,9 @@ export function OverviewDreamPictureCard({ dream }: { dream: PlanDream }) {
             <Plus className="size-4" strokeWidth={2} />
           </button>
         </div>
-        {item?.caption ? (
+        {caption ? (
           <p className="mt-3 text-[15px] font-semibold text-foreground">
-            {item.caption}
+            {caption}
           </p>
         ) : null}
         {pics.length > 1 ? (

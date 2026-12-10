@@ -3,8 +3,13 @@ import { useMvpFlags } from "@/lib/mvp-flags";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconEye, IconSparkles, IconWind } from "@tabler/icons-react";
 import { ChevronRight, Plus } from "lucide-react";
+/* Was: DailyAffirmationsCard on overview (consciously-affirmations-page).
 import { DailyAffirmationsCard } from "@/components/plan/daily-affirmations-card";
+*/
+import { AffirmationsNarrateRow } from "@/components/plan/affirmations-narrate-row";
 import { ManifestNextStepRow } from "@/components/plan/manifest-next-step-row";
+import { ManifestSayPositivelyRow } from "@/components/plan/manifest-say-positively-row";
+import { SayPositivelySuggestion } from "@/components/say-positively-suggestion";
 /* Was: LifeAreaCard grid on Manifest overview (consciously-manifest-hero-order).
 import { LifeAreaCard } from "@/components/plan/life-area-card";
 */
@@ -21,7 +26,10 @@ import {
   ManifestMobileVisionBoard,
   type ManifestMobileLifeArea,
 } from "@/components/plan/manifest-mobile-overview";
+import { ManifestFoundationsRow } from "@/components/plan/manifest-foundations-row";
+/* Commented out (manifest-foundations): accordion replaced by Foundations row.
 import { ManifestMobileFoundations } from "@/components/plan/manifest-mobile-foundations";
+*/
 import { ManifestoFoundations } from "@/components/plan/manifesto-foundations";
 import { SelectChevron } from "@/components/select-chevron";
 import { ManifestoHeroBento } from "@/components/plan/manifesto-hero-bento";
@@ -101,7 +109,6 @@ import {
   resolveManifestStoryCardModel,
 } from "@/components/plan/manifest-overview-story-card";
 import {
-  goalSummaryForLifeArea,
   lastActivityMs,
   lifeAreaActivityMeta,
   lifeAreaHref,
@@ -112,6 +119,12 @@ import {
   doingItemsForLifeArea,
   trackerChooseHref,
 } from "@/lib/life-area-doing";
+import {
+  ensureTracker,
+  goalsForAreaTracker,
+  itemsForArea,
+  rollup,
+} from "@/lib/tracker-items";
 import { queueTrackerFocus } from "@/lib/focus-ideate-link";
 /* Create meditation removed from overview life-area cards.
 import { startLifeAreaMeditation } from "@/lib/life-area-card-actions";
@@ -126,6 +139,13 @@ import {
   loadStoredManifesto,
   saveIdeateManifestoManual,
 } from "@/lib/ideate-manifesto";
+import {
+  applySayPositivelySuggestion,
+  checkSayPositively,
+  dismissSayPositivelyFinding,
+  runInitialSayPositivelyScan,
+  type SayPositivelyFinding,
+} from "@/lib/say-positively";
 function lifeAreaSnippet(d: PlanDream): string | null {
   const raw = (d.dreamText || d.firstThought || d.visionText || "").trim();
   if (!raw) return null;
@@ -167,6 +187,8 @@ export function PlanHomeClient() {
   const [manifestoLoading, setManifestoLoading] = useState(false);
   const [editingManifesto, setEditingManifesto] = useState(false);
   const [manifestoDraft, setManifestoDraft] = useState("");
+  const [positiveSuggestion, setPositiveSuggestion] =
+    useState<SayPositivelyFinding | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDream, setNewDream] = useState("");
@@ -178,6 +200,7 @@ export function PlanHomeClient() {
     () => peekLibraryMeditationsCache() ?? [],
   );
   const manifestoReqRef = useRef(0);
+  const positiveCheckReqRef = useRef(0);
 
   const refresh = useCallback(() => {
     setDreams(loadPlanDreamsStore().dreams);
@@ -432,6 +455,27 @@ export function PlanHomeClient() {
     if (text) setManifesto(text);
     setEditingManifesto(false);
     setManifestoDraft("");
+    setPositiveSuggestion(null);
+    if (text) {
+      const request = ++positiveCheckReqRef.current;
+      void checkSayPositively([
+        {
+          sourceKey: "manifesto",
+          kind: "manifesto",
+          sourceId: "manifesto",
+          text,
+          eyebrow: "MANIFESTO",
+        },
+      ])
+        .then((findings) => {
+          if (positiveCheckReqRef.current === request) {
+            setPositiveSuggestion(findings[0] ?? null);
+          }
+        })
+        .catch(() => {
+          /* Saving is never blocked by the optional wording check. */
+        });
+    }
   }
 
   async function onAddImageFile(file: File | null) {
@@ -539,6 +583,13 @@ export function PlanHomeClient() {
   const statement = manifesto.trim();
 
   useEffect(() => {
+    if (firstLoad || (sessionActive && !cloudReady)) return;
+    void runInitialSayPositivelyScan().catch(() => {
+      /* Try again on a later Manifest open if the one-shot check was offline. */
+    });
+  }, [cloudReady, firstLoad, sessionActive]);
+
+  useEffect(() => {
     if (firstLoad) return;
     void maybeSeedManifestoMountainPicture({
       manifestoText: manifesto,
@@ -555,19 +606,24 @@ export function PlanHomeClient() {
   const guidesForSection = publishedManifestGuides.slice(0, 4);
 
   const mobileLifeAreas: ManifestMobileLifeArea[] = orderedDreams.map((d) => {
-    const goal = goalSummaryForLifeArea(ideateStore, d.id);
-    const doing = doingItemsForLifeArea(ideateStore, d.id);
+    const tracked = ensureTracker(ideateStore);
+    const areaItems = itemsForArea(tracked, d.id);
+    const firstGoal =
+      goalsForAreaTracker(tracked, d.id).find((item) => item.status !== "done") ??
+      null;
+    const doing = doingItemsForLifeArea(tracked, d.id);
     const topDoing = doing[0] ?? null;
+    const goalStats = firstGoal ? rollup(areaItems, firstGoal.id) : null;
     return {
       dream: d,
       href: lifeAreaHref(d.id),
       snippet: lifeAreaSnippet(d),
       activity: lifeAreaActivityMeta(lastActivityMs(ideateStore, d)),
-      goal: goal
+      goal: firstGoal
         ? {
-            title: goal.subtask.title,
-            done: goal.done,
-            total: goal.total,
+            title: firstGoal.title,
+            done: goalStats?.doneLeaves ?? 0,
+            total: goalStats?.leaves ?? 0,
             doing: topDoing
               ? {
                   title: topDoing.title,
@@ -640,13 +696,42 @@ export function PlanHomeClient() {
           onBeginWrite={beginWriteManifesto}
           onCancelEdit={cancelEditManifesto}
           onSaveEdit={saveEditManifesto}
+          positiveSuggestion={
+            positiveSuggestion ? (
+              <SayPositivelySuggestion
+                finding={positiveSuggestion}
+                tone="dark"
+                onUse={() => {
+                  if (applySayPositivelySuggestion(positiveSuggestion)) {
+                    setManifesto(positiveSuggestion.suggestion);
+                  }
+                  setPositiveSuggestion(null);
+                }}
+                onKeep={() => {
+                  dismissSayPositivelyFinding(positiveSuggestion);
+                  setPositiveSuggestion(null);
+                }}
+              />
+            ) : null
+          }
           storyModel={storyCardModel}
         />
         {/* One full-width cream sheet under the hero through Foundations.
             Was: Affirmations outside a short cream strip while scroll-root navy
-            still showed through. */}
-        <div className="relative z-[1] w-full bg-background pb-[calc(var(--app-mobile-tab-h,5.5rem)+1.5rem)]">
+            still showed through.
+            Was: pb-[tab-bar+1.5rem] here — left a dead gap before Guides
+            (Guides is outside this sheet; tab clearance lives on Guides / end). */}
+        <div
+          className={`relative z-[1] w-full bg-background ${
+            !firstLoad && guidesForSection.length > 0
+              ? "pb-4"
+              : "pb-[calc(var(--app-mobile-tab-h,5.5rem)+1.5rem)]"
+          }`}
+        >
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4">
+            {!firstLoad ? (
+              <ManifestSayPositivelyRow />
+            ) : null}
             {!firstLoad ? (
               <div data-dash-reveal>
                 <ManifestNextStepRow
@@ -659,8 +744,10 @@ export function PlanHomeClient() {
               </div>
             ) : null}
             {!firstLoad ? (
-              <div data-dash-reveal className="-mx-4">
-                <DailyAffirmationsCard />
+              <div data-dash-reveal>
+                {/* Was: full DailyAffirmationsCard list on overview
+                    (consciously-affirmations-page → one-row card). */}
+                <AffirmationsNarrateRow />
               </div>
             ) : (
               <div className="mm-skeleton h-[68px] rounded-2xl" aria-hidden />
@@ -759,13 +846,22 @@ export function PlanHomeClient() {
               (consciously-affirmations-narrate-v3 → under hero, above vision board). */}
           {!firstLoad ? (
             <div data-dash-reveal className="mt-4">
-              <ManifestMobileFoundations
+              <ManifestFoundationsRow
                 values={values}
                 quotes={quotes}
                 questions={questions}
-                onValues={persistValues}
-                onQuestions={persistQuestions}
               />
+              {/*
+                Commented out (manifest-foundations): Values / Words / Questions
+                accordion. Replaced by ManifestFoundationsRow → /manifest/foundations.
+                <ManifestMobileFoundations
+                  values={values}
+                  quotes={quotes}
+                  questions={questions}
+                  onValues={persistValues}
+                  onQuestions={persistQuestions}
+                />
+              */}
             </div>
           ) : null}
         </div>
@@ -787,6 +883,24 @@ export function PlanHomeClient() {
         onBeginWrite={beginWriteManifesto}
         onCancelEdit={cancelEditManifesto}
         onSaveEdit={saveEditManifesto}
+        positiveSuggestion={
+          positiveSuggestion ? (
+            <SayPositivelySuggestion
+              finding={positiveSuggestion}
+              tone="dark"
+              onUse={() => {
+                if (applySayPositivelySuggestion(positiveSuggestion)) {
+                  setManifesto(positiveSuggestion.suggestion);
+                }
+                setPositiveSuggestion(null);
+              }}
+              onKeep={() => {
+                dismissSayPositivelyFinding(positiveSuggestion);
+                setPositiveSuggestion(null);
+              }}
+            />
+          ) : null
+        }
         onAddImage={() => addImageInputRef.current?.click()}
         addBusy={addImageBusy}
         addError={addImageError}
@@ -974,6 +1088,9 @@ export function PlanHomeClient() {
       ) : null}
 
       {wide && !firstLoad ? (
+        <ManifestSayPositivelyRow className="mx-auto max-w-6xl px-4 pt-6 sm:px-6" />
+      ) : null}
+      {wide && !firstLoad ? (
         <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
           <ManifestNextStepRow
             onAddLifeArea={
@@ -984,7 +1101,13 @@ export function PlanHomeClient() {
           />
         </div>
       ) : null}
-      {wide && !firstLoad ? <DailyAffirmationsCard /> : null}
+      {/* Was: <DailyAffirmationsCard /> on wide overview
+          (consciously-affirmations-page → one-row card). */}
+      {wide && !firstLoad ? (
+        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+          <AffirmationsNarrateRow />
+        </div>
+      ) : null}
 
       {wide && !firstLoad ? (
         <div data-dash-reveal>
@@ -1003,7 +1126,7 @@ export function PlanHomeClient() {
       {!firstLoad && guidesForSection.length > 0 ? (
         <section
           data-dash-reveal
-          className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 pb-12 pt-6 sm:gap-5 sm:px-6 sm:pt-10"
+          className="mx-auto flex max-w-6xl flex-col gap-2.5 px-4 pb-[calc(var(--app-mobile-tab-h,5.5rem)+1.5rem)] pt-6 sm:gap-5 sm:px-6 sm:pb-12 sm:pt-10"
           aria-labelledby="manifesto-guides-heading"
         >
           {/* Desktop: large serif title + subline. Mobile: small caps + All pill. */}

@@ -105,6 +105,7 @@ export function VisionBoardAreas({
   onNewTake,
   onVersions,
   onCaption,
+  onRetryPending,
 }: {
   items: VisionBoardItem[];
   tileUrls: Record<string, string>;
@@ -127,6 +128,7 @@ export function VisionBoardAreas({
   onDropImage: (itemId: string, areaId: string | null, index: number) => void;
   onMoveArea: (areaId: string, direction: -1 | 1) => void;
   onApplyCrop: (item: VisionBoardItem, crop: VisionCrop | null) => void;
+  onRetryPending?: (tileId: string) => void;
   onMeasure: (item: VisionBoardItem, width: number, height: number) => void;
   onNewTake: (item: VisionBoardItem) => void;
   onVersions: (item: VisionBoardItem) => void;
@@ -213,6 +215,7 @@ export function VisionBoardAreas({
       setDragId(null);
       setDropAt(null);
     },
+    onRetryPending,
   };
 
   return (
@@ -269,38 +272,24 @@ export function VisionBoardAreas({
             </button>
           )}
 
+          {/* Was: separate "View full screen" card (consciously-vision-board-default-picture
+              → full screen icon in the floating bar). Style switcher still parked.
           {hasCreated ? (
-            <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
-              {/* TEMP: illustration-first — style switcher + help parked.
-              <VisionBoardStyleSwitcher value={imageStyle} onChange={onStyle} />
-              <p className="mt-2 text-[12.5px] text-foreground/80">{STYLE_HELP}</p>
-              */}
-              {progress && progress.total > 0 ? (
-                <p className="mt-2 text-xs font-semibold text-accent-link">
-                  {progress.style === "illustrated" ? "Illustrating" : "Making"}{" "}
-                  {progress.done} of {progress.total}
-                  {progress.style === "illustrated" ? "…" : " photorealistic…"}
-                </p>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setFull(true)}
-                className="mt-3 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-semibold"
-              >
-                <Maximize2 className="size-3.5" />
-                View full screen
-              </button>
+            <div className="…">
+              <VisionBoardStyleSwitcher … />
+              <button onClick={() => setFull(true)}>View full screen</button>
             </div>
           ) : hasPictures ? (
-            <div className="rounded-[20px] border border-border bg-card px-5 py-4 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
-              <button
-                type="button"
-                onClick={() => setFull(true)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-[13px] font-semibold"
-              >
-                <Maximize2 className="size-3.5" />
-                View full screen
-              </button>
+            <div>…View full screen…</div>
+          ) : null}
+          */}
+          {hasCreated && progress && progress.total > 0 ? (
+            <div className="rounded-[20px] border border-border bg-card px-5 py-3 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-6">
+              <p className="text-xs font-semibold text-accent-link">
+                {progress.style === "illustrated" ? "Illustrating" : "Making"}{" "}
+                {progress.done} of {progress.total}
+                {progress.style === "illustrated" ? "…" : " photorealistic…"}
+              </p>
             </div>
           ) : null}
 
@@ -323,7 +312,7 @@ export function VisionBoardAreas({
                 pending={pendingFor(null)}
                 areaIndex={-1}
                 areaCount={0}
-                headingMode="count-only"
+                headingMode="general"
                 {...sectionProps}
               />
             </div>
@@ -374,22 +363,32 @@ export function VisionBoardAreas({
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
-                className={`accent-fill-gradient inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent ${
-                  hasPictures ? "flex-1" : "w-full"
+                className={`accent-fill-gradient inline-flex h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-accent ${
+                  hasPictures ? "min-w-0 flex-1" : "w-full"
                 }`}
               >
                 <Plus className="size-4" strokeWidth={2} />
                 Add image
               </button>
               {hasPictures ? (
-                <button
-                  type="button"
-                  onClick={() => setArrange(true)}
-                  className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold"
-                >
-                  <GripVertical className="size-4" />
-                  Arrange
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setArrange(true)}
+                    className="inline-flex h-[46px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground"
+                  >
+                    <GripVertical className="size-4" />
+                    Arrange
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="View full screen"
+                    onClick={() => setFull(true)}
+                    className="inline-flex size-[46px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground"
+                  >
+                    <Maximize2 className="size-[18px]" aria-hidden />
+                  </button>
+                </>
               ) : null}
             </>
           )}
@@ -481,6 +480,7 @@ function AreaSection({
   onDragEnd,
   onOver,
   onDrop,
+  onRetryPending,
 }: {
   area: VisionBoardArea | null;
   items: VisionBoardItem[];
@@ -494,13 +494,14 @@ function AreaSection({
   dropAt: { areaId: string | null; index: number } | null;
   freshId: string | null;
   redrawing: string[];
-  headingMode?: "eyebrow" | "count-only";
+  headingMode?: "eyebrow" | "general" | "count-only";
   onMoveArea: (areaId: string, direction: -1 | 1) => void;
   onOpenMenu: (id: string | null) => void;
   onFavourite: (item: VisionBoardItem) => void;
   onCrop: (id: string) => void;
   onRemove: (item: VisionBoardItem) => void;
   onNewTake: (item: VisionBoardItem) => void;
+  onRetryPending?: (tileId: string) => void;
   onVersions: (item: VisionBoardItem) => void;
   onCaption: (item: VisionBoardItem) => void;
   onMeasure: (item: VisionBoardItem, width: number, height: number) => void;
@@ -567,9 +568,19 @@ function AreaSection({
           </div>
           {/* Was: vision text under the life-area heading on the board. */}
         </div>
+      ) : headingMode === "general" ? (
+        <div className="mb-3 w-full shrink-0">
+          {/* Same eyebrow style as life areas; no chevron / link (consciously-vision-board-general-card). */}
+          <p className="text-[12px] font-bold uppercase tracking-[1.6px] text-accent-link">
+            General
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {totalCount === 1 ? "1 image" : `${totalCount} images`}
+          </p>
+        </div>
       ) : (
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs text-muted">
+          <p className="text-[13px] text-muted">
             {totalCount === 1 ? "1 image" : `${totalCount} images`}
           </p>
         </div>
@@ -582,7 +593,15 @@ function AreaSection({
           <div className="grid grid-cols-2 gap-2">
             {showBar && dropAt?.index === 0 ? <DropBar /> : null}
             {pending.map((tile) => (
-              <VisionBoardLoadingTile key={tile.id} phase={tile.phase} />
+              <VisionBoardLoadingTile
+                key={tile.id}
+                phase={tile.phase}
+                onRetry={
+                  tile.phase === "failed" && onRetryPending
+                    ? () => onRetryPending(tile.id)
+                    : undefined
+                }
+              />
             ))}
             {items.map((item, index) => (
               <BoardTile
@@ -928,6 +947,7 @@ function FullScreen({
     useLibraryPlayer();
   const item = order[index] ?? null;
   const area = item ? lifeAreas.find((entry) => entry.id === visionAreaId(item)) : undefined;
+  const areaLabel = area?.title ?? (item ? "General" : undefined);
   const meditation = latestAreaMeditation(meditations, area?.id);
   const meditationPlaying =
     Boolean(meditation) &&
@@ -1063,7 +1083,7 @@ function FullScreen({
           })}
         </div>
         <div className="flex flex-col gap-2 bg-[#121C30] px-[18px] pb-4 pt-[18px] md:hidden">
-          <SlideWords area={area?.title} count={count} dream={dream} caption={item.caption} mobile />
+          <SlideWords area={areaLabel} count={count} dream={dream} caption={item.caption} mobile />
           <div className="mt-auto flex items-center justify-between gap-3">
             {/* TEMP: illustration-first — style switcher parked. */}
             <span className="min-w-0 flex-1" />
@@ -1092,7 +1112,7 @@ function FullScreen({
         </div>
         <div className="hidden min-h-40 items-center gap-7 border-t border-white/[0.08] bg-[#121C30] px-7 py-[22px] md:flex">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <SlideWords area={area?.title} count={count} dream={dream} caption={item.caption} />
+            <SlideWords area={areaLabel} count={count} dream={dream} caption={item.caption} />
             {/* TEMP: illustration-first — style switcher parked.
             {visionItemIsCreated(item) ? (
               <VisionBoardStyleSwitcher
@@ -1192,7 +1212,7 @@ function SlideWords({
   return (
     <>
       <p className={`font-bold uppercase text-accent ${mobile ? "text-[11px] tracking-[1.4px]" : "text-xs tracking-[1.5px]"}`}>
-        {area || "Vision"}
+        {area || "General"}
         <span className="font-medium normal-case tracking-normal text-[#F6F1E7]/45"> · {count}</span>
       </p>
       {dream ? (
@@ -1276,16 +1296,23 @@ function Round({ icon, label, onClick }: { icon: ReactNode; label: string; onCli
   );
 }
 
+/** Same membership as the board grid: General (unattached) first, then each life area. */
 function slideshowOrder(board: VisionBoardItem[], areas: VisionBoardArea[]): VisionBoardItem[] {
-  const rank = new Map(areas.map((area, index) => [area.id, index]));
-  return board.slice().sort((a, b) => {
+  const areaIds = new Set(areas.map((area) => area.id));
+  const byBoard = (a: VisionBoardItem, b: VisionBoardItem) => {
     const fav = Number(Boolean(b.favourite)) - Number(Boolean(a.favourite));
     if (fav) return fav;
-    const left = rank.get(visionAreaId(a) ?? "") ?? 999;
-    const right = rank.get(visionAreaId(b) ?? "") ?? 999;
-    if (left !== right) return left - right;
     return (a.boardOrder ?? 0) - (b.boardOrder ?? 0);
-  });
+  };
+  const isGeneral = (item: VisionBoardItem) => {
+    const id = visionAreaId(item);
+    return !id || !areaIds.has(id);
+  };
+  const general = board.filter(isGeneral).sort(byBoard);
+  const byArea = areas.flatMap((area) =>
+    board.filter((item) => visionAreaId(item) === area.id).sort(byBoard),
+  );
+  return [...general, ...byArea];
 }
 
 function CaptionDialog({

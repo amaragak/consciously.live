@@ -63,7 +63,18 @@ type IdeateCloudBundle = {
   quotes?: unknown;
   manifesto?: unknown;
   story?: unknown;
+  homePins?: unknown;
+  manifestPins?: unknown;
 };
+
+function stripPinStore(raw: unknown, max: number): unknown {
+  if (!raw || typeof raw !== "object") return { v: 1, pins: [] };
+  const o = raw as Record<string, unknown>;
+  const list = Array.isArray(o.pins)
+    ? o.pins.filter((p) => p && typeof p === "object").slice(0, max)
+    : [];
+  return { v: 1, pins: list };
+}
 
 function isBundle(x: unknown): x is IdeateCloudBundle {
   if (!x || typeof x !== "object") return false;
@@ -195,6 +206,9 @@ function stripDemoVision(vision: unknown): unknown {
       : {}),
     ...(o.boardGrouped === true ? { boardGrouped: true } : {}),
     ...(o.defaultHeroSeeded === true ? { defaultHeroSeeded: true } : {}),
+    ...(typeof o.howYouLook === "string" && o.howYouLook.trim()
+      ? { howYouLook: o.howYouLook.trim().slice(0, 300) }
+      : {}),
   };
 }
 
@@ -211,7 +225,27 @@ function stripDemoQuestions(qs: unknown): unknown {
   return { v: 1, questions: questions.slice(0, 50) };
 }
 
-function stripValues(values: unknown): unknown {
+/** Soft add cap (consciously-manifest-foundations). Grandfathered lists may be larger. */
+const VALUE_ADD_CAP = 10;
+const VALUE_STORAGE_CEILING = 40;
+
+function countStoredValues(values: unknown): number {
+  if (!values || typeof values !== "object") return 0;
+  const o = values as Record<string, unknown>;
+  if (!Array.isArray(o.values)) return 0;
+  return o.values.filter((v) => {
+    if (!v || typeof v !== "object") return false;
+    const r = v as { id?: unknown; text?: unknown };
+    return (
+      typeof r.id === "string" &&
+      typeof r.text === "string" &&
+      !r.id.startsWith("demo-val-") &&
+      r.text.trim().length > 0
+    );
+  }).length;
+}
+
+function stripValues(values: unknown, existingValues?: unknown): unknown {
   if (!values || typeof values !== "object") return { v: 1, values: [] };
   const o = values as Record<string, unknown>;
   const list = Array.isArray(o.values)
@@ -223,7 +257,12 @@ function stripValues(values: unknown): unknown {
         return r.text.trim().length > 0;
       })
     : [];
-  return { v: 1, values: list.slice(0, 40) };
+  const prev = countStoredValues(existingValues);
+  const maxAllowed = Math.min(
+    VALUE_STORAGE_CEILING,
+    Math.max(VALUE_ADD_CAP, prev),
+  );
+  return { v: 1, values: list.slice(0, maxAllowed) };
 }
 
 function stripRegrets(regrets: unknown): unknown {
@@ -485,6 +524,8 @@ export async function handler(
       updatedAt: new Date().toISOString(),
     };
     let existingStory: unknown = null;
+    let existingHomePins: unknown = { v: 1, pins: [] };
+    let existingManifestPins: unknown = { v: 1, pins: [] };
     /** Demo guests keep seed metadata on the same STORE row — must survive PUT. */
     let existingGuestDeviceSeed: unknown = undefined;
     try {
@@ -513,12 +554,16 @@ export async function handler(
           quotes?: unknown;
           manifesto?: unknown;
           story?: unknown;
+          homePins?: unknown;
+          manifestPins?: unknown;
         };
         if ("values" in es) existingValues = es.values;
         if ("regrets" in es) existingRegrets = es.regrets;
         if ("quotes" in es) existingQuotes = es.quotes;
         if ("manifesto" in es) existingManifesto = es.manifesto;
         if ("story" in es) existingStory = es.story;
+        if ("homePins" in es) existingHomePins = es.homePins;
+        if ("manifestPins" in es) existingManifestPins = es.manifestPins;
       }
     } catch {
       /* fall through */
@@ -534,7 +579,10 @@ export async function handler(
       visionBoard: stripDemoVision(o.visionBoard),
       reflectionQuestions: stripDemoQuestions(o.reflectionQuestions),
       // Older clients omit fields — keep whatever is already stored.
-      values: "values" in o ? stripValues(o.values) : stripValues(existingValues),
+      values:
+        "values" in o
+          ? stripValues(o.values, existingValues)
+          : stripValues(existingValues, existingValues),
       regrets:
         "regrets" in o ? stripRegrets(o.regrets) : stripRegrets(existingRegrets),
       quotes:
@@ -544,6 +592,14 @@ export async function handler(
           ? stripManifesto(o.manifesto)
           : stripManifesto(existingManifesto),
       story: "story" in o ? stripStory(o.story) : stripStory(existingStory),
+      homePins:
+        "homePins" in o
+          ? stripPinStore(o.homePins, 3)
+          : stripPinStore(existingHomePins, 3),
+      manifestPins:
+        "manifestPins" in o
+          ? stripPinStore(o.manifestPins, 2)
+          : stripPinStore(existingManifestPins, 2),
     };
 
     // Never let an empty PUT overwrite a non-empty account.

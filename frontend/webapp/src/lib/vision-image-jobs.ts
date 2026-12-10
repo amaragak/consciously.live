@@ -5,6 +5,7 @@ import {
   showStylePicture,
   stampActiveStyle,
   upsertVisionBoardItem,
+  visionHowYouLook,
   visionImageStyleOf,
   visionItemHasImage,
   type VisionBoardItem,
@@ -359,6 +360,7 @@ export async function redrawVisionItem(
       });
       mimeType = prepared.mimeType;
     }
+    const howYouLook = visionHowYouLook(loadIdeateVisionBoardStore());
     const result = await generateVisionBoardScene({
       prompt,
       polishPrompt: false,
@@ -366,6 +368,7 @@ export async function redrawVisionItem(
       ...(skip ? { skipLikeness: true } : {}),
       ...(!skip && referenceKey ? { referenceKey, mimeType } : {}),
       ...(!skip && referenceBase64 ? { referenceBase64, mimeType } : {}),
+      ...(!skip && howYouLook ? { howYouLook } : {}),
     });
     const next = await storeGenerated(item, result, style);
     const current = loadIdeateVisionBoardStore();
@@ -511,6 +514,7 @@ async function generateStylePicture(
   if (style === "illustrated" && !basis) {
     throw new Error("Upload a photo of yourself first.");
   }
+  const howYouLook = visionHowYouLook(loadIdeateVisionBoardStore());
   const result = await generateVisionBoardScene({
     prompt,
     polishPrompt: false,
@@ -518,6 +522,7 @@ async function generateStylePicture(
     ...(skip ? { skipLikeness: true } : {}),
     ...(!skip && referenceKey ? { referenceKey, mimeType } : {}),
     ...(!skip && referenceBase64 ? { referenceBase64, mimeType } : {}),
+    ...(!skip && howYouLook ? { howYouLook } : {}),
     ...(sceneKey ? { sceneKey } : {}),
     ...(sceneBase64 ? { sceneBase64, sceneMimeType } : {}),
   });

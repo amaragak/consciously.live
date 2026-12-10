@@ -1,6 +1,7 @@
 /**
- * Vision board scene generation via Gemini "Nano Banana Pro" image models.
- * Uses a self-reference photo (+ optional supporting refs) + text prompt.
+ * Vision board scene generation.
+ * Primary: OpenAI gpt-image-2.5-flare; fallback: Gemini gemini-3-pro-image
+ * (consciously-vision-board-gpt-image).
  */
 
 import type {
@@ -21,7 +22,6 @@ import { optionalUserJson } from "./_shared/consciously-auth-http";
 import { CLAUDE_HAIKU_45_MODEL_ID, withClaudeThinkingOff } from "./_shared/anthropic-pricing";
 import {
   ILLUSTRATION_STYLE_PREPROMPT,
-  withIllustrationStyle,
 } from "./_shared/illustration-style";
 import { getUserPrivilegesByEmail } from "./_shared/consciously-users";
 import {
@@ -29,6 +29,11 @@ import {
   getVisionAllowance,
   refundVisionPicture,
 } from "./_shared/vision-picture-allowance";
+import {
+  buildVisionBoardImagePrompt,
+  generateVisionBoardImage,
+  type VisionRefImage,
+} from "./_shared/vision-board-image-gen";
 
 /**
  * Create costs one Nano Banana image call (illustrated-only).
@@ -57,8 +62,8 @@ const VISION_GENERATE_HELP_ERROR = [
   "• A specific, everyday scene description",
 ].join("\n");
 
-/** Default = Nano Banana Pro (Gemini 3 Pro Image). Override with VISION_IMAGE_MODEL. */
-const DEFAULT_MODEL = "gemini-3-pro-image";
+// Was: Nano Banana Pro primary + gemini-3.1-flash-image fallback.
+// Now: gpt-image-2.5-flare → gemini-3-pro-image (consciously-vision-board-gpt-image).
 const MAX_REF_BYTES = 6 * 1024 * 1024;
 const MAX_PROMPT_CHARS = 2000;
 const MAX_CHANGE_CHARS = 800;
@@ -117,9 +122,7 @@ async function getClaudeApiKey(): Promise<string> {
   return cachedClaudeKey;
 }
 
-function modelId(): string {
-  return process.env.VISION_IMAGE_MODEL?.trim() || DEFAULT_MODEL;
-}
+// Was: modelId() / imageModelCandidates() for Gemini-only order.
 
 type ExtraRefInput = {
   description: string;
@@ -755,15 +758,16 @@ export async function handler(
   // Illustrated-only (consciously-vision-board-illustrated-only): force illustration path.
   // Was: const style = body.style === "illustrated" ? "illustrated" : "realistic";
   // Was: stripPhotorealFromVisionPrompt for illustrated bridge from photoreal writer.
-  const _style = "illustrated" as const;
-  void _style;
+  const style = "illustrated" as const;
   void body.style;
   // if (style === "illustrated") {
   //   prompt = stripPhotorealFromVisionPrompt(prompt);
   // }
+  // Create without Photos of you when the description does not put the user in
+  // the picture (consciously-vision-board-create-from-life-area).
+  // Was: illustrated-only forced likeness — const skipLikeness = false; void body.skipLikeness;
   // Was: const skipLikeness = style !== "illustrated" && body.skipLikeness === true;
-  const skipLikeness = false;
-  void body.skipLikeness;
+  const skipLikeness = body.skipLikeness === true;
 
   const bucket = process.env.MEDIA_BUCKET_NAME?.trim();
   const referenceKey = skipLikeness
@@ -823,7 +827,8 @@ export async function handler(
   }
 
   const sceneOnly = Boolean(sceneB64) && !b64;
-  if (!sceneB64 && !b64) {
+  // Was: always required a Photos-of-you reference for illustrated create.
+  if (!sceneB64 && !b64 && !skipLikeness) {
     return json(400, {
       error: "Upload a reference photo of yourself before generating an illustration.",
     });
@@ -863,7 +868,9 @@ export async function handler(
     }
   }
 
-  const moreSelves = await loadRefInputs(additionalSelvesIn, bucket, userId);
+  const moreSelves = skipLikeness
+    ? []
+    : await loadRefInputs(additionalSelvesIn, bucket, userId);
   const loadedExtras: Array<{ description: string; b64: string; mime: string }> =
     [];
   for (const extra of extrasIn) {
@@ -897,71 +904,42 @@ export async function handler(
     });
   }
 
-  let apiKey: string;
-  try {
-    apiKey = await getGoogleAiApiKey();
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "Secret lookup failed";
-    return json(500, {
-      error:
-        "Vision image generation is not configured (set medimade/GOOGLE_AI_API_KEY).",
-      detail: msg,
-    });
-  }
-
-  const model = modelId();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-  const instructionLines: string[] = [];
+  const sceneLines: string[] = [];
   if (sceneOnly) {
     // Upload → illustration (consciously-vision-board-illustrate-uploads).
-    instructionLines.push(
-      withIllustrationStyle(
-        [
-          "Redraw IMAGE 1 as a vision-board illustration. IMAGE 1 is the uploaded picture.",
-          "Keep the same scene, composition, subjects and colours as closely as possible.",
-          "Change only the style. Add no people or objects that are not already in IMAGE 1.",
-          "Output must be square (1:1).",
-          prompt.trim() ? `Notes: ${prompt}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ),
+    sceneLines.push(
+      "Redraw the attached uploaded picture in the illustration style.",
+      "Keep the same scene, composition, subjects and colours as closely as possible.",
+      "Change only the style. Add no people or objects that are not already in the upload.",
+      prompt.trim() ? `Notes: ${prompt}` : "",
+    );
+  } else if (!b64) {
+    // No Photos of you — invent people (consciously-vision-board-create-from-life-area).
+    sceneLines.push(
+      "Create one cohesive illustrated scene.",
+      "Do not base anyone on a real person or a reference photo. All people are invented characters.",
+      "Anyone who appears for “me” / “I” in the scene is an invented person — not a likeness of any real user.",
+      "Follow the Scene for who, what they are doing, clothing, setting, framing, light and mood.",
+      "Keep relationships as written (partner stays a romantic partner, not a friend).",
+      `Scene: ${prompt}`,
     );
   } else {
-    // Illustrated create from Photos of you.
     const selfCount = 1 + moreSelves.length;
-    const identity = [
+    sceneLines.push(
       selfCount > 1
-        ? `IMAGES 1–${selfCount} are Photos of you of the SAME person from different angles. Use all of them for identity.`
-        : "IMAGE 1 is a photo of the vision-board owner (Photos of you).",
-      "Draw them in this scene. They must be recognizably the same person: same gender, age range, face shape, hair, skin tone, and build.",
+        ? `Attached are ${selfCount} Photos of you of the SAME person from different angles. Use all of them for identity.`
+        : "The attached photo is Photos of you — the same person to draw in this scene.",
+      "Draw them recognizably: same gender, age range, face shape, hair, skin tone, and build.",
       "Stylise the rendering, not their identity. Do not invent a different person.",
-      "Everyone in the scene has a fully drawn face with eyes, nose and mouth — never blank or featureless faces.",
-    ];
-    instructionLines.push(
-      withIllustrationStyle(
-        [
-          "Create a single cohesive vision-board illustration. Output must be square (1:1).",
-          ...identity,
-          "Follow the Scene for who, what they are doing, clothing, setting, framing, light and mood.",
-          "Keep relationships as written (partner stays a romantic partner, not a friend).",
-          `Scene: ${prompt}`,
-        ].join("\n"),
-      ),
-      "IDENTITY (overrides any line above about faceless or generic figures): stylise the picture, not the person. Same gender and the same individual as the attached photo. Do not change them into someone else. Draw full facial features on every person.",
+      "Anyone who is not that person is an invented character and must not resemble them.",
+      "Follow the Scene for who, what they are doing, clothing, setting, framing, light and mood.",
+      "Keep relationships as written (partner stays a romantic partner, not a friend).",
+      `Scene: ${prompt}`,
+      "IDENTITY: stylise the picture, not the person. Same individual as the attached photo.",
     );
   }
-  /* Was: photoreal generate branches (retouch pack).
-  if (style === "illustrated") { ... redraw or photos path ... }
-  else if (b64) {
-    instructionLines.push( ... photoreal with retouch face cues ... );
-  } else {
-    instructionLines.push( ... photoreal without likeness ... );
-  }
-  */
   if (loadedExtras.length) {
-    instructionLines.push(
+    sceneLines.push(
       `Additional supporting reference image(s) follow (${loadedExtras.length}). Each has a description — when the scene involves that person/pet/place, match their likeness from that image. Do not invent unrelated extras.`,
       ...loadedExtras.map(
         (e, i) => `SUPPORTING REFERENCE ${i + 1}: ${e.description}`,
@@ -969,199 +947,47 @@ export async function handler(
     );
   }
 
-  type GeminiPart =
-    | { text: string }
-    | { inline_data: { mime_type: string; data: string } };
+  // How you look — only when the user is in the picture with Photos of you
+  // (consciously-vision-board-how-you-look). Never for invented people / scene-only.
+  const howYouLookRaw =
+    typeof body.howYouLook === "string" ? body.howYouLook.trim().slice(0, 300) : "";
+  const howYouLook = !sceneOnly && Boolean(b64) && howYouLookRaw ? howYouLookRaw : "";
 
-  const parts: GeminiPart[] = [{ text: instructionLines.join("\n") }];
+  const imagePrompt = buildVisionBoardImagePrompt(
+    sceneLines.filter(Boolean).join("\n"),
+    howYouLook ? { howYouLook } : undefined,
+  );
+
+  const refs: VisionRefImage[] = [];
   if (sceneOnly && sceneB64) {
-    parts.push({
-      text: "IMAGE 1 — the uploaded picture. Redraw this picture in the illustration style. Keep the same scene, composition, subjects and colours:",
-    });
-    parts.push({ inline_data: { mime_type: sceneMime, data: sceneB64 } });
+    refs.push({ b64: sceneB64, mime: sceneMime });
   } else if (b64) {
-    const selfImgs: LoadedRefImage[] = [{ b64, mime }, ...moreSelves];
-    for (let i = 0; i < selfImgs.length; i++) {
-      const img = selfImgs[i]!;
-      const n = i + 1;
-      parts.push({
-        text: `IMAGE ${n} — photo of the same person (Photos of you ${i + 1}/${selfImgs.length}). Match their gender, face, hair, skin tone, and build:`,
-      });
-      parts.push({ inline_data: { mime_type: img.mime, data: img.b64 } });
+    refs.push({ b64, mime });
+    for (const extra of moreSelves) {
+      refs.push({ b64: extra.b64, mime: extra.mime });
     }
   }
-  for (let i = 0; i < loadedExtras.length; i++) {
-    const e = loadedExtras[i]!;
-    parts.push({
-      text: `SUPPORTING REFERENCE ${i + 1} (${e.description}):`,
-    });
-    parts.push({
-      inline_data: { mime_type: e.mime, data: e.b64 },
-    });
+  for (const e of loadedExtras) {
+    refs.push({ b64: e.b64, mime: e.mime });
   }
 
-  // Caption comes from the Haiku polish call (tidied user idea). Was: captionForScene(prompt).
-
-  const generateBody = JSON.stringify({
-    contents: [{ role: "user", parts }],
-    generationConfig: {
-      responseModalities: ["TEXT", "IMAGE"],
-      // Square frame — matches consciously-vision-board-image-prompt.
-      imageConfig: {
-        aspectRatio: "1:1",
-        imageSize: "1K",
-      },
-    },
+  const generated = await generateVisionBoardImage({
+    prompt: imagePrompt,
+    refs,
+    userId,
   });
-  let upstream: Response | null = null;
-  let rawText = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    upstream = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: generateBody,
-    });
-    rawText = await upstream.text();
-    if (upstream.status === 503 || upstream.status === 429) {
-      await sleepMs(1200 * (attempt + 1));
-      continue;
-    }
-    break;
-  }
-  if (!upstream || !upstream.ok) {
-    // Pass through the provider body as-is (truncated only if enormous).
-    const forwarded = rawText.trim().slice(0, 12_000);
-    const status = upstream?.status ?? 502;
-    return json(status >= 400 ? status : 502, {
-      error: forwarded || "Image generation failed",
-      providerStatus: status,
-      providerBody: forwarded,
+  if (!generated.ok) {
+    return json(generated.status >= 400 ? generated.status : 502, {
+      error: generated.error || VISION_GENERATE_HELP_ERROR,
+      providerStatus: generated.status,
+      model: generated.model,
+      attempts: generated.attempts,
     });
   }
 
-  let outB64 = "";
-  let outMime = "image/png";
-  let providerJson: unknown = null;
-  try {
-    providerJson = JSON.parse(rawText) as unknown;
-    const data = providerJson as {
-      promptFeedback?: { blockReason?: string; block_reason?: string };
-      candidates?: Array<{
-        finishReason?: string;
-        finish_reason?: string;
-        finishMessage?: string;
-        finish_message?: string;
-        content?: {
-          parts?: Array<{
-            text?: string;
-            inlineData?: { mimeType?: string; data?: string };
-            inline_data?: { mime_type?: string; data?: string };
-          }>;
-        };
-      }>;
-    };
-    const candidate = data.candidates?.[0];
-    const outParts = candidate?.content?.parts ?? [];
-    for (const p of outParts) {
-      const inline = p.inlineData ?? p.inline_data;
-      if (inline?.data) {
-        outB64 = inline.data;
-        const mimeGuess =
-          "mimeType" in inline
-            ? inline.mimeType
-            : "mime_type" in inline
-              ? inline.mime_type
-              : undefined;
-        outMime = mimeGuess || "image/png";
-        break;
-      }
-    }
-  } catch {
-    return json(502, {
-      error: "Invalid JSON from image model",
-      providerBody: rawText.slice(0, 12_000),
-    });
-  }
-
-  if (!outB64) {
-    // Strip any huge base64 blobs for optional debug payload.
-    const redact = (value: unknown): unknown => {
-      if (Array.isArray(value)) return value.map(redact);
-      if (!value || typeof value !== "object") return value;
-      const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-        if (
-          (k === "data" || k === "imageBase64") &&
-          typeof v === "string" &&
-          v.length > 200
-        ) {
-          out[k] = `[omitted base64 ${v.length} chars]`;
-        } else {
-          out[k] = redact(v);
-        }
-      }
-      return out;
-    };
-    const data = (providerJson ?? {}) as {
-      promptFeedback?: { blockReason?: string; block_reason?: string };
-      candidates?: Array<{
-        finishReason?: string;
-        finish_reason?: string;
-        finishMessage?: string;
-        finish_message?: string;
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const blockReason = (
-      data.promptFeedback?.blockReason ??
-      data.promptFeedback?.block_reason ??
-      ""
-    )
-      .toString()
-      .trim()
-      .toUpperCase();
-    const candidate = data.candidates?.[0];
-    const finishReason = (
-      candidate?.finishReason ??
-      candidate?.finish_reason ??
-      ""
-    )
-      .toString()
-      .trim()
-      .toUpperCase();
-    const finishMessage = (
-      candidate?.finishMessage ??
-      candidate?.finish_message ??
-      ""
-    )
-      .toString()
-      .trim();
-    const modelText = (candidate?.content?.parts ?? [])
-      .map((p) => (typeof p.text === "string" ? p.text.trim() : ""))
-      .filter(Boolean)
-      .join(" ")
-      .trim();
-
-    const specific =
-      finishMessage ||
-      (modelText.length > 0 && modelText.length < 500 ? modelText : "");
-
-    // Prefer a clear provider message when one exists; otherwise generic tips
-    // (opaque blocks like blockReason "OTHER" aren't actionable for users).
-    const userError = specific || VISION_GENERATE_HELP_ERROR;
-
-    const dump = JSON.stringify(redact(providerJson), null, 2).slice(0, 12_000);
-    return json(502, {
-      error: userError,
-      providerBody: dump,
-      ...(blockReason ? { blockReason } : {}),
-      ...(finishReason ? { finishReason } : {}),
-    });
-  }
-
+  const outB64 = generated.b64;
+  const outMime = generated.mime;
+  const model = generated.model;
 
   // Was: photoreal create beauty-retouch second pass (VISION_CREATE_IMAGE_CALLS was 3 with redraw).
   // Illustrated-only: one image call — skip retouch.
@@ -1223,6 +1049,7 @@ export async function handler(
     ...(caption ? { caption } : {}),
     ...(shown.url && shown.key ? { url: shown.url, key: shown.key } : {}),
     model,
+    attempts: generated.attempts,
     ...(b64 || sceneB64 ? { referenced: true } : {}),
     imageCalls: VISION_CREATE_IMAGE_CALLS,
     ...(allowance ? { allowance } : {}),

@@ -176,3 +176,29 @@ export function quoteOfDay(quotes: readonly IdeateQuote[]): QuoteOfDay | null {
     .filter((q): q is IdeateQuote => Boolean(q));
   return { today, sequence };
 }
+
+/** Move today's pick to the next quote and keep that as today's item. */
+export function advanceQuoteOfDay(
+  quotes: readonly IdeateQuote[],
+): IdeateQuote | null {
+  const state = syncCycle(quotes);
+  if (!state || quotes.length === 0) return null;
+  const byId = new Map(quotes.map((q) => [q.id, q]));
+  if (state.remaining.length === 0) {
+    const order = pinnedThenShuffled(quotes, `${state.day}-advance`);
+    const withoutCurrent = order.filter((id) => id !== state.todayId);
+    const nextId = withoutCurrent[0] ?? state.todayId;
+    state.todayId = nextId;
+    state.shown = nextId ? [nextId] : [];
+    state.remaining = order.filter((id) => id !== nextId);
+  } else {
+    const next = state.remaining.shift() ?? state.todayId;
+    if (state.todayId && !state.shown.includes(state.todayId)) {
+      state.shown.push(state.todayId);
+    }
+    state.todayId = next;
+    if (next && !state.shown.includes(next)) state.shown.push(next);
+  }
+  writeCycle(state);
+  return byId.get(state.todayId) ?? null;
+}

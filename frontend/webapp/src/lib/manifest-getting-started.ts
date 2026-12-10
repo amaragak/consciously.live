@@ -1,16 +1,19 @@
 /**
  * Manifest overview “Next step” + quiet “for now” lines
- * (consciously-manifest-getting-started).
+ * (consciously-manifest-getting-started + consciously-manifest-foundations).
  */
 
 import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
+import { loadIdeateQuotesStore } from "@/lib/ideate-quotes";
 import { loadIdeateReflectionQuestionsStore } from "@/lib/ideate-reflection-questions";
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 
 export type ManifestNextStepId =
   | "life_area"
+  /* Commented out (manifest-foundations): values was a separate step.
   | "values"
+  */
   | "foundations"
   | "manifesto";
 
@@ -22,29 +25,81 @@ export type ManifestNextStep = {
   href: string;
 };
 
+export type ManifestFoundationPartId = "values" | "words" | "questions";
+
+export type ManifestFoundationParts = {
+  values: boolean;
+  words: boolean;
+  questions: boolean;
+};
+
 export type ManifestFilledBits = {
   lifeAreas: boolean;
   values: boolean;
+  /** At least one item in every foundations part (values, words, questions). */
   foundations: boolean;
   manifesto: boolean;
+  foundationParts: ManifestFoundationParts;
 };
 
-export function loadManifestFilledBits(): ManifestFilledBits {
-  const dreams = loadIdeateStore().dreams.filter((d) => !d.completedAt);
+export function loadManifestFoundationParts(): ManifestFoundationParts {
   const values = loadIdeateValuesStore().values.filter((v) => v.text.trim());
-  const foundations = loadIdeateReflectionQuestionsStore().questions.filter(
-    (q) => q.text.trim() && q.answer.trim(),
+  const words = loadIdeateQuotesStore().quotes.filter((q) => q.text.trim());
+  const questions = loadIdeateReflectionQuestionsStore().questions.filter((q) =>
+    q.text.trim(),
   );
-  const manifesto = Boolean(loadIdeateManifestoStore().text.trim());
   return {
-    lifeAreas: dreams.length > 0,
     values: values.length > 0,
-    foundations: foundations.length > 0,
-    manifesto,
+    words: words.length > 0,
+    questions: questions.length > 0,
   };
 }
 
-/** First incomplete setup step, or null when all four are done. */
+export function loadManifestFilledBits(): ManifestFilledBits {
+  const dreams = loadIdeateStore().dreams.filter((d) => !d.completedAt);
+  const foundationParts = loadManifestFoundationParts();
+  const foundations =
+    foundationParts.values &&
+    foundationParts.words &&
+    foundationParts.questions;
+  const manifesto = Boolean(loadIdeateManifestoStore().text.trim());
+  return {
+    lifeAreas: dreams.length > 0,
+    values: foundationParts.values,
+    foundations,
+    manifesto,
+    foundationParts,
+  };
+}
+
+const PART_LABEL: Record<ManifestFoundationPartId, string> = {
+  values: "values",
+  words: "words to keep",
+  questions: "questions",
+};
+
+const PART_ADD_TITLE: Record<ManifestFoundationPartId, string> = {
+  values: "Add your values",
+  words: "Add words to keep",
+  questions: "Add your questions",
+};
+
+function missingFoundationParts(
+  parts: ManifestFoundationParts,
+): ManifestFoundationPartId[] {
+  const out: ManifestFoundationPartId[] = [];
+  if (!parts.values) out.push("values");
+  if (!parts.words) out.push("words");
+  if (!parts.questions) out.push("questions");
+  return out;
+}
+
+function foundationsHref(firstEmpty: ManifestFoundationPartId | null): string {
+  if (!firstEmpty) return "/manifest/foundations";
+  return `/manifest/foundations#${firstEmpty}`;
+}
+
+/** First incomplete setup step, or null when life areas + foundations + manifesto are done. */
 export function manifestNextStep(
   bits = loadManifestFilledBits(),
 ): ManifestNextStep | null {
@@ -56,22 +111,43 @@ export function manifestNextStep(
       href: "/manifest?new=1",
     };
   }
-  if (!bits.values) {
-    return {
-      id: "values",
-      title: "Add your values",
-      feeds: "Shapes your story and affirmations",
-      href: "/manifest#manifest-foundations-mobile-heading",
-    };
-  }
-  if (!bits.foundations) {
+
+  /*
+   * Commented out (manifest-foundations): separate "Add your values" step.
+   * Values are part of foundations now.
+   *
+   * if (!bits.values) {
+   *   return {
+   *     id: "values",
+   *     title: "Add your values",
+   *     feeds: "Shapes your story and affirmations",
+   *     href: "/manifest#manifest-foundations-mobile-heading",
+   *   };
+   * }
+   */
+
+  const missing = missingFoundationParts(bits.foundationParts);
+  if (missing.length > 0) {
+    const filled = 3 - missing.length;
+    const first = missing[0]!;
+    if (missing.length === 1) {
+      return {
+        id: "foundations",
+        title: PART_ADD_TITLE[first],
+        feeds: "Makes your affirmations more personal",
+        href: foundationsHref(first),
+      };
+    }
     return {
       id: "foundations",
-      title: "Add your foundations",
-      feeds: "Makes your affirmations more personal",
-      href: "/manifest#manifest-foundations-mobile-heading",
+      title: "Finish your foundations",
+      feeds: `${filled} of 3 done · Add ${joinMissing(
+        missing.map((id) => PART_LABEL[id]),
+      )}`,
+      href: foundationsHref(first),
     };
   }
+
   if (!bits.manifesto) {
     return {
       id: "manifesto",
@@ -92,19 +168,22 @@ function joinMissing(parts: string[]): string {
 
 /**
  * Affirmations list banner. Null once foundations, manifesto and life areas
- * are all present. "Foundations" here means values and/or answered questions.
+ * are all present. "Foundations" here means any foundation part.
  */
 export function affirmationsForNowLine(
   bits = loadManifestFilledBits(),
 ): { text: string; href: string } | null {
-  const hasFoundationsSection = bits.values || bits.foundations;
+  const hasFoundationsSection =
+    bits.foundationParts.values ||
+    bits.foundationParts.words ||
+    bits.foundationParts.questions;
   const nothing =
     !bits.lifeAreas && !hasFoundationsSection && !bits.manifesto;
 
   const firstHref = !bits.lifeAreas
     ? "/manifest?new=1"
-    : !hasFoundationsSection
-      ? "/manifest#manifest-foundations-mobile-heading"
+    : !bits.foundations
+      ? foundationsHref(missingFoundationParts(bits.foundationParts)[0] ?? null)
       : "/manifest?write=1";
 
   if (nothing) {
@@ -115,7 +194,7 @@ export function affirmationsForNowLine(
   }
 
   const packMissing: string[] = [];
-  if (!hasFoundationsSection) packMissing.push("foundations");
+  if (!bits.foundations) packMissing.push("foundations");
   if (!bits.manifesto) packMissing.push("manifesto");
   if (!bits.lifeAreas) packMissing.push("life areas");
   if (packMissing.length === 0) return null;

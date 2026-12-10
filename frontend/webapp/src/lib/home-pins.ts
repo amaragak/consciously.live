@@ -21,12 +21,19 @@ export type HomePinKind =
   | "life_area"
   | "heal"
   | "vision_board"
-  | "journal_shortcut";
+  | "journal_shortcut"
+  /* Foundations pins (consciously-home-hero-pins) */
+  | "daily_quote"
+  | "daily_question"
+  | "values";
 
 export type HomePin =
   | { id: string; kind: "story"; pinnedAt: string }
   | { id: string; kind: "affirmations"; pinnedAt: string }
   | { id: string; kind: "vision_board"; pinnedAt: string }
+  | { id: string; kind: "daily_quote"; pinnedAt: string }
+  | { id: string; kind: "daily_question"; pinnedAt: string }
+  | { id: string; kind: "values"; pinnedAt: string }
   | {
       id: string;
       kind: "meditation";
@@ -79,7 +86,14 @@ function asPin(raw: unknown): HomePin | null {
   const pinnedAt =
     typeof o.pinnedAt === "string" ? o.pinnedAt : new Date().toISOString();
   const id = typeof o.id === "string" && o.id ? o.id : newPinId();
-  if (kind === "story" || kind === "affirmations" || kind === "vision_board") {
+  if (
+    kind === "story" ||
+    kind === "affirmations" ||
+    kind === "vision_board" ||
+    kind === "daily_quote" ||
+    kind === "daily_question" ||
+    kind === "values"
+  ) {
     return { id, kind, pinnedAt };
   }
   if (kind === "meditation") {
@@ -193,7 +207,15 @@ export function homePinsSnapshot(): HomePinsStore {
   return loadHomePinsStore();
 }
 
-export function isSingletonPinned(kind: "story" | "affirmations" | "vision_board"): boolean {
+export function isSingletonPinned(
+  kind:
+    | "story"
+    | "affirmations"
+    | "vision_board"
+    | "daily_quote"
+    | "daily_question"
+    | "values",
+): boolean {
   return loadHomePinsStore().pins.some((p) => p.kind === kind);
 }
 
@@ -245,7 +267,14 @@ export function pinHomeItem(
     id: pin.id ?? newPinId(),
     pinnedAt: pin.pinnedAt ?? new Date().toISOString(),
   } as HomePin;
-  if (nextPin.kind === "story" || nextPin.kind === "affirmations" || nextPin.kind === "vision_board") {
+  if (
+    nextPin.kind === "story" ||
+    nextPin.kind === "affirmations" ||
+    nextPin.kind === "vision_board" ||
+    nextPin.kind === "daily_quote" ||
+    nextPin.kind === "daily_question" ||
+    nextPin.kind === "values"
+  ) {
     if (store.pins.some((p) => p.kind === nextPin.kind)) {
       return { ok: false, reason: "duplicate" };
     }
@@ -316,6 +345,9 @@ export function pruneHomePins(opts: {
   dreamIds: Set<string>;
   healIds: Set<string>;
   meditationKeys?: Set<string>;
+  hasQuotes?: boolean;
+  hasQuestions?: boolean;
+  hasValues?: boolean;
 }): void {
   const store = loadHomePinsStore();
   const next = store.pins.filter((p) => {
@@ -324,6 +356,9 @@ export function pruneHomePins(opts: {
     if (p.kind === "meditation" && opts.meditationKeys) {
       return opts.meditationKeys.has(p.meditationKey);
     }
+    if (p.kind === "daily_quote") return opts.hasQuotes !== false;
+    if (p.kind === "daily_question") return opts.hasQuestions !== false;
+    if (p.kind === "values") return opts.hasValues !== false;
     return true;
   });
   if (next.length !== store.pins.length) {

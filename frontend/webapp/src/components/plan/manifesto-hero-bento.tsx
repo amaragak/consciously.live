@@ -376,6 +376,7 @@ export function ManifestoHeroBento({
   onBeginWrite,
   onCancelEdit,
   onSaveEdit,
+  positiveSuggestion,
   onAddImage,
   addBusy,
   addError,
@@ -395,6 +396,7 @@ export function ManifestoHeroBento({
   onBeginWrite: () => void;
   onCancelEdit: () => void;
   onSaveEdit: () => void;
+  positiveSuggestion?: ReactNode;
   onAddImage: () => void;
   addBusy: boolean;
   addError: string | null;
@@ -559,6 +561,7 @@ export function ManifestoHeroBento({
               Write the one sentence you want to live by.
             </p>
           )}
+          {!editing && positiveSuggestion ? positiveSuggestion : null}
           {/* Was: View as poster / Vision board CTAs inside hero. */}
           {!editing && !hasStatement && !loading ? (
             <button

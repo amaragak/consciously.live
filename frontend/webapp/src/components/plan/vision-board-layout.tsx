@@ -86,6 +86,7 @@ export function VisionBoardLayout({
   onEditPhotos,
   onOpenCreate,
   onOpenPicture,
+  onRetryPending,
 }: {
   items: VisionBoardItem[];
   imageStyle: VisionImageStyle;
@@ -113,6 +114,7 @@ export function VisionBoardLayout({
   onUseVersion: (item: VisionBoardItem, versionId: string) => void;
   freshId: string | null;
   pendingTiles: VisionBoardPendingTile[];
+  onRetryPending?: (tileId: string) => void;
   selfPreviewUrl: string | null;
   selfPreviewUrls: string[];
   hasReference: boolean;
@@ -261,6 +263,7 @@ export function VisionBoardLayout({
         onNewTake={(item) => void startTake(item)}
         onVersions={(item) => setVersionsFor(item.id)}
         onCaption={onCaption}
+        onRetryPending={onRetryPending}
       />
 
       {/* Was: create / refs sheets → Photos of you + Create image sub-pages. */}

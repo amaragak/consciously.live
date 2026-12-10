@@ -244,3 +244,18 @@ frontend/webapp/docs/design/consciously-heal-form-dictation/
 frontend/webapp/docs/design/consciously-heal-talk-it-through-chat/
 frontend/webapp/docs/design/consciously-heal-item-hero-flat/
 frontend/webapp/docs/design/consciously-heal-sliders-create-meditation/
+
+# Local vision-board GPT Image test outputs (consciously-vision-board-gpt-image)
+assets/vb-test/
+# Likeness/styling compare samples (consciously-vision-board-likeness-styling)
+assets/vb-test-2/
+# Default hero scene option compares (consciously-vision-board-hero-options)
+assets/vb-hero-test/
+# How you look prompt test (consciously-vision-board-how-you-look)
+assets/vb-test-looks/
+assets/vb-test-looks-2/
+# Local one-off VB regen zips / scripts (not for the repo)
+backend/assets/
+backend/scripts/_regen-guest-hero.ts
+backend/scripts/_regen-guest-vb*.ts
+backend/scripts/_vb-test*.ts

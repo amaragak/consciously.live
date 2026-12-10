@@ -44,6 +44,24 @@ export function clearTabScroll(pathname: string): void {
 }
 
 /**
+ * Tab landing routes that use {@link useTabScrollRestore} — keep mid-scroll when
+ * returning to the overview. Nested pages (e.g. /manifest/affirmations) should
+ * always open at the top.
+ */
+export function isTabScrollRestorePath(pathname: string): boolean {
+  const p = (pathname.split("?")[0] || "/").replace(/\/+$/, "") || "/";
+  return (
+    p === "/" ||
+    p === "/manifest" ||
+    p === "/meditate" ||
+    p === "/journal" ||
+    p === "/heal" ||
+    p === "/manifest/focus" ||
+    p === "/focus"
+  );
+}
+
+/**
  * Scroll the app shell (and nested page scrollers) to the top.
  * Call after header / nav clicks so landing pages don't stay mid-scroll.
  */

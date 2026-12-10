@@ -183,11 +183,12 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
                 : "rounded-xl bg-white/45 px-3.5 py-3"
             }`}
           >
+            {/* Was: Current goal (consciously-manifest-positive-moment-goals → Doing). */}
             <span className={PANEL_LABEL_CLASS} style={{ color: token.deep }}>
-              Current goal
+              {goal.doing ? "Doing" : "Goal"}
             </span>
             <span className="text-sm font-semibold leading-[1.35] text-foreground">
-              {goal.title.trim() || "Untitled goal"}
+              {(goal.doing?.title || goal.title).trim() || "Untitled"}
             </span>
             {goal.total > 0 ? (
               <span className="flex items-center gap-2">
@@ -269,20 +270,21 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
       ) : compact ? (
         <div className="mt-auto flex flex-col items-start gap-2">
           <span className="text-[14px]" style={{ color: token.deep }}>
-            No goal yet
+            No goals yet
           </span>
           <Link
             to={setGoalHref}
             className={`${PILL_CLASS} h-8 px-[13px] text-[13px]`}
           >
             <Plus aria-hidden className="size-[13px]" strokeWidth={2} />
-            Set one
+            New goal
           </Link>
         </div>
       ) : (
         <div className="flex flex-1 flex-col items-start gap-2 rounded-xl border-[1.5px] border-dashed border-[rgb(15_27_45_/_0.18)] bg-white/35 px-3.5 py-3">
+          {/* Was: Current goal empty panel. */}
           <span className={PANEL_LABEL_CLASS} style={{ color: token.deep }}>
-            Current goal
+            Tracker
           </span>
           <span
             className="text-[13px] leading-[1.45]"
@@ -295,7 +297,7 @@ export function LifeAreaCard(props: LifeAreaCardProps) {
             className={`${PILL_CLASS} mt-auto h-8 px-[13px] text-[13px]`}
           >
             <Plus aria-hidden className="size-[13px]" strokeWidth={2} />
-            Set a goal
+            New goal
           </Link>
         </div>
       )}

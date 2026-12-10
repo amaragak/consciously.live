@@ -644,7 +644,7 @@ function buildDemoSelfReference(): VisionSelfReference {
 
 function buildDemoVisionItems(): VisionBoardItem[] {
   const now = daysAgoIso(1, 12);
-  return [
+  const rows: Omit<VisionBoardItem, "boardOrder">[] = [
     {
       id: "demo-vb-1",
       color: "#C4A882",
@@ -700,6 +700,8 @@ function buildDemoVisionItems(): VisionBoardItem[] {
       createdAt: now,
     },
   ];
+  /* Explicit boardOrder so the mountain hero stays on-board after generated tiles. */
+  return rows.map((row, index) => ({ ...row, boardOrder: index }));
 }
 
 function buildDemoVisionBoard(): IdeateVisionBoardStoreV1 {
@@ -708,6 +710,9 @@ function buildDemoVisionBoard(): IdeateVisionBoardStoreV1 {
     items: buildDemoVisionItems(),
     selfReference: buildDemoSelfReference(),
     extraReferences: [],
+    boardGrouped: true,
+    /* Demo mountain stands in for the free default hero. */
+    defaultHeroSeeded: true,
   };
 }
 

@@ -23,7 +23,10 @@ export type IdeateValuesStoreV1 = {
 };
 
 const LS_KEY = "mm_ideate_values_v1";
-const MAX_VALUES = 40;
+/** Soft cap for adding. Accounts above this keep theirs until under. */
+export const MAX_VALUES = 10;
+/** Storage ceiling so grandfathered lists above MAX_VALUES are not wiped. */
+const STORAGE_CEILING = 40;
 const MAX_TEXT = 120;
 
 /** Signed-in session copy — never written to localStorage. */
@@ -112,7 +115,7 @@ export function loadIdeateValuesStore(): IdeateValuesStoreV1 {
       values: parsed.values
         .map(normalizeValue)
         .filter((v): v is IdeateValue => Boolean(v))
-        .slice(0, MAX_VALUES),
+        .slice(0, STORAGE_CEILING),
     };
   } catch {
     return emptyValues();
@@ -130,7 +133,7 @@ export function saveIdeateValuesStoreLocal(store: IdeateValuesStoreV1) {
     values: store.values
       .map(normalizeValue)
       .filter((v): v is IdeateValue => Boolean(v))
-      .slice(0, MAX_VALUES),
+      .slice(0, STORAGE_CEILING),
   };
   if (isSignedIn()) {
     memoryStore = structuredClone(normalized);

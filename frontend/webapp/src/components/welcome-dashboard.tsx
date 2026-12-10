@@ -626,11 +626,16 @@ export function WelcomeDashboard() {
             onPlayStory={storyPlacement ? playStory : null}
             doingSteps={doingSteps}
           />
+          <HomePinsPanel meditations={meditations} variant="hero" />
         </div>
       </OverviewHeroFullBleed>
 
       <OverviewHeroCreamSheet>
-      <HomePinsPanel meditations={meditations} />
+      {/*
+        Commented out (home-hero-pins): cream Pinned card / "+ PIN SOMETHING".
+        Pins now live in the Today navy hero above.
+        <HomePinsPanel meditations={meditations} variant="cream" />
+      */}
       <GetSetUpPanel />
       <MostlySetUpSheet />
 

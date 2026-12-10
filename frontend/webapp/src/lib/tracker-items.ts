@@ -227,14 +227,92 @@ export function ensureTracker(store: IdeateStoreV2): IdeateStoreV2 {
   const items = store.trackerItems.slice();
   for (let i = 0; i < items.length; i += 1) {
     const row = items[i]!;
+    // Top-level "project" cards are goals now (consciously-manifest-positive-moment-goals).
+    if (row.parentId == null && row.kind === "project") {
+      items[i] = { ...row, kind: "goal" };
+      changed = true;
+    }
     if (row.urlSlug) continue;
-    const next = assignTrackerUrlSlug(row, items);
-    if (next !== row) {
+    const next = assignTrackerUrlSlug(items[i]!, items);
+    if (next !== items[i]) {
       items[i] = next;
       changed = true;
     }
   }
+  // Migrate any leftover IdeateSubtask goals that aren't already top-level tracker items.
+  for (const sub of store.subtasks) {
+    const title = sub.title.trim();
+    if (!title) continue;
+    const exists = items.some(
+      (item) =>
+        item.id === sub.id ||
+        (item.lifeAreaId === sub.projectId &&
+          item.parentId == null &&
+          item.title.trim().toLowerCase() === title.toLowerCase()),
+    );
+    if (exists) continue;
+    const siblings = items.filter(
+      (item) => item.lifeAreaId === sub.projectId && item.parentId == null,
+    );
+    const minSort = siblings.reduce(
+      (min, row) => Math.min(min, Number(row.sortKey) || 1024),
+      2048,
+    );
+    const dream = store.dreams.find((d) => d.id === sub.projectId);
+    const goal: TrackerItem = {
+      id: sub.id,
+      lifeAreaId: sub.projectId,
+      parentId: null,
+      sortKey: String(minSort - 1024),
+      title: sub.title,
+      kind: "goal",
+      status: statusFromSubtask(sub.status),
+      waitingOn: null,
+      due: null,
+      plan: sub.dreamText?.trim() || null,
+      pinned: dream?.overviewGoalId === sub.id,
+      completedAt: sub.completedAt,
+      createdAt: sub.createdAt,
+      updatedAt: sub.updatedAt,
+      lastTouchedAt: sub.updatedAt,
+    };
+    items.unshift(assignTrackerUrlSlug(goal, items));
+    changed = true;
+  }
   return changed ? { ...store, trackerItems: items } : store;
+}
+
+/** Top-level tracker goals for a life area (open first, then by recency). */
+export function goalsForAreaTracker(
+  store: IdeateStoreV2,
+  lifeAreaId: string,
+): TrackerItem[] {
+  const tracked = ensureTracker(store);
+  return itemsForArea(tracked, lifeAreaId)
+    .filter((item) => item.parentId == null)
+    .sort((a, b) => {
+      const aDone = a.status === "done" ? 1 : 0;
+      const bDone = b.status === "done" ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return (
+        Date.parse(b.lastTouchedAt || b.updatedAt) -
+        Date.parse(a.lastTouchedAt || a.updatedAt)
+      );
+    });
+}
+
+/** Display line for an optional goal target (`plan` free text, else due date). */
+export function trackerTargetLine(item: TrackerItem): string {
+  const plan = item.plan?.trim();
+  if (plan) return plan;
+  if (!item.due) return "";
+  const date = new Date(item.due);
+  if (Number.isNaN(date.getTime())) return "";
+  const label = date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  return label ? `By ${label}` : "";
 }
 
 export function itemsForArea(store: IdeateStoreV2, lifeAreaId: string): TrackerItem[] {

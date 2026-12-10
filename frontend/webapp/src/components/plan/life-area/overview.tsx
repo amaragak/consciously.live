@@ -55,9 +55,11 @@ import {
   type HealItem,
 } from "@/lib/heal-store";
 import { queueTrackerFocus } from "@/lib/focus-ideate-link";
+import { newGoalHref } from "@/lib/life-area-summary";
 import {
   descendantsOf,
   ensureTracker,
+  goalsForAreaTracker,
   inFocusItem,
   itemsForArea,
   rollup,
@@ -251,10 +253,11 @@ function OverviewBlockerCard({ dream }: { dream: PlanDream }) {
 
 function OverviewTrackerSummary({ dream }: { dream: PlanDream }) {
   const tracked = ensureTracker(loadIdeateStore());
-  const areaItems = itemsForArea(tracked, dream.id);
-  const total = areaItems.length;
-  const done = areaItems.filter((item) => item.status === "done").length;
-  const doing = areaItems
+  const goals = goalsForAreaTracker(tracked, dream.id).filter(
+    (item) => item.status !== "done",
+  );
+  const shown = goals.slice(0, 2);
+  const doing = itemsForArea(tracked, dream.id)
     .filter((item) => item.status === "doing")
     .sort(
       (a, b) =>
@@ -263,22 +266,6 @@ function OverviewTrackerSummary({ dream }: { dream: PlanDream }) {
     )[0];
   const colorId = isLifeAreaColorId(dream.colorId) ? dream.colorId : "mist";
   const barColor = LIFE_AREA_COLORS[colorId].deep;
-
-  if (total === 0) {
-    return (
-      <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
-        <p className="text-[15px] text-foreground">
-          Nothing in the tracker yet{" "}
-          <Link
-            to={lifeAreaHref(dream, "tracker")}
-            className="font-semibold text-accent-link"
-          >
-            Add ›
-          </Link>
-        </p>
-      </section>
-    );
-  }
 
   return (
     <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
@@ -291,20 +278,51 @@ function OverviewTrackerSummary({ dream }: { dream: PlanDream }) {
           See all ›
         </Link>
       </div>
-      <p className="mt-2 text-[15px] text-foreground">
-        {done} of {total} done
-      </p>
-      <ProgressBar
-        done={done}
-        total={total}
-        barColor={barColor}
-        className="mt-2 !h-1"
-      />
-      {doing ? (
-        <p className="mt-2.5 text-[14px] text-foreground">
-          Doing: {doing.title || "Untitled"}
+      {shown.length === 0 ? (
+        <p className="mt-2 text-[15px] text-muted">
+          No goals yet{" "}
+          <Link
+            to={newGoalHref(dream.id)}
+            className="font-semibold text-accent-link"
+          >
+            + New goal
+          </Link>
         </p>
-      ) : null}
+      ) : (
+        <ul className="mt-2 flex flex-col">
+          {shown.map((goal, i) => {
+            const stats = rollup(itemsForArea(tracked, dream.id), goal.id);
+            return (
+              <li
+                key={goal.id}
+                className={i > 0 ? "border-t border-border pt-3 mt-3" : ""}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">
+                    {goal.title || "Untitled"}
+                  </p>
+                  <p className="shrink-0 text-[13px] text-muted">
+                    {stats.doneLeaves} of {stats.leaves}
+                  </p>
+                </div>
+                <ProgressBar
+                  done={stats.doneLeaves}
+                  total={stats.leaves}
+                  barColor={barColor}
+                  className="mt-2 !h-[5px]"
+                />
+              </li>
+            );
+          })}
+          {doing ? (
+            <li className="mt-3 border-t border-border pt-3">
+              <p className="text-[14px] text-foreground">
+                Doing: {doing.title || "Untitled"}
+              </p>
+            </li>
+          ) : null}
+        </ul>
+      )}
     </section>
   );
 }

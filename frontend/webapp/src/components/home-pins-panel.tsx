@@ -5,8 +5,12 @@
 import {
   BookOpen,
   Heart,
+  HelpCircle,
+  LayoutGrid,
+  MessageSquareQuote,
   PencilLine,
   Plus,
+  Sparkles,
   Sunrise,
   X,
 } from "lucide-react";
@@ -19,6 +23,15 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CoverImage } from "@/components/cover-image";
+import {
+  HeroPinRemoveButton,
+  HeroPinSomethingButton,
+  HeroPinsDivider,
+  HeroPinsHeader,
+  HeroQuestionPin,
+  HeroQuotePin,
+  HeroValuesPin,
+} from "@/components/hero-foundation-pin-views";
 import { AffirmationsNarrateRow } from "@/components/plan/affirmations-narrate-row";
 import { SelectChevron } from "@/components/select-chevron";
 import { useLibraryPlayer } from "@/components/library-player-provider";
@@ -58,6 +71,9 @@ import {
 } from "@/lib/ideate-vision-board";
 import { isDemoIdeateDream } from "@/lib/ideate-demo-seed";
 import { subscribeIdeateCloud } from "@/lib/ideate-cloud";
+import { loadIdeateQuotesStore } from "@/lib/ideate-quotes";
+import { loadIdeateReflectionQuestionsStore } from "@/lib/ideate-reflection-questions";
+import { loadIdeateValuesStore } from "@/lib/ideate-values";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { doingItemsForLifeArea } from "@/lib/life-area-doing";
 import {
@@ -68,8 +84,17 @@ import {
 import { draftIsEmpty, loadManifestoStoryStore } from "@/lib/manifesto-story";
 import type { LibraryMeditationItem } from "@/lib/medimade-api";
 import type { PlanDream } from "@/lib/plan-dreams";
+import {
+  foundationsHrefForPending,
+  writePendingFoundationPin,
+} from "@/lib/pending-foundation-pin";
+import {
+  advanceQuestionOfDay,
+  questionOfDay,
+} from "@/lib/question-rotation";
+import { advanceQuoteOfDay, quoteOfDay } from "@/lib/quote-rotation";
 import { useNavigate } from "react-router-dom";
-import { Link } from "@/lib/spa-nav";
+import { Link, useRouter } from "@/lib/spa-nav";
 import type { JournalWritingType } from "@/lib/journal-storage";
 
 type PickerStep =
@@ -136,13 +161,18 @@ function journalMeta(type: JournalWritingType): {
 
 export function HomePinsPanel({
   meditations,
+  variant = "hero",
 }: {
   meditations: LibraryMeditationItem[];
+  /** hero = inside Today navy (home-hero-pins). cream kept for comment-out legacy. */
+  variant?: "hero" | "cream";
 }) {
   const pins = useHomePins();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [ideateTick, setIdeateTick] = useState(0);
+  const [fadeIds, setFadeIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     return subscribeIdeateCloud(() => setIdeateTick((n) => n + 1));
@@ -160,13 +190,114 @@ export function HomePinsPanel({
     return activeHealItems(loadHealStore());
   }, [ideateTick]);
 
+  const quotes = useMemo(() => {
+    void ideateTick;
+    return loadIdeateQuotesStore().quotes.filter((q) => q.text.trim());
+  }, [ideateTick]);
+  const questions = useMemo(() => {
+    void ideateTick;
+    return loadIdeateReflectionQuestionsStore().questions.filter((q) =>
+      q.text.trim(),
+    );
+  }, [ideateTick]);
+  const values = useMemo(() => {
+    void ideateTick;
+    return loadIdeateValuesStore().values.filter((v) => v.text.trim());
+  }, [ideateTick]);
+
   useEffect(() => {
     pruneHomePins({
       dreamIds: new Set(dreams.map((d) => d.id)),
       healIds: new Set(healItems.map((h) => h.id)),
+      hasQuotes: quotes.length > 0,
+      hasQuestions: questions.length > 0,
+      hasValues: values.length > 0,
     });
-  }, [dreams, healItems]);
+  }, [dreams, healItems, quotes, questions, values]);
 
+  useEffect(() => {
+    if (pins.length === 0) setEditing(false);
+  }, [pins.length]);
+
+  function flash(pinId: string) {
+    setFadeIds((prev) => new Set(prev).add(pinId));
+    window.setTimeout(() => {
+      setFadeIds((prev) => {
+        const next = new Set(prev);
+        next.delete(pinId);
+        return next;
+      });
+      setIdeateTick((n) => n + 1);
+    }, 250);
+  }
+
+  const picker = pickerOpen ? (
+    <HomePinPicker
+      meditations={meditations}
+      dreams={dreams}
+      healItems={healItems}
+      onClose={() => setPickerOpen(false)}
+    />
+  ) : null;
+
+  if (variant === "hero") {
+    if (pins.length === 0) {
+      return (
+        <div className="flex flex-col gap-3 pt-2.5">
+          <HeroPinsDivider opacity={0.16} />
+          <HeroPinSomethingButton onClick={() => setPickerOpen(true)} />
+          {picker}
+        </div>
+      );
+    }
+    return (
+      <div className="flex flex-col gap-1 pt-2.5">
+        <HeroPinsDivider opacity={0.16} />
+        <div className="pt-3 pb-1">
+          <HeroPinsHeader
+            canAdd={pins.length < HOME_PIN_MAX}
+            editing={editing}
+            onEditToggle={() => setEditing((v) => !v)}
+            onAdd={() => setPickerOpen(true)}
+          />
+        </div>
+        <ul className="flex flex-col gap-0.5">
+          {pins.map((pin) => (
+            <li key={pin.id} className="min-h-10">
+              <HomePinRow
+                pin={pin}
+                editing={editing}
+                hero
+                dreams={dreams}
+                healItems={healItems}
+                meditations={meditations}
+                quotes={quotes}
+                questions={questions}
+                values={values}
+                fading={fadeIds.has(pin.id)}
+                onRotateQuote={() => {
+                  advanceQuoteOfDay(quotes);
+                  flash(pin.id);
+                }}
+                onRotateQuestion={() => {
+                  advanceQuestionOfDay(questions);
+                  flash(pin.id);
+                }}
+                onOpenValues={() => router.push("/manifest/foundations#values")}
+                onUnpin={() => {
+                  unpinHomeById(pin.id);
+                  if (pins.length <= 1) setEditing(false);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+        {picker}
+      </div>
+    );
+  }
+
+  /* Commented path kept for cream (superseded by hero). */
   if (pins.length === 0) {
     return (
       <>
@@ -179,14 +310,7 @@ export function HomePinsPanel({
           <Plus className="size-3.5" strokeWidth={2.4} aria-hidden />
           Pin something
         </button>
-        {pickerOpen ? (
-          <HomePinPicker
-            meditations={meditations}
-            dreams={dreams}
-            healItems={healItems}
-            onClose={() => setPickerOpen(false)}
-          />
-        ) : null}
+        {picker}
       </>
     );
   }
@@ -236,6 +360,10 @@ export function HomePinsPanel({
                 dreams={dreams}
                 healItems={healItems}
                 meditations={meditations}
+                quotes={quotes}
+                questions={questions}
+                values={values}
+                onOpenValues={() => router.push("/manifest/foundations#values")}
                 onUnpin={() => {
                   unpinHomeById(pin.id);
                   if (pins.length <= 1) setEditing(false);
@@ -245,14 +373,7 @@ export function HomePinsPanel({
           ))}
         </ul>
       </section>
-      {pickerOpen ? (
-        <HomePinPicker
-          meditations={meditations}
-          dreams={dreams}
-          healItems={healItems}
-          onClose={() => setPickerOpen(false)}
-        />
-      ) : null}
+      {picker}
     </>
   );
 }
@@ -260,16 +381,32 @@ export function HomePinsPanel({
 function HomePinRow({
   pin,
   editing,
+  hero = false,
   dreams,
   healItems,
   meditations,
+  quotes = [],
+  questions = [],
+  values = [],
+  fading,
+  onRotateQuote,
+  onRotateQuestion,
+  onOpenValues,
   onUnpin,
 }: {
   pin: HomePin;
   editing: boolean;
+  hero?: boolean;
   dreams: PlanDream[];
   healItems: HealItem[];
   meditations: LibraryMeditationItem[];
+  quotes?: ReturnType<typeof loadIdeateQuotesStore>["quotes"];
+  questions?: ReturnType<typeof loadIdeateReflectionQuestionsStore>["questions"];
+  values?: ReturnType<typeof loadIdeateValuesStore>["values"];
+  fading?: boolean;
+  onRotateQuote?: () => void;
+  onRotateQuestion?: () => void;
+  onOpenValues?: () => void;
   onUnpin: () => void;
 }) {
   const { playItem } = useLibraryPlayer();
@@ -284,17 +421,88 @@ function HomePinRow({
     navigate(`/meditate/library/${encodeURIComponent(key)}`);
   }
   const removeBtn = editing ? (
-    <button
-      type="button"
-      aria-label="Unpin"
-      onClick={onUnpin}
-      className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted"
-    >
-      <X className="size-3.5" strokeWidth={2.2} aria-hidden />
-    </button>
+    hero ? (
+      <HeroPinRemoveButton onClick={onUnpin} />
+    ) : (
+      <button
+        type="button"
+        aria-label="Unpin"
+        onClick={onUnpin}
+        className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted"
+      >
+        <X className="size-3.5" strokeWidth={2.2} aria-hidden />
+      </button>
+    )
   ) : null;
 
+  if (pin.kind === "daily_quote") {
+    const q = quoteOfDay(quotes)?.today;
+    if (!q) return null;
+    return (
+      <HeroQuotePin
+        quote={q}
+        rotating
+        editing={editing}
+        fading={fading}
+        onRotate={onRotateQuote}
+        onRemove={onUnpin}
+      />
+    );
+  }
+  if (pin.kind === "daily_question") {
+    const q = questionOfDay(questions);
+    if (!q) return null;
+    return (
+      <HeroQuestionPin
+        question={q}
+        editing={editing}
+        fading={fading}
+        onRotate={onRotateQuestion}
+        onRemove={onUnpin}
+      />
+    );
+  }
+  if (pin.kind === "values") {
+    if (values.length === 0) return null;
+    return (
+      <HeroValuesPin
+        values={values}
+        editing={editing}
+        onOpen={onOpenValues ?? (() => {})}
+        onRemove={onUnpin}
+      />
+    );
+  }
+
+  const thumb =
+    "relative z-[1] inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.12] text-[#D9B87C]";
+  const titleCls = hero
+    ? "block truncate text-[14.5px] text-white"
+    : "block text-[15px] font-semibold text-foreground";
+  const actionPill = hero
+    ? "accent-fill-gradient relative z-[1] inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-[11px] text-[12.5px] font-semibold text-on-accent"
+    : "accent-fill-gradient relative z-[1] inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-on-accent";
+
   if (pin.kind === "affirmations") {
+    if (hero) {
+      return (
+        <div className="flex min-h-10 items-center gap-2.5">
+          <span className={thumb} aria-hidden>
+            <MessageSquareQuote className="size-3.5" strokeWidth={1.8} />
+          </span>
+          <span className={`min-w-0 flex-1 ${titleCls}`}>
+            Today&apos;s affirmations
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <div className="relative z-[1] shrink-0 [&_button]:h-7 [&_button]:px-[11px] [&_button]:text-[12.5px]">
+              <AffirmationsNarrateRow borderless />
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
@@ -308,6 +516,46 @@ function HomePinRow({
   if (pin.kind === "story") {
     const story = loadManifestoStoryStore();
     const hasStory = story.versions.length > 0 || !draftIsEmpty(story.draft);
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <Link
+              href="/manifest/story"
+              className="absolute inset-0 z-0"
+              aria-label="Your story"
+            />
+          ) : null}
+          <span className={thumb} aria-hidden>
+            <BookOpen className="size-3.5" strokeWidth={1.8} />
+          </span>
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            Your story
+          </span>
+          {editing ? (
+            removeBtn
+          ) : hasStory ? (
+            <button
+              type="button"
+              className={actionPill}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                navigate("/manifest/story?listen=1");
+              }}
+            >
+              <PlayTiny />
+              Listen
+            </button>
+          ) : (
+            <SelectChevron
+              direction="right"
+              className="relative z-[1] shrink-0 text-white/55"
+            />
+          )}
+        </div>
+      );
+    }
     const preview = story.draft.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     return (
       <div className="relative flex items-center gap-3">
@@ -360,6 +608,33 @@ function HomePinRow({
   }
 
   if (pin.kind === "vision_board") {
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <Link
+              href="/manifest/vision-board"
+              className="absolute inset-0 z-0"
+              aria-label="Your vision board"
+            />
+          ) : null}
+          <span className={thumb} aria-hidden>
+            <LayoutGrid className="size-3.5" strokeWidth={1.8} />
+          </span>
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            Your vision board
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <SelectChevron
+              direction="right"
+              className="relative z-[1] shrink-0 text-white/55"
+            />
+          )}
+        </div>
+      );
+    }
     const items = visionPickOrder(
       boardVisionItems(loadIdeateVisionBoardStore().items),
     ).slice(0, 3);
@@ -410,6 +685,47 @@ function HomePinRow({
             durationSeconds: pin.durationSeconds,
           })
         : "—";
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <button
+              type="button"
+              className="absolute inset-0 z-0 cursor-pointer"
+              aria-label={pin.title}
+              onClick={() => playPinnedMeditation(pin.meditationKey)}
+            />
+          ) : null}
+          <span className="relative z-[1] size-7 shrink-0 overflow-hidden rounded-lg bg-[linear-gradient(135deg,#E9C890,#7F93AE)]">
+            {pin.coverImageUrl ? (
+              <img
+                src={pin.coverImageUrl}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            ) : null}
+          </span>
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            {pin.title}
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <button
+              type="button"
+              className={actionPill}
+              onClick={(e) => {
+                e.stopPropagation();
+                playPinnedMeditation(pin.meditationKey);
+              }}
+            >
+              <PlayTiny />
+              Play
+            </button>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="relative flex items-center gap-3">
         {!editing ? (
@@ -465,6 +781,37 @@ function HomePinRow({
     const doing =
       doingItemsForLifeArea(loadIdeateStore(), dream.id)[0]?.title.trim() ||
       null;
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <Link
+              href={lifeAreaHref(dream)}
+              className="absolute inset-0 z-0"
+              aria-label={dream.title}
+            />
+          ) : null}
+          <span
+            className="relative z-[1] inline-flex size-7 shrink-0 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: token.deep }}
+            aria-hidden
+          >
+            <Icon className="size-3.5" strokeWidth={2} />
+          </span>
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            {dream.title.trim() || "Untitled"}
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <SelectChevron
+              direction="right"
+              className="relative z-[1] shrink-0 text-white/55"
+            />
+          )}
+        </div>
+      );
+    }
     return (
       <div className="relative flex items-center gap-3">
         {!editing ? (
@@ -498,6 +845,38 @@ function HomePinRow({
     const item = healItems.find((h) => h.id === pin.healItemId);
     if (!item) return null;
     const since = healSinceMonth(item.since || item.createdAt);
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <Link
+              href={healItemHref(item)}
+              className="absolute inset-0 z-0"
+              aria-label={item.title}
+            />
+          ) : null}
+          <span
+            className="relative z-[1] size-7 shrink-0 overflow-hidden rounded-full"
+            style={{
+              backgroundColor: healItemHeroBase(item.colorId),
+              backgroundImage: healItemHeroGradient(item.colorId),
+            }}
+            aria-hidden
+          />
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            {item.title}
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <SelectChevron
+              direction="right"
+              className="relative z-[1] shrink-0 text-white/55"
+            />
+          )}
+        </div>
+      );
+    }
     return (
       <div className="relative flex items-center gap-3">
         {!editing ? (
@@ -532,6 +911,36 @@ function HomePinRow({
   if (pin.kind === "journal_shortcut") {
     const meta = journalMeta(pin.writingType);
     const Icon = meta.icon;
+    if (hero) {
+      return (
+        <div className="relative flex min-h-10 items-center gap-2.5">
+          {!editing ? (
+            <Link
+              href={journalHref(pin.writingType)}
+              className="absolute inset-0 z-0"
+              aria-label={meta.title}
+            />
+          ) : null}
+          <span className={thumb} aria-hidden>
+            <Icon className="size-3.5" strokeWidth={1.8} />
+          </span>
+          <span className={`relative z-[1] min-w-0 flex-1 pointer-events-none ${titleCls}`}>
+            {meta.title}
+          </span>
+          {editing ? (
+            removeBtn
+          ) : (
+            <Link
+              href={journalHref(pin.writingType)}
+              className={actionPill}
+              onClick={(e) => e.stopPropagation()}
+            >
+              Start
+            </Link>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="relative flex items-center gap-3">
         {!editing ? (
@@ -584,10 +993,16 @@ function HomePinPicker({
   healItems: HealItem[];
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [step, setStep] = useState<PickerStep>("root");
   const [query, setQuery] = useState("");
   const { mounted, entered } = useOverlayEnterExit(true, "bottom");
   const motionMs = overlayDurationClass(entered, "bottom");
+  const quotes = loadIdeateQuotesStore().quotes.filter((q) => q.text.trim());
+  const questions = loadIdeateReflectionQuestionsStore().questions.filter((q) =>
+    q.text.trim(),
+  );
+  const values = loadIdeateValuesStore().values.filter((v) => v.text.trim());
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -604,6 +1019,15 @@ function HomePinPicker({
   ) {
     pinHomeItem(pin);
     onClose();
+  }
+
+  function goPending(
+    option: "daily_quote" | "daily_question" | "values",
+    part: "words" | "questions" | "values",
+  ) {
+    writePendingFoundationPin({ target: "home", option, part });
+    onClose();
+    router.push(foundationsHrefForPending(part));
   }
 
   const recent = meditations.slice(0, 5);
@@ -654,6 +1078,57 @@ function HomePinPicker({
             title="Your vision board"
             line="See your pictures every day"
             onClick={() => pinAndClose({ kind: "vision_board" })}
+          />
+        ) : null}
+        {!isSingletonPinned("daily_quote") ? (
+          <PickerRow
+            title="A quote each day"
+            line={
+              quotes.length === 0
+                ? "Add a quote first ›"
+                : "One of your words to keep, a new one each day"
+            }
+            empty={quotes.length === 0}
+            icon={<MessageSquareQuote className="size-4" strokeWidth={1.8} />}
+            onClick={() =>
+              quotes.length === 0
+                ? goPending("daily_quote", "words")
+                : pinAndClose({ kind: "daily_quote" })
+            }
+          />
+        ) : null}
+        {!isSingletonPinned("daily_question") ? (
+          <PickerRow
+            title="A question each day"
+            line={
+              questions.length === 0
+                ? "Add a question first ›"
+                : "One of your questions, a new one each day"
+            }
+            empty={questions.length === 0}
+            icon={<HelpCircle className="size-4" strokeWidth={1.8} />}
+            onClick={() =>
+              questions.length === 0
+                ? goPending("daily_question", "questions")
+                : pinAndClose({ kind: "daily_question" })
+            }
+          />
+        ) : null}
+        {!isSingletonPinned("values") ? (
+          <PickerRow
+            title="Your values"
+            line={
+              values.length === 0
+                ? "Add values first ›"
+                : "All your values as a row"
+            }
+            empty={values.length === 0}
+            icon={<Sparkles className="size-4" strokeWidth={1.8} />}
+            onClick={() =>
+              values.length === 0
+                ? goPending("values", "values")
+                : pinAndClose({ kind: "values" })
+            }
           />
         ) : null}
         <PickerRow
@@ -899,34 +1374,46 @@ function PickerRow({
   line,
   onClick,
   chevron = false,
+  empty = false,
+  icon,
 }: {
   title: string;
   line: string;
   onClick: () => void;
   chevron?: boolean;
+  empty?: boolean;
+  icon?: ReactNode;
 }) {
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-accent-soft/40"
+        className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-accent-soft/40 ${
+          empty ? "opacity-50" : ""
+        }`}
       >
         <span
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
           aria-hidden
         >
-          <Plus className="size-[18px]" strokeWidth={2.2} />
+          {icon ?? <Plus className="size-4" strokeWidth={2.2} />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold text-foreground">
+          <span className="block text-[15px] font-semibold text-foreground">
             {title}
           </span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">
+          <span
+            className={`mt-0.5 block text-[12.5px] leading-snug ${
+              empty ? "font-semibold text-accent-link" : "text-muted"
+            }`}
+          >
             {line}
           </span>
         </span>
-        {chevron ? <SelectChevron direction="right" className="shrink-0" /> : null}
+        {chevron && !empty ? (
+          <SelectChevron direction="right" className="shrink-0" />
+        ) : null}
       </button>
     </li>
   );

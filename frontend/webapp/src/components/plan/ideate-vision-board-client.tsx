@@ -2,12 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { useSearchParams } from "react-router-dom";
 import {
   applyVisionBoardRefinement,
+  boardVisionItems,
   getComposeSlotIds,
   insertVisionItemInLibrary,
   loadIdeateVisionBoardStore,
+  MAX_HOW_YOU_LOOK_CHARS,
   MAX_VISION_EXTRA_REFERENCES,
   MAX_VISION_SELF_REFERENCES,
   pickVisionSwatchColor,
+  visionHowYouLook,
   placeVisionItemInComposeSlot,
   removeVisionBoardItem,
   removeVisionItemFromBoard,
@@ -92,9 +95,22 @@ import {
   visionHasUploads,
 } from "@/lib/vision-image-jobs";
 import {
+  ensureDefaultHeroOnBoard,
+  isDefaultHeroVisionItem,
+  needsDefaultHeroPicture,
+  seedDefaultHeroPicture,
+} from "@/lib/story-default-hero";
+import {
   VisionBoardImage,
   VisionBoardImageSkeleton,
 } from "@/components/plan/vision-board-image";
+import { visionDescriptionMentionsYou } from "@/lib/vision-you-in-picture";
+import { firstNameFromAccount } from "@/lib/manifesto-print";
+import {
+  getMedimadeSessionDisplayName,
+  getMedimadeSessionEmail,
+} from "@/lib/auth-session";
+import { visionPictureUrl } from "@/lib/story-slideshow";
 
 type VisionBoardView =
   | { kind: "board" }
@@ -229,6 +245,8 @@ export function IdeateVisionBoardClient() {
     null,
   );
   const photoSlotRef = useRef(0);
+  const defaultHeroSeedInFlight = useRef(false);
+  const defaultHeroBackfillDone = useRef(false);
   const selfBlobUrlsRef = useRef<string[]>([]);
   const [busy, setBusy] = useState<"ref" | "gen" | "extra" | "upload" | null>(
     null,
@@ -311,15 +329,33 @@ export function IdeateVisionBoardClient() {
 
   useEffect(() => {
     if (boardSearch.get("add") !== "1") return;
+    const area = boardSearch.get("area")?.trim() || null;
+    if (area) setUploadAreaId(area);
     boardFileInputRef.current?.click();
   }, [boardSearch]);
 
+  const autoCreateKey = useRef<string | null>(null);
+  const onGenerateRef = useRef<
+    ((areaId?: string | null, promptOverride?: string) => void) | null
+  >(null);
   useEffect(() => {
     if (boardSearch.get("create") !== "1") return;
     const area = boardSearch.get("area")?.trim() || null;
     const prompt = boardSearch.get("prompt")?.trim() || "";
+    const auto = boardSearch.get("auto") === "1";
     if (area) setCreateAreaId(area);
     if (prompt) setScenePrompt(prompt);
+    if (auto && prompt.length >= 3) {
+      const key = `${area ?? ""}|${prompt}`;
+      if (autoCreateKey.current === key) return;
+      autoCreateKey.current = key;
+      setView({ kind: "board" });
+      // Fire after onGenerate is wired — see onGenerateRef below.
+      window.setTimeout(() => {
+        void onGenerateRef.current?.(area, prompt);
+      }, 0);
+      return;
+    }
     setView({ kind: "create" });
   }, [boardSearch]);
 
@@ -501,6 +537,66 @@ export function IdeateVisionBoardClient() {
     return () => window.clearTimeout(t);
   }, [hydrated, boardSearch]);
 
+  const runDefaultHeroSeed = useCallback(async () => {
+    if (defaultHeroSeedInFlight.current) return;
+    if (!needsDefaultHeroPicture()) return;
+    defaultHeroSeedInFlight.current = true;
+    const pendingId = newTileId();
+    setPendingTiles((prev) => [
+      { id: pendingId, lifeAreaId: null, phase: "creating" },
+      ...prev,
+    ]);
+    try {
+      const live = await seedDefaultHeroPicture({ tileId: pendingId });
+      setPendingTiles((prev) => prev.filter((tile) => tile.id !== pendingId));
+      if (!live) return;
+      const paintUrl = live.imageUrl?.trim() || "";
+      setItems(loadIdeateVisionBoardStore().items);
+      if (paintUrl) {
+        setTileUrls((prev) => {
+          const merged = { ...prev, [live.id]: paintUrl };
+          tileUrlsRef.current = merged;
+          return merged;
+        });
+      }
+      setFreshId(live.id);
+      await refresh();
+      notifyMeditationGenerationComplete({
+        jobId: pendingId,
+        title: live.caption || live.label || "Your vision picture",
+        href: "/manifest/vision-board",
+      });
+    } catch (e) {
+      setPendingTiles((prev) => prev.filter((tile) => tile.id !== pendingId));
+      const message = e instanceof Error ? e.message : "Generation failed";
+      notifyMeditationGenerationFailed({
+        jobId: pendingId,
+        title: "Vision picture",
+        error: message,
+      });
+      console.warn("[vision] default hero seed failed", e);
+    } finally {
+      defaultHeroSeedInFlight.current = false;
+    }
+  }, [refresh]);
+
+  /* Likeness hero can lose boardOrder after later membership writes — put it back. */
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!ensureDefaultHeroOnBoard()) return;
+    setItems(loadIdeateVisionBoardStore().items);
+  }, [hydrated, revision]);
+
+  /* One-off backfill: accounts that already had a photo before the default hero. */
+  useEffect(() => {
+    if (!hydrated || !signedIn) return;
+    if (defaultHeroBackfillDone.current) return;
+    defaultHeroBackfillDone.current = true;
+    ensureDefaultHeroOnBoard();
+    if (!needsDefaultHeroPicture()) return;
+    void runDefaultHeroSeed();
+  }, [hydrated, signedIn, runDefaultHeroSeed]);
+
   useEffect(() => {
     return () => {
       if (previewUrlRef.current?.startsWith("blob:")) {
@@ -590,9 +686,12 @@ export function IdeateVisionBoardClient() {
       // Upload → illustration: scene only, no Photos of you.
       const sceneOnlyUpload =
         style === "illustrated" && hasScene && params.skipLikeness === true;
+      // Was: illustrated always forced likeness —
+      // (style !== "illustrated" && params.skipLikeness === true)
+      // Now: Create image skips Photos of you when the description does not
+      // put the user in the picture (consciously-vision-board-create-from-life-area).
       const skipLikeness =
-        sceneOnlyUpload ||
-        (style !== "illustrated" && params.skipLikeness === true);
+        sceneOnlyUpload || params.skipLikeness === true;
       const selves = visionSelfReferences(store);
       const refMeta = selves[0] ?? store.selfReference ?? null;
       if (
@@ -604,6 +703,7 @@ export function IdeateVisionBoardClient() {
         throw new Error("Upload a clear photo of yourself first.");
       }
 
+      const howYouLook = visionHowYouLook(store);
       const common = {
         prompt: params.prompt,
         ...(params.changeRequest
@@ -617,6 +717,7 @@ export function IdeateVisionBoardClient() {
               sceneMimeType: params.sceneMimeType,
             }
           : {}),
+        ...(!skipLikeness && howYouLook ? { howYouLook } : {}),
       };
 
       const jwt = Boolean(auth.getMedimadeSessionJwt());
@@ -916,10 +1017,8 @@ export function IdeateVisionBoardClient() {
           await persistBoard(withVisionSelfReferences(store, slots));
         }
         await refresh();
-        // First Photos of you → one default mountain illustration (no remake after delete).
-        void import("@/lib/story-default-hero").then((m) =>
-          m.maybeSeedDefaultHeroPicture({ wasEmpty }),
-        );
+        // First Photos of you → one default mountain illustration (Creating… + notify).
+        if (wasEmpty && signedIn) void runDefaultHeroSeed();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not save that photo");
       } finally {
@@ -928,7 +1027,7 @@ export function IdeateVisionBoardClient() {
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     },
-    [persistBoard, refresh, signedIn],
+    [persistBoard, refresh, runDefaultHeroSeed, signedIn],
   );
 
   const clearReferenceSlot = useCallback(
@@ -1080,13 +1179,17 @@ export function IdeateVisionBoardClient() {
     [persistBoard, refresh, signedIn],
   );
 
-  const onGenerate = useCallback(async (areaId?: string | null) => {
+  const onGenerate = useCallback(async (
+    areaId?: string | null,
+    promptOverride?: string,
+  ) => {
     setError(null);
     if (!getMedimadeApiBase()) {
       setError("API URL is not configured.");
       return;
     }
-    const prompt = scenePrompt.trim();
+    const fromMoment = typeof promptOverride === "string";
+    const prompt = (promptOverride ?? scenePrompt).trim();
     if (prompt.length < 3) {
       setError("Describe the scene you want to step into.");
       return;
@@ -1095,10 +1198,15 @@ export function IdeateVisionBoardClient() {
       setError(pictureAllowance.label);
       return;
     }
-    if (!hasVisionLikeness()) {
-      setView({ kind: "photos", next: "create" });
-      return;
-    }
+    // Was: always required Photos of you before Create image.
+    // if (!hasVisionLikeness()) {
+    //   setView({ kind: "photos", next: "create" });
+    //   return;
+    // }
+    // Likeness only when the description puts the user in the picture
+    // (consciously-vision-board-create-from-life-area). No photos → invent.
+    const wantsYou = visionDescriptionMentionsYou(prompt);
+    const skipLikeness = !wantsYou || !hasVisionLikeness();
 
     const resolvedArea = areaId === undefined ? createAreaId : areaId;
     const pendingId = newTileId();
@@ -1110,6 +1218,8 @@ export function IdeateVisionBoardClient() {
         id: pendingId,
         lifeAreaId: resolvedArea,
         phase: "creating",
+        startedAt: Date.now(),
+        retry: { prompt, skipLikeness, fromMoment },
       },
       ...prev,
     ]);
@@ -1120,16 +1230,22 @@ export function IdeateVisionBoardClient() {
 
     void (async () => {
       try {
-        // Illustrated-only — one image from Photos of you (no photoreal/retouch/redraw).
-        const result = await runGenerate({ prompt, style: "illustrated" });
+        // Illustrated-only. Pass Photos of you only when detected + present.
+        const result = await runGenerate({
+          prompt,
+          style: "illustrated",
+          ...(skipLikeness ? { skipLikeness: true } : {}),
+        });
         if (result.allowance) setPictureAllowance(result.allowance);
         const finalPrompt = result.prompt?.trim() || prompt;
-        // Caption = tidied user idea from the same Haiku polish call — never the image prompt.
-        const userCaption =
-          result.caption?.trim() ||
-          prompt.replace(/\s+/g, " ").trim().replace(/[.]+$/g, "").replace(/^./, (c) =>
-            c.toUpperCase(),
-          );
+        // From the moment: caption is the moment text (consciously-manifest-positive-moment-goals).
+        // Otherwise: tidied user idea from the same Haiku polish call — never the image prompt.
+        const userCaption = fromMoment
+          ? prompt
+          : result.caption?.trim() ||
+            prompt.replace(/\s+/g, " ").trim().replace(/[.]+$/g, "").replace(/^./, (c) =>
+              c.toUpperCase(),
+            );
 
         let item: VisionBoardItem;
         if (signedIn) {
@@ -1243,7 +1359,19 @@ export function IdeateVisionBoardClient() {
           href: "/manifest/vision-board",
         });
       } catch (e) {
-        setPendingTiles((prev) => prev.filter((tile) => tile.id !== pendingId));
+        // Failed tile stays — tap to retry (consciously-vision-board-gpt-image).
+        // Was: remove pending tile on failure.
+        setPendingTiles((prev) =>
+          prev.map((tile) =>
+            tile.id === pendingId
+              ? {
+                  ...tile,
+                  phase: "failed",
+                  retry: { prompt, skipLikeness, fromMoment },
+                }
+              : tile,
+          ),
+        );
         const message =
           e instanceof Error ? e.message : "Generation failed";
         notifyMeditationGenerationFailed({
@@ -1264,6 +1392,180 @@ export function IdeateVisionBoardClient() {
     scenePrompt,
     signedIn,
   ]);
+  onGenerateRef.current = onGenerate;
+
+  /* Never leave Creating… spinning past 3 minutes. */
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      const now = Date.now();
+      setPendingTiles((prev) => {
+        let changed = false;
+        const next = prev.map((tile) => {
+          if (
+            tile.phase === "creating" &&
+            typeof tile.startedAt === "number" &&
+            now - tile.startedAt >= 180_000
+          ) {
+            changed = true;
+            return { ...tile, phase: "failed" as const };
+          }
+          return tile;
+        });
+        return changed ? next : prev;
+      });
+    }, 5_000);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  const onRetryPending = useCallback(
+    (tileId: string) => {
+      const tile = pendingTiles.find((t) => t.id === tileId);
+      if (!tile?.retry?.prompt) return;
+      const { prompt, skipLikeness, fromMoment } = tile.retry;
+      setPendingTiles((prev) =>
+        prev.map((row) =>
+          row.id === tileId
+            ? { ...row, phase: "creating", startedAt: Date.now() }
+            : row,
+        ),
+      );
+      setError(null);
+      void (async () => {
+        try {
+          const result = await runGenerate({
+            prompt,
+            style: "illustrated",
+            ...(skipLikeness ? { skipLikeness: true } : {}),
+          });
+          if (result.allowance) setPictureAllowance(result.allowance);
+          const finalPrompt = result.prompt?.trim() || prompt;
+          const userCaption = fromMoment
+            ? prompt
+            : result.caption?.trim() ||
+              prompt.replace(/\s+/g, " ").trim().replace(/[.]+$/g, "").replace(/^./, (c) =>
+                c.toUpperCase(),
+              );
+          if (signedIn && !result.url) {
+            throw new Error("Generated image did not sync to the cloud.");
+          }
+          let item: VisionBoardItem;
+          if (signedIn) {
+            item = {
+              id: tileId,
+              color: pickVisionSwatchColor(finalPrompt),
+              label: visionLabelFromPrompt(finalPrompt),
+              kind: "image",
+              imageUrl: result.url!,
+              ...(result.key ? { mediaKey: result.key } : {}),
+              prompt: finalPrompt,
+              userIdea: prompt,
+              caption: userCaption,
+              captionVoice: true,
+              captionTidied: true,
+              imageStyle: "illustrated",
+              createdAt: new Date().toISOString(),
+              ...(tile.lifeAreaId ? { lifeAreaIds: [tile.lifeAreaId] } : {}),
+            };
+          } else {
+            const outBytes = Uint8Array.from(atob(result.imageBase64), (c) =>
+              c.charCodeAt(0),
+            );
+            const mediaId = newVisionMediaId("scene");
+            await putVisionMedia({
+              id: mediaId,
+              mimeType: result.mimeType,
+              bytes: outBytes.buffer.slice(
+                outBytes.byteOffset,
+                outBytes.byteOffset + outBytes.byteLength,
+              ),
+              updatedAt: new Date().toISOString(),
+            });
+            item = {
+              id: tileId,
+              color: pickVisionSwatchColor(finalPrompt),
+              label: visionLabelFromPrompt(finalPrompt),
+              kind: "image",
+              mediaId,
+              ...(result.url ? { imageUrl: result.url } : {}),
+              ...(result.key ? { mediaKey: result.key } : {}),
+              prompt: finalPrompt,
+              userIdea: prompt,
+              caption: userCaption,
+              captionVoice: true,
+              captionTidied: true,
+              imageStyle: "illustrated",
+              createdAt: new Date().toISOString(),
+              ...(tile.lifeAreaId ? { lifeAreaIds: [tile.lifeAreaId] } : {}),
+            };
+          }
+          const illustratedPicture: VisionStylePicture = {
+            ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+            ...(item.mediaId ? { mediaId: item.mediaId } : {}),
+            ...(item.mediaKey ? { mediaKey: item.mediaKey } : {}),
+          };
+          const stamped = showStylePicture(
+            { ...item, styles: { illustrated: illustratedPicture } },
+            "illustrated",
+            illustratedPicture,
+          );
+          const areaIds = lifeAreas.map((area) => area.id);
+          let next = upsertVisionBoardItem(loadIdeateVisionBoardStore(), stamped);
+          next = { ...next, imageStyle: "illustrated" };
+          next = moveVisionItemToArea(
+            next,
+            stamped.id,
+            tile.lifeAreaId ?? null,
+            0,
+            areaIds,
+          );
+          const placed = next.items.find((row) => row.id === stamped.id);
+          if (placed && typeof placed.boardOrder !== "number") {
+            next = placeVisionItemInComposeSlot(next, stamped.id, 0);
+          }
+          const live = next.items.find((row) => row.id === stamped.id) ?? stamped;
+          const paintUrl = live.imageUrl?.trim() || "";
+          setItems(next.items);
+          if (paintUrl) {
+            setTileUrls((prev) => {
+              const merged = { ...prev, [live.id]: paintUrl };
+              tileUrlsRef.current = merged;
+              return merged;
+            });
+          }
+          setFreshId(live.id);
+          setPendingTiles((prev) => prev.filter((row) => row.id !== tileId));
+          saveIdeateVisionBoardStoreLocal(next);
+          if (signedIn) {
+            try {
+              await flushIdeateCloudNow();
+            } catch {
+              /* */
+            }
+          }
+          await refresh();
+          notifyMeditationGenerationComplete({
+            jobId: tileId,
+            title: live.caption || live.label || "Your vision picture",
+            href: "/manifest/vision-board",
+          });
+        } catch (e) {
+          setPendingTiles((prev) =>
+            prev.map((row) =>
+              row.id === tileId ? { ...row, phase: "failed" } : row,
+            ),
+          );
+          const message =
+            e instanceof Error ? e.message : "Generation failed";
+          notifyMeditationGenerationFailed({
+            jobId: tileId,
+            title: "Vision picture",
+            error: message,
+          });
+        }
+      })();
+    },
+    [lifeAreas, pendingTiles, refresh, runGenerate, signedIn],
+  );
 
   const onPickUploadFiles = useCallback((list: FileList | null) => {
     if (!list?.length) return;
@@ -1572,9 +1874,16 @@ export function IdeateVisionBoardClient() {
         }
       }
       closeTileMenu();
-      await persistBoard(
-        removeVisionBoardItem(loadIdeateVisionBoardStore(), item.id),
-      );
+      let next = removeVisionBoardItem(loadIdeateVisionBoardStore(), item.id);
+      /* Deleting the default hero / guest stand-in must not remake it. */
+      if (
+        isDefaultHeroVisionItem(item) ||
+        item.id === "guest-vb-1" ||
+        item.id === "demo-vb-1"
+      ) {
+        next = { ...next, defaultHeroSeeded: true };
+      }
+      await persistBoard(next);
       await refresh();
     },
     [closeTileMenu, persistBoard, refresh, signedIn],
@@ -2087,6 +2396,18 @@ export function IdeateVisionBoardClient() {
           )}
           busy={busy === "ref"}
           uploadingSlot={uploadingPhotoSlot}
+          howYouLook={visionHowYouLook(loadIdeateVisionBoardStore())}
+          onHowYouLook={(value) => {
+            const store = loadIdeateVisionBoardStore();
+            const next = value.trim().slice(0, MAX_HOW_YOU_LOOK_CHARS);
+            if (!next) {
+              const { howYouLook: _drop, ...rest } = store;
+              void _drop;
+              void persistBoard({ ...rest, v: 2 });
+              return;
+            }
+            void persistBoard({ ...store, v: 2, howYouLook: next });
+          }}
           onPick={(slot) => {
             photoSlotRef.current = slot;
             fileInputRef.current?.click();
@@ -2116,6 +2437,35 @@ export function IdeateVisionBoardClient() {
           busy={busy === "gen"}
           error={error}
           allowance={pictureAllowance}
+          areaPictures={
+            createAreaId
+              ? boardVisionItems(items)
+                  .filter((item) => visionAreaId(item) === createAreaId)
+                  .slice()
+                  .sort((a, b) =>
+                    (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+                  )
+                  .map((item) => ({
+                    id: item.id,
+                    url: tileUrls[item.id] || visionPictureUrl(item) || null,
+                    color: item.color || "var(--accent-soft)",
+                    caption:
+                      item.caption?.trim() ||
+                      item.userIdea?.trim() ||
+                      item.label?.trim() ||
+                      "Picture",
+                    userIdea: item.userIdea,
+                  }))
+              : []
+          }
+          selfPreviewUrl={selfPreviewUrl}
+          userInitial={
+            firstNameFromAccount(
+              getMedimadeSessionDisplayName(),
+              getMedimadeSessionEmail(),
+            ).charAt(0) || "Y"
+          }
+          onAddPhoto={() => setView({ kind: "photos", next: "create" })}
         />
       ) : null}
       {view.kind === "upload" ? (
@@ -2210,7 +2560,7 @@ export function IdeateVisionBoardClient() {
           }
           void persistBoard(next).then(() => setItems(next.items));
           if (previousArea !== areaId) {
-            const name = lifeAreas.find((area) => area.id === areaId)?.title ?? "no life area";
+            const name = lifeAreas.find((area) => area.id === areaId)?.title ?? "General";
             setUndoMove({
               label: `Moved to ${name} · Undo`,
               apply: () => {
@@ -2269,6 +2619,7 @@ export function IdeateVisionBoardClient() {
         onUseVersion={(item, versionId) => void onUseVersion(item, versionId)}
         freshId={freshId}
         pendingTiles={pendingTiles}
+        onRetryPending={onRetryPending}
         selfPreviewUrl={selfPreviewUrl}
         selfPreviewUrls={selfPreviewUrls}
         hasReference={hasReference}

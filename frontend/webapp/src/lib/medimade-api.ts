@@ -1272,7 +1272,7 @@ export async function generateVisionBoardScene(params: {
     mimeType?: string;
   }>;
   style?: "realistic" | "illustrated";
-  /** Realistic image with no likeness photo. */
+  /** No Photos of you — invent people (create-from-life-area / scene upload). */
   skipLikeness?: boolean;
   /** Photoreal vision image to redraw as an illustration. */
   sceneKey?: string;
@@ -1280,18 +1280,20 @@ export async function generateVisionBoardScene(params: {
   sceneMimeType?: string;
   /** Default mountain hero — does not count against allowance. */
   skipAllowance?: boolean;
+  /** Optional likeness notes when the user is in the picture (how-you-look). */
+  howYouLook?: string;
 }): Promise<VisionGenerateResult> {
   const fnUrl = getVisionGenerateUrl();
   const base = getMedimadeApiBase();
   if (!fnUrl && !base) {
     throw new Error("VITE_VISION_GENERATE_URL or VITE_MEDIMADE_API_URL is not set");
   }
-  const illustrated = params.style === "illustrated";
   const hasScene = Boolean(params.sceneKey?.trim() || params.sceneBase64?.trim());
-  // Upload → illustration: scene only. Photoreal without likeness also skips.
-  const skipLikeness =
-    (!illustrated && params.skipLikeness === true) ||
-    (illustrated && hasScene && params.skipLikeness === true);
+  // Was: illustrated skipLikeness only with a scene upload —
+  // (!illustrated && params.skipLikeness) || (illustrated && hasScene && …)
+  // Now: Create image may skip Photos of you when the description does not
+  // put the user in the picture (consciously-vision-board-create-from-life-area).
+  const skipLikeness = params.skipLikeness === true;
   if (!skipLikeness && !hasScene && !params.referenceBase64 && !params.referenceKey) {
     throw new Error("Reference photo is required");
   }
@@ -1344,6 +1346,9 @@ export async function generateVisionBoardScene(params: {
       : { selfReferences: moreSelves }),
     ...(!extras.length ? {} : { extraReferences: extras }),
     ...(params.skipAllowance === true ? { skipAllowance: true } : {}),
+    ...(!skipLikeness && params.howYouLook?.trim()
+      ? { howYouLook: params.howYouLook.trim().slice(0, 300) }
+      : {}),
     ...(token ? { sessionToken: token } : {}),
   });
   // Function URLs use CORS *; credentialed fetch fails in WKWebView ("Load failed").
@@ -1502,6 +1507,8 @@ export type IdeateCloudBundle = {
   story?: unknown;
   /** Optional — Home pinned shortcuts (consciously-home-pinned). */
   homePins?: unknown;
+  /** Optional — Manifest hero foundation pins (consciously-manifest-hero-pins-v2). */
+  manifestPins?: unknown;
 };
 
 export type FamousQuotesKind = "author" | "work";

@@ -157,7 +157,7 @@ export function ManifestPracticeButton({
                   {a.title}
                 </span>
                 <span className="truncate text-xs text-muted">
-                  {a.goal ? `Goal: ${a.goal}` : "No goal yet"}
+                  {a.goal ? `Doing: ${a.goal}` : "No goals yet"}
                 </span>
               </span>
               <ChevronRight

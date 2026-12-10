@@ -175,7 +175,23 @@ export type IdeateVisionBoardStoreV1 = {
    * Photos of you upload. Stays true if the user deletes it (do not remake).
    */
   defaultHeroSeeded?: boolean;
+  /**
+   * Optional likeness notes (tattoos, glasses, …) for every picture of you
+   * (consciously-vision-board-how-you-look).
+   */
+  howYouLook?: string;
 };
+
+export const MAX_HOW_YOU_LOOK_CHARS = 300;
+
+/** Trimmed How you look text for prompts / the photos screen. */
+export function visionHowYouLook(
+  store: Pick<IdeateVisionBoardStoreV1, "howYouLook"> | null | undefined,
+): string {
+  return String(store?.howYouLook ?? "")
+    .trim()
+    .slice(0, MAX_HOW_YOU_LOOK_CHARS);
+}
 
 export function visionImageStyleOf(
   value: VisionImageStyle | null | undefined,
@@ -683,10 +699,15 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
     imageStyle?: unknown;
     boardGrouped?: unknown;
     defaultHeroSeeded?: unknown;
+    howYouLook?: unknown;
   };
   if ((parsed?.v !== 1 && parsed?.v !== 2) || !Array.isArray(parsed.items)) {
     return emptyBoard();
   }
+  const howYouLookRaw =
+    typeof parsed.howYouLook === "string"
+      ? parsed.howYouLook.trim().slice(0, MAX_HOW_YOU_LOOK_CHARS)
+      : "";
   const selfReferences = Array.isArray(parsed.selfReferences)
     ? parsed.selfReferences
         .map(normalizeSelfRef)
@@ -718,6 +739,7 @@ function normalizeStore(raw: unknown): IdeateVisionBoardStoreV1 {
       : {}),
     ...(parsed.boardGrouped === true ? { boardGrouped: true } : {}),
     ...(parsed.defaultHeroSeeded === true ? { defaultHeroSeeded: true } : {}),
+    ...(howYouLookRaw ? { howYouLook: howYouLookRaw } : {}),
   };
 }
 
@@ -752,6 +774,7 @@ export function saveIdeateVisionBoardStoreLocal(store: IdeateVisionBoardStoreV1)
       : {}),
     ...(store.boardGrouped ? { boardGrouped: true } : {}),
     ...(store.defaultHeroSeeded ? { defaultHeroSeeded: true } : {}),
+    ...(visionHowYouLook(store) ? { howYouLook: visionHowYouLook(store) } : {}),
     extraReferences: (store.extraReferences ?? [])
       .slice(0, MAX_VISION_EXTRA_REFERENCES)
       .map((r) => ({

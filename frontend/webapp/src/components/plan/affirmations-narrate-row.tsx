@@ -5,7 +5,7 @@
 
 import { Loader2, Pause, Play, Quote, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRouter } from "@/lib/spa-nav";
 import { useLibraryPlayer } from "@/components/library-player-provider";
 import {
   AFFIRMATION_LINE_COUNT,
@@ -43,7 +43,7 @@ export function AffirmationsNarrateRow({
   /** Tap outside the pill opens this (default: Manifest affirmations). */
   onOpen?: () => void;
 }) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const store = useSyncExternalStore(
     subscribeAffirmations,
     loadAffirmations,
@@ -147,7 +147,7 @@ export function AffirmationsNarrateRow({
 
   function openAll() {
     if (onOpen) onOpen();
-    else navigate("/manifest?affirmations=open");
+    else router.push("/manifest/affirmations");
   }
 
   return (
@@ -165,7 +165,7 @@ export function AffirmationsNarrateRow({
         className="absolute inset-0 z-0 cursor-pointer"
       />
       <span
-        className="relative z-[1] inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
+        className="relative z-[1] inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-link"
         aria-hidden
       >
         <Quote className="size-[18px]" strokeWidth={2} />
@@ -174,7 +174,7 @@ export function AffirmationsNarrateRow({
         <p className="text-[15px] font-semibold leading-tight text-foreground">
           Today&apos;s affirmations
         </p>
-        <p className="mt-0.5 truncate text-[13px] leading-snug text-muted">
+        <p className="mt-0.5 truncate text-[12.5px] leading-snug text-muted">
           {subline}
         </p>
       </div>

@@ -471,7 +471,7 @@ export async function ensureStorySlideshowMeta(opts: {
 }
 
 export const DEFAULT_HERO_VISION_PROMPT =
-  "Me sitting on a mountain ridge, looking out over a wide valley at golden hour, seen from slightly behind and to the side with my face visible";
+  "Square 1:1. The person from the reference photo stands on a mountain summit at golden hour, waist-up, slightly left of centre, leaning one forearm on a small stacked-stone cairn on the right. Relaxed, quietly confident expression, gaze up and to the right toward the sun. Wearing an olive-green hooded outdoor jacket over a dark navy t-shirt, with dark backpack straps over both shoulders. Behind them, layered mountain ridges fade into warm haze, with a wide river valley winding through the right side and a low sun on the right horizon. Soft scattered clouds in a warm sky.";
 
 /** Strip may open the slideshow when the story is playing and the board has pictures. */
 export function canOpenStorySlideshow(

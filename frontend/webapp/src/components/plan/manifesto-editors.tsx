@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { IconLoader2 } from "@tabler/icons-react";
-import { GripVertical } from "lucide-react";
+import { ChevronLeft, GripVertical } from "lucide-react";
 import {
   addCustomQuestion,
   addPresetQuestion,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/ideate-reflection-questions";
 import {
   addIdeateValue,
+  MAX_VALUES,
   patchIdeateValue,
   removeIdeateValue,
   type IdeateValue,
@@ -23,6 +24,7 @@ import {
   type IdeateQuote,
 } from "@/lib/ideate-quotes";
 import { fetchFamousQuotes } from "@/lib/medimade-api";
+import { SelectChevron } from "@/components/select-chevron";
 
 function EditorShell({
   open,
@@ -57,7 +59,7 @@ function EditorShell({
         className="max-h-[min(92vh,44rem)] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-border bg-card p-6 shadow-xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="font-display text-xl font-medium text-foreground">
+        <h2 className="font-display text-[22px] font-medium text-foreground">
           {title}
         </h2>
         <div className="mt-4">{children}</div>
@@ -185,29 +187,54 @@ export function ValuesEditorDialog({
           </li>
         ))}
       </ul>
-      <form
-        className="mt-3 flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const next = addIdeateValue({ v: 1, values }, draft);
-          if (next.values.length === values.length) return;
-          onChange(next.values);
-          setDraft("");
-        }}
-      >
-        <label className="sr-only" htmlFor="foundations-value-new">
-          New value
-        </label>
-        <input
-          id="foundations-value-new"
-          autoFocus={startWithBlank}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="e.g. Honesty, Presence, Craft"
-          maxLength={120}
-          className="w-full rounded-lg border border-border bg-background px-3 py-2 font-display text-lg outline-none ring-accent/30 focus:ring-2"
-        />
-        <div className="flex justify-end gap-2">
+      {values.length >= MAX_VALUES ? (
+        <p className="mt-3 text-[12.5px] text-muted">
+          Up to 10 values. Remove one to add another.
+        </p>
+      ) : (
+        <form
+          className="mt-3 flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (values.length >= MAX_VALUES) return;
+            const next = addIdeateValue({ v: 1, values }, draft);
+            if (next.values.length === values.length) return;
+            onChange(next.values);
+            setDraft("");
+          }}
+        >
+          <label className="sr-only" htmlFor="foundations-value-new">
+            New value
+          </label>
+          <input
+            id="foundations-value-new"
+            autoFocus={startWithBlank}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="e.g. Honesty, Presence, Craft"
+            maxLength={120}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 font-display text-lg outline-none ring-accent/30 focus:ring-2"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
+            >
+              Done
+            </button>
+            <button
+              type="submit"
+              disabled={!draft.trim() || values.length >= MAX_VALUES}
+              className="rounded-full accent-fill-gradient px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
+            >
+              Add
+            </button>
+          </div>
+        </form>
+      )}
+      {values.length >= MAX_VALUES ? (
+        <div className="mt-3 flex justify-end">
           <button
             type="button"
             onClick={onClose}
@@ -215,20 +242,26 @@ export function ValuesEditorDialog({
           >
             Done
           </button>
-          <button
-            type="submit"
-            disabled={!draft.trim()}
-            className="rounded-full accent-fill-gradient px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
-          >
-            Add
-          </button>
         </div>
-      </form>
+      ) : null}
     </EditorShell>
   );
 }
 
-type QuoteMode = "choose" | "author" | "work" | "original";
+/*
+ * Commented out (manifest-foundations). Chooser modes replaced by one search.
+ * type QuoteMode = "choose" | "author" | "work" | "original";
+ */
+type QuoteMode = "search" | "results" | "original";
+
+/** Person first, then work — same famous-quotes backend. */
+async function findQuotesForQuery(query: string) {
+  try {
+    return await fetchFamousQuotes({ kind: "author", query });
+  } catch {
+    return await fetchFamousQuotes({ kind: "work", query });
+  }
+}
 
 export function QuoteComposerDialog({
   open,
@@ -243,7 +276,7 @@ export function QuoteComposerDialog({
   onClose: () => void;
   onChange: (next: IdeateQuote[]) => void;
 }) {
-  const [mode, setMode] = useState<QuoteMode>("choose");
+  const [mode, setMode] = useState<QuoteMode>("search");
   const [text, setText] = useState("");
   const [attribution, setAttribution] = useState("");
   const [query, setQuery] = useState("");
@@ -266,13 +299,13 @@ export function QuoteComposerDialog({
       setText(editing.text);
       setAttribution(editing.attribution ?? "");
     } else {
-      setMode("choose");
+      setMode("search");
       setText("");
       setAttribution("");
     }
   }, [open, editing]);
 
-  async function findQuotes(kind: "author" | "work") {
+  async function runSearch() {
     const q = query.trim();
     if (q.length < 2 || loading) return;
     setLoading(true);
@@ -281,105 +314,120 @@ export function QuoteComposerDialog({
     setSelected(new Set());
     setResolved(null);
     try {
-      const result = await fetchFamousQuotes({ kind, query: q });
+      const result = await findQuotesForQuery(q);
       setResolved(result.attribution);
       setFound(result.quotes);
+      setMode("results");
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
-          : kind === "work"
-            ? "Could not find quotes for that work"
-            : "Could not find quotes for that person",
+          : "Could not find quotes for that person or work",
       );
     } finally {
       setLoading(false);
     }
   }
 
-  return (
-    <EditorShell
-      open={open}
-      title={editing ? "Edit quote" : "Add a quote"}
-      onClose={onClose}
-    >
-      {mode === "choose" ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <button
-            type="button"
-            onClick={() => setMode("author")}
-            className="cursor-pointer rounded-full border border-border px-4 py-2 font-sans text-sm font-medium text-foreground hover:border-gold/60 hover:bg-accent-soft/30"
-          >
-            From a thinker
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("work")}
-            className="cursor-pointer rounded-full border border-border px-4 py-2 font-sans text-sm font-medium text-foreground hover:border-gold/60 hover:bg-accent-soft/30"
-          >
-            From a work
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("original")}
-            className="cursor-pointer rounded-full border border-border px-4 py-2 font-sans text-sm font-medium text-foreground hover:border-gold/60 hover:bg-accent-soft/30"
-          >
-            Write your own
-          </button>
-        </div>
-      ) : null}
+  const shellTitle = editing
+    ? "Edit quote"
+    : mode === "original"
+      ? "Type it in"
+      : "Add quote";
 
-      {mode === "author" || mode === "work" ? (
-        <div className="flex flex-col gap-3">
-          <p className="max-w-xl font-sans text-[13px] text-muted">
-            {mode === "work"
-              ? "Type a book, scripture, poem, play, or film — we'll find ten well-known lines."
-              : "Type a famous person — we'll find ten well-known lines."}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void findQuotes(mode);
-            }}
-            className="flex flex-col gap-2 sm:flex-row sm:items-center"
-          >
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                mode === "work"
-                  ? "e.g. On the Road, the Bible, Meditations…"
-                  : "e.g. Alan Watts, Maya Angelou…"
-              }
-              maxLength={80}
-              disabled={loading}
-              aria-label={mode === "work" ? "Work title" : "Famous person"}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 font-sans text-base outline-none ring-accent/30 focus:ring-2 disabled:opacity-60"
+  const searchRow = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void runSearch();
+      }}
+      className="flex items-center gap-2"
+    >
+      <input
+        autoFocus={mode === "search"}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="A person, book or film"
+        maxLength={80}
+        disabled={loading}
+        aria-label="Person, book or film"
+        className="h-11 min-w-0 flex-1 rounded-xl bg-accent-soft px-3 font-sans text-base text-foreground outline-none ring-accent/30 placeholder:text-muted focus:ring-2 disabled:opacity-60"
+      />
+      <button
+        type="submit"
+        disabled={query.trim().length < 2 || loading}
+        className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full accent-fill-gradient px-4 text-sm font-semibold text-on-accent disabled:opacity-40"
+      >
+        {loading ? (
+          <>
+            <IconLoader2
+              size={14}
+              stroke={1.75}
+              className="animate-spin"
+              aria-hidden
             />
+            Finding…
+          </>
+        ) : (
+          "Find quotes"
+        )}
+      </button>
+    </form>
+  );
+
+  return (
+    <EditorShell open={open} title={shellTitle} onClose={onClose}>
+      {/*
+        Commented out (manifest-foundations): three-option chooser
+        (From a thinker / From a work / Write your own).
+      */}
+
+      {!editing && (mode === "search" || mode === "results") ? (
+        <div className="flex flex-col gap-3">
+          {mode === "results" ? (
             <button
-              type="submit"
-              disabled={query.trim().length < 2 || loading}
-              className="inline-flex items-center justify-center gap-2 rounded-full accent-fill-gradient px-4 py-2 text-xs font-medium text-on-accent disabled:opacity-40"
+              type="button"
+              onClick={() => {
+                setMode("search");
+                setError(null);
+                setFound([]);
+                setSelected(new Set());
+                setResolved(null);
+              }}
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground"
+              aria-label="Back"
             >
-              {loading ? (
-                <>
-                  <IconLoader2 size={14} stroke={1.75} className="animate-spin" aria-hidden />
-                  Finding…
-                </>
-              ) : (
-                "Find quotes"
-              )}
+              <ChevronLeft className="size-4" strokeWidth={2} />
             </button>
-          </form>
+          ) : null}
+          {mode === "search" ? (
+            <p className="text-[13px] text-muted">
+              Search a person or a work and pick from ten well-known lines.
+            </p>
+          ) : null}
+          {searchRow}
           {error ? (
             <p className="font-sans text-sm text-red-700/80 dark:text-red-300/90">
               {error}
             </p>
           ) : null}
-          {resolved && found.length > 0 ? (
-            <div className="flex flex-col gap-3">
-              <p className="font-sans text-[13px] text-muted">
+          {mode === "search" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAttribution("");
+                setText("");
+                setMode("original");
+              }}
+              className="inline-flex cursor-pointer items-center gap-0.5 self-start text-[14px] font-semibold text-accent-link"
+            >
+              Type it in instead
+              <SelectChevron direction="right" className="text-accent-link" />
+            </button>
+          ) : null}
+          {mode === "results" && resolved && found.length > 0 ? (
+            <>
+              <p className="text-[13px] text-muted">
                 Quotes from{" "}
                 <span className="font-medium text-foreground">{resolved}</span>.
                 Pick the ones to keep.
@@ -389,7 +437,13 @@ export function QuoteComposerDialog({
                   const on = selected.has(line);
                   return (
                     <li key={line}>
-                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/80 px-3 py-2.5 hover:border-gold/45">
+                      <label
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${
+                          on
+                            ? "border-[color-mix(in_srgb,var(--primary)_45%,transparent)] bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]"
+                            : "border-border/80"
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={on}
@@ -403,60 +457,62 @@ export function QuoteComposerDialog({
                           }}
                           className="mt-1.5 shrink-0"
                         />
-                        <span className="min-w-0 font-display text-[17px] font-normal italic leading-[1.4] text-foreground">
-                          &ldquo;{line}&rdquo;
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-display text-[15px] font-normal italic leading-[1.4] text-foreground">
+                            &ldquo;{line}&rdquo;
+                          </span>
+                          <span className="mt-1 block text-[12px] font-semibold text-accent-link">
+                            — {resolved}
+                          </span>
                         </span>
                       </label>
                     </li>
                   );
                 })}
               </ul>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMode("choose")}
-                  className="rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  disabled={selected.size === 0 || !resolved}
-                  onClick={() => {
-                    if (!resolved || selected.size === 0) return;
-                    const existing = new Set(
-                      quotes.map((q) => q.text.trim().toLowerCase()),
+              <button
+                type="button"
+                onClick={() => {
+                  setAttribution(resolved ?? query.trim());
+                  setText("");
+                  setMode("original");
+                }}
+                className="inline-flex cursor-pointer items-center gap-0.5 self-start text-[14px] font-semibold text-accent-link"
+              >
+                Not here? Type it in
+                <SelectChevron direction="right" className="text-accent-link" />
+              </button>
+              <button
+                type="button"
+                disabled={selected.size === 0 || !resolved}
+                onClick={() => {
+                  if (!resolved || selected.size === 0) return;
+                  const existing = new Set(
+                    quotes.map((q) => q.text.trim().toLowerCase()),
+                  );
+                  const inputs = found
+                    .filter((t) => selected.has(t))
+                    .filter((t) => !existing.has(t.trim().toLowerCase()))
+                    .map((line) => ({ text: line, attribution: resolved }));
+                  if (inputs.length > 0) {
+                    onChange(
+                      addIdeateQuotes({ v: 1, quotes }, inputs).quotes,
                     );
-                    const inputs = found
-                      .filter((t) => selected.has(t))
-                      .filter((t) => !existing.has(t.trim().toLowerCase()))
-                      .map((line) => ({ text: line, attribution: resolved }));
-                    if (inputs.length > 0) {
-                      onChange(addIdeateQuotes({ v: 1, quotes }, inputs).quotes);
-                    }
-                    onClose();
-                  }}
-                  className="rounded-full accent-fill-gradient px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
-                >
-                  Add selected ({selected.size})
-                </button>
-              </div>
-            </div>
-          ) : !loading ? (
-            <button
-              type="button"
-              onClick={() => setMode("choose")}
-              className="self-start rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
-            >
-              Back
-            </button>
+                  }
+                  onClose();
+                }}
+                className="mt-1 inline-flex h-11 w-full items-center justify-center rounded-full accent-fill-gradient text-sm font-semibold text-on-accent disabled:opacity-40"
+              >
+                Keep {selected.size} quote{selected.size === 1 ? "" : "s"}
+              </button>
+            </>
           ) : null}
         </div>
       ) : null}
 
       {mode === "original" ? (
         <form
-          className="flex flex-col gap-2"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (editing) {
@@ -477,56 +533,62 @@ export function QuoteComposerDialog({
             onClose();
           }}
         >
-          <label className="sr-only" htmlFor="foundations-quote-text">
-            Quote
-          </label>
-          <textarea
-            id="foundations-quote-text"
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="A line that keeps you oriented…"
-            rows={3}
-            maxLength={400}
-            className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 font-display text-xl outline-none ring-accent/30 focus:ring-2"
-          />
-          <label className="sr-only" htmlFor="foundations-quote-attr">
-            Attribution
-          </label>
-          <input
-            id="foundations-quote-attr"
-            value={attribution}
-            onChange={(e) => setAttribution(e.target.value)}
-            placeholder="Attribution (optional)"
-            maxLength={80}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 font-sans text-base outline-none ring-accent/30 focus:ring-2"
-          />
-          <div className="flex gap-2">
-            {editing ? (
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
-              >
-                Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setMode("choose")}
-                className="rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
-              >
-                Back
-              </button>
-            )}
+          {!editing ? (
             <button
-              type="submit"
-              disabled={!text.trim()}
-              className="rounded-full accent-fill-gradient px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
+              type="button"
+              onClick={() =>
+                setMode(found.length > 0 ? "results" : "search")
+              }
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground"
+              aria-label="Back"
             >
-              {editing ? "Save" : "Add"}
+              <ChevronLeft className="size-4" strokeWidth={2} />
             </button>
+          ) : null}
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="foundations-quote-text"
+              className="text-[14px] font-semibold text-foreground"
+            >
+              Quote
+            </label>
+            <textarea
+              id="foundations-quote-text"
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="The quote, or your own words"
+              rows={4}
+              maxLength={400}
+              className="min-h-24 w-full resize-none rounded-xl bg-accent-soft px-3 py-2.5 font-sans text-base outline-none ring-accent/30 focus:ring-2"
+            />
           </div>
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="foundations-quote-attr"
+              className="text-[14px] font-semibold text-foreground"
+            >
+              Who said it (optional)
+            </label>
+            <input
+              id="foundations-quote-attr"
+              value={attribution}
+              onChange={(e) => setAttribution(e.target.value)}
+              placeholder="Author or work"
+              maxLength={80}
+              className="h-11 w-full rounded-xl bg-accent-soft px-3 font-sans text-base outline-none ring-accent/30 focus:ring-2"
+            />
+            <p className="text-[12.5px] text-muted">
+              Leave blank for your own words.
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={!text.trim()}
+            className="mt-1 inline-flex h-11 w-full items-center justify-center rounded-full accent-fill-gradient text-sm font-semibold text-on-accent disabled:opacity-40"
+          >
+            {editing ? "Save" : "Save quote"}
+          </button>
         </form>
       ) : null}
     </EditorShell>

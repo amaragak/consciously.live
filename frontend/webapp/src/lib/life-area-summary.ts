@@ -136,11 +136,11 @@ export function lifeAreaStepHref(
 }
 
 /**
- * Goals tab with a new goal started. Nothing is saved until the user confirms
- * in the existing "Add a goal…" field, which reads `newGoal` / `goalTitle`.
+ * Tracker tab with a new goal started (consciously-manifest-positive-moment-goals).
+ * Was: Goals/steps tab `newGoal` / `goalTitle`.
  */
 export function newGoalHref(lifeAreaId: string, draftTitle?: string): string {
-  const params = new URLSearchParams({ tab: "steps", newGoal: "1" });
+  const params = new URLSearchParams({ tab: "tracker", newGoal: "1" });
   const title = draftTitle?.trim();
   if (title) params.set("goalTitle", title.slice(0, 200));
   return `${lifeAreaHref(lifeAreaId)}?${params.toString()}`;

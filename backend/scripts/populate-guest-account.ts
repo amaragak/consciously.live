@@ -111,14 +111,9 @@ async function buildVisionBoard(userId: string) {
   const selfKey = `ideate/vision/${userId}/self/${selfId}.png`;
   const self = await uploadVisionPng(userId, "demo-vision-self.png", selfKey);
 
+  /* No stock mountain hero — client seeds likeness from Photos of you
+     (consciously-vision-board-default-picture / skipAllowance). */
   const tiles = [
-    {
-      id: "guest-vb-1",
-      file: "demo-vision-mountain.png",
-      color: "#C4A882",
-      label: "Stillness above the peaks",
-      prompt: "Meditating on a mountain at sunrise",
-    },
     {
       id: "guest-vb-2",
       file: "demo-vision-gym.png",
@@ -157,7 +152,8 @@ async function buildVisionBoard(userId: string) {
   ] as const;
 
   const items = [];
-  for (const t of tiles) {
+  for (let i = 0; i < tiles.length; i += 1) {
+    const t = tiles[i]!;
     const key = `ideate/vision/${userId}/tile/${t.id}.png`;
     const up = await uploadVisionPng(userId, t.file, key);
     items.push({
@@ -169,12 +165,15 @@ async function buildVisionBoard(userId: string) {
       mediaKey: up.key,
       prompt: t.prompt,
       createdAt: now,
+      /* boardOrder starts at 1 so slot 0 is free for the likeness hero. */
+      boardOrder: i + 1,
     });
   }
 
   return {
     v: 2 as const,
     items,
+    boardGrouped: true,
     selfReference: {
       url: self.url,
       key: self.key,

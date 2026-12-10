@@ -26,7 +26,7 @@ function subtaskBlock(s: IdeateSubtask, todos: IdeateTodo[]): string {
         ? "in progress"
         : "not started";
   const lines = [
-    `- Goal: ${s.title.trim() || "(untitled)"} (${status})`,
+    `- Tracker goal: ${s.title.trim() || "(untitled)"} (${status})`,
   ];
   const open = todos.filter((t) => !t.isChecked);
   const done = todos.filter((t) => t.isChecked);

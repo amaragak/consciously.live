@@ -40,11 +40,14 @@ import {
   patchTrackerItem,
   rollup,
   toggleTrackerDone,
+  trackerTargetLine,
   type TrackerItem,
   type TrackerStatus,
 } from "@/lib/tracker-items";
+import { useSearchParams } from "react-router-dom";
 
 const HIDE_DONE_KEY = "mm_tracker_hide_done_v1";
+/* Was: mm_tracker_project_open_v1 — same map, goals are top-level now. */
 const PROJECT_OPEN_KEY = "mm_tracker_project_open_v1";
 const DONE_FOLD_KEY = "mm_tracker_done_fold_v1";
 
@@ -81,8 +84,11 @@ function writeHideDone(on: boolean) {
   writeBoolMap(HIDE_DONE_KEY, { ...readBoolMap(HIDE_DONE_KEY), global: on });
 }
 
-function isProjectTop(item: TrackerItem, items: TrackerItem[]): boolean {
-  return item.kind === "project" || childrenOf(items, item.id).length > 0;
+/** Every top-level Tracker card is a goal (consciously-manifest-positive-moment-goals).
+ * Was: kind === "project" || has children.
+ */
+function isGoalTop(item: TrackerItem): boolean {
+  return item.parentId == null;
 }
 
 function dueShort(iso: string | null): string {
@@ -132,12 +138,13 @@ export function LifeAreaTrackerTab({
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [sheetStack, setSheetStack] = useState<string[]>([]);
   const [freshId, setFreshId] = useState<string | null>(null);
-  const [newMenu, setNewMenu] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
     const store = loadIdeateStore();
-    if (!store.trackerItems) {
-      saveIdeateStore(ensureTracker(store));
+    const ensured = ensureTracker(store);
+    if (ensured !== store) {
+      saveIdeateStore(ensured);
       onRefresh();
     }
   }, [dream.id, onRefresh]);
@@ -146,14 +153,26 @@ export function LifeAreaTrackerTab({
     if (itemId) setSheetId(itemId);
   }, [itemId]);
 
+  useEffect(() => {
+    if (searchParams.get("newGoal") !== "1") return;
+    addUnder(null, "goal");
+    const next = new URLSearchParams(searchParams);
+    next.delete("newGoal");
+    next.delete("goalTitle");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot from deep link
+  }, [dream.id]);
+
   const store = ensureTracker(loadIdeateStore());
   const items = itemsForArea(store, dream.id);
   const colorId = isLifeAreaColorId(dream.colorId) ? dream.colorId : "mist";
   const barColor = LIFE_AREA_COLORS[colorId].deep;
 
   const tops = useMemo(() => childrenOf(items, null), [items]);
+  const goals = tops.filter((item) => isGoalTop(item));
+  /* Was: loose tops that weren't projects.
   const loose = tops.filter((item) => !isProjectTop(item, items));
-  const projects = tops.filter((item) => isProjectTop(item, items));
+  */
 
   const total = items.length;
   const doneCount = items.filter((item) => item.status === "done").length;
@@ -198,13 +217,18 @@ export function LifeAreaTrackerTab({
     }
   }
 
-  function addUnder(parentId: string | null, kind: "project" | "task" | null = null) {
+  function addUnder(
+    parentId: string | null,
+    kind: "goal" | "project" | "task" | null = null,
+  ) {
     let created = "";
+    const resolvedKind =
+      parentId == null && (kind === "project" || kind == null) ? "goal" : kind;
     mutate((current) => {
       const result = addTrackerItem(current, {
         lifeAreaId: dream.id,
         parentId,
-        kind,
+        kind: resolvedKind,
         title: "",
       });
       created = result.id;
@@ -218,12 +242,13 @@ export function LifeAreaTrackerTab({
       });
     }
     setFreshId(created);
-    if (!parentId && kind === "project") {
+    if (!parentId && (resolvedKind === "goal" || resolvedKind === "project")) {
       setProjectOpen((prev) => {
         const next = { ...prev, [created]: true };
         writeBoolMap(PROJECT_OPEN_KEY, next);
         return next;
       });
+      openSheet(created);
     }
   }
 
@@ -287,44 +312,25 @@ export function LifeAreaTrackerTab({
         </label>
       </div>
 
-      {loose.length > 0 ? (
-        <section className="rounded-2xl border border-border bg-card px-3 py-2 shadow-[0_2px_10px_rgb(15_27_45_/_0.04)] sm:px-4">
-          {loose.map((item) => (
-            <ItemBlock
-              key={item.id}
-              item={item}
-              items={items}
-              depth={0}
-              hideDone={hideDone}
-              barColor={barColor}
-              freshId={freshId}
-              onFreshClear={() => setFreshId(null)}
-              onToggleDone={markDone}
-              onOpen={(id) => openSheet(id)}
-              onFinishTitle={finishTitle}
-            />
-          ))}
-        </section>
-      ) : null}
-
-      {projects.map((project) => {
-        const open = isProjectExpanded(project.id);
-        const stats = rollup(items, project.id);
-        const kids = childrenOf(items, project.id);
+      {goals.map((goal) => {
+        const open = isProjectExpanded(goal.id);
+        const stats = rollup(items, goal.id);
+        const kids = childrenOf(items, goal.id);
         const openKids = kids.filter((row) => row.status !== "done");
         const doneKids = kids.filter((row) => row.status === "done");
         const showDoneFold = !hideDone && doneKids.length > 0;
-        const doneExpanded = doneOpen[project.id] === true;
+        const doneExpanded = doneOpen[goal.id] === true;
+        const target = trackerTargetLine(goal);
 
         return (
           <section
-            key={project.id}
+            key={goal.id}
             className="rounded-2xl border border-border bg-card shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]"
           >
             <button
               type="button"
               className="flex w-full flex-col gap-2 px-4 py-3.5 text-left"
-              onClick={() => toggleProject(project.id)}
+              onClick={() => toggleProject(goal.id)}
             >
               <span className="flex items-start gap-2">
                 {open ? (
@@ -338,8 +344,15 @@ export function LifeAreaTrackerTab({
                     strokeWidth={2}
                   />
                 )}
-                <span className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">
-                  {project.title || "Untitled"}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold leading-snug text-foreground">
+                    {goal.title || "Untitled"}
+                  </span>
+                  {target ? (
+                    <span className="mt-0.5 block text-[12.5px] text-muted">
+                      {target}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="shrink-0 text-[13px] text-muted">
                   {stats.doneLeaves} of {stats.leaves}
@@ -376,7 +389,7 @@ export function LifeAreaTrackerTab({
                     <button
                       type="button"
                       className="flex w-full items-center gap-2 px-2 py-2.5 text-left"
-                      onClick={() => toggleDoneFold(project.id)}
+                      onClick={() => toggleDoneFold(goal.id)}
                     >
                       {doneExpanded ? (
                         <ChevronDown
@@ -416,7 +429,7 @@ export function LifeAreaTrackerTab({
                 <button
                   type="button"
                   className="flex w-full items-center gap-1.5 px-2 py-2.5 text-[14px] font-semibold text-[color:var(--accent,#c4a574)]"
-                  onClick={() => addUnder(project.id, "task")}
+                  onClick={() => addUnder(goal.id, "task")}
                 >
                   <Plus className="size-3.5" strokeWidth={2} />
                   Add item
@@ -427,40 +440,15 @@ export function LifeAreaTrackerTab({
         );
       })}
 
-      <div className="relative">
-        <button
-          type="button"
-          className="flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[14px] font-semibold text-[color:var(--accent,#c4a574)]"
-          onClick={() => setNewMenu((v) => !v)}
-        >
-          <Plus className="size-3.5" strokeWidth={2} />
-          New project or item
-        </button>
-        {newMenu ? (
-          <div className="absolute inset-x-0 bottom-full z-10 mb-2 overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_24px_rgb(15_27_45_/_0.12)]">
-            <button
-              type="button"
-              className="flex h-11 w-full items-center px-4 text-left text-[15px] font-semibold text-foreground"
-              onClick={() => {
-                setNewMenu(false);
-                addUnder(null, "project");
-              }}
-            >
-              New project
-            </button>
-            <button
-              type="button"
-              className="flex h-11 w-full items-center border-t border-border px-4 text-left text-[15px] text-foreground"
-              onClick={() => {
-                setNewMenu(false);
-                addUnder(null, "task");
-              }}
-            >
-              New item
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {/* Was: menu “New project or item” (consciously-manifest-positive-moment-goals). */}
+      <button
+        type="button"
+        className="flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border text-[14px] font-semibold text-[color:var(--accent,#c4a574)]"
+        onClick={() => addUnder(null, "goal")}
+      >
+        <Plus className="size-3.5" strokeWidth={2} />
+        New goal
+      </button>
 
       <TrackerSheetFrame open={Boolean(sheetItem)} onClose={closeSheet}>
         {sheetItem ? (
@@ -839,37 +827,66 @@ function TrackerItemSheet({
         </div>
       </div>
 
-      <div>
-        <p className="text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
-          Due
-        </p>
-        <input
-          type="date"
-          value={toDateInput(item.due)}
-          onChange={(e) => onPatch({ due: fromDateInput(e.target.value) })}
-          className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-[15px] text-foreground outline-none"
-        />
-        {!item.due ? (
-          <p className="mt-1 text-[12px] text-muted">No date</p>
-        ) : null}
-      </div>
-
-      <div>
-        <p className="text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
-          Notes
-        </p>
-        <textarea
-          key={`notes-${item.id}`}
-          defaultValue={item.plan ?? ""}
-          rows={4}
-          placeholder="Notes"
-          className="mt-2 w-full resize-none rounded-xl border border-border bg-card px-3 py-2.5 text-[16px] leading-relaxed text-foreground outline-none"
-          onBlur={(e) => {
-            const next = e.target.value;
-            if (next !== (item.plan ?? "")) onPatch({ plan: next || null });
-          }}
-        />
-      </div>
+      {item.parentId == null ? (
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
+            Target (optional)
+          </p>
+          <input
+            key={`target-${item.id}`}
+            type="text"
+            defaultValue={item.plan ?? ""}
+            placeholder="By June"
+            className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-[15px] text-foreground outline-none"
+            onBlur={(e) => {
+              const next = e.target.value.trim();
+              if (next !== (item.plan ?? "").trim()) {
+                onPatch({ plan: next || null });
+              }
+            }}
+          />
+          <p className="mt-1 text-[12px] text-muted">Free text or a date</p>
+          <input
+            type="date"
+            value={toDateInput(item.due)}
+            onChange={(e) => onPatch({ due: fromDateInput(e.target.value) })}
+            className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-[15px] text-foreground outline-none"
+          />
+        </div>
+      ) : (
+        <>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
+              Due
+            </p>
+            <input
+              type="date"
+              value={toDateInput(item.due)}
+              onChange={(e) => onPatch({ due: fromDateInput(e.target.value) })}
+              className="mt-2 h-11 w-full rounded-xl border border-border bg-card px-3 text-[15px] text-foreground outline-none"
+            />
+            {!item.due ? (
+              <p className="mt-1 text-[12px] text-muted">No date</p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[1.6px] text-muted">
+              Notes
+            </p>
+            <textarea
+              key={`notes-${item.id}`}
+              defaultValue={item.plan ?? ""}
+              rows={4}
+              placeholder="Notes"
+              className="mt-2 w-full resize-none rounded-xl border border-border bg-card px-3 py-2.5 text-[16px] leading-relaxed text-foreground outline-none"
+              onBlur={(e) => {
+                const next = e.target.value;
+                if (next !== (item.plan ?? "")) onPatch({ plan: next || null });
+              }}
+            />
+          </div>
+        </>
+      )}
 
       {subs.length > 0 ? (
         <div>

@@ -998,6 +998,7 @@ export function buildAppBreadcrumbs(
       "insights",
       "words",
       "questions",
+      "say-positively",
       "goal",
       "my",
     ]);
@@ -1065,6 +1066,42 @@ export function buildAppBreadcrumbs(
       return [
         { label: "Manifest", href: "/manifest" },
         { label: "Vision board", href: null },
+      ];
+    }
+    if (
+      pathname === "/manifest/foundations" ||
+      pathname.startsWith("/manifest/foundations/")
+    ) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Foundations", href: null },
+      ];
+    }
+    if (
+      pathname === "/manifest/say-positively" ||
+      pathname.startsWith("/manifest/say-positively/")
+    ) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Say it positively", href: null },
+      ];
+    }
+    if (
+      pathname === "/manifest/affirmations/kept" ||
+      pathname.startsWith("/manifest/affirmations/kept/")
+    ) {
+      return [
+        { label: "Affirmations", href: "/manifest/affirmations" },
+        { label: "Kept", href: null },
+      ];
+    }
+    if (
+      pathname === "/manifest/affirmations" ||
+      pathname.startsWith("/manifest/affirmations/")
+    ) {
+      return [
+        { label: "Manifest", href: "/manifest" },
+        { label: "Affirmations", href: null },
       ];
     }
     if (pathname === "/manifest/story" || pathname.startsWith("/manifest/story/")) {

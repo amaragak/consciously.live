@@ -13,6 +13,7 @@ import {
 import { Pencil, Plus, Timer } from "lucide-react";
 import { CoverImage } from "@/components/cover-image";
 import type { LifeAreaCardGoal } from "@/components/plan/life-area-card";
+import { ManifestHeroPins } from "@/components/manifest-hero-pins";
 import {
   ManifestHeroStoryBlock,
   type ManifestStoryCardModel,
@@ -107,6 +108,7 @@ export function ManifestMobileHero({
   onBeginWrite,
   onCancelEdit,
   onSaveEdit,
+  positiveSuggestion,
   storyModel,
 }: {
   statement: string;
@@ -118,6 +120,7 @@ export function ManifestMobileHero({
   onBeginWrite: () => void;
   onCancelEdit: () => void;
   onSaveEdit: () => void;
+  positiveSuggestion?: ReactNode;
   storyModel: ManifestStoryCardModel;
 }) {
   const has = Boolean(statement.trim());
@@ -225,11 +228,13 @@ export function ManifestMobileHero({
             ) : null}
           </div>
         )}
+        {!editing && positiveSuggestion ? positiveSuggestion : null}
 
         {!editing ? (
           <>
             <div className="h-px w-full bg-white/20" aria-hidden />
             <ManifestHeroStoryBlock model={storyModel} />
+            <ManifestHeroPins />
           </>
         ) : null}
       </div>
@@ -479,7 +484,9 @@ export function ManifestLifeAreaOverviewRow({
   const Icon = lifeAreaIconComponent(area.dream.iconId);
   const name = area.dream.title.trim() || "Untitled";
   const dream = area.snippet?.trim() || "Nothing written yet";
+  const doingTitle = area.goal?.doing?.title?.trim() || "";
   const goalTitle = area.goal?.title?.trim() || "";
+  const line = doingTitle || goalTitle;
 
   return (
     <div className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-[0_2px_10px_rgb(15_27_45_/_0.04)]">
@@ -503,19 +510,20 @@ export function ManifestLifeAreaOverviewRow({
         <p className="mt-0.5 truncate text-[14px] leading-snug text-[rgb(28_25_23_/_0.72)]">
           {dream}
         </p>
-        {goalTitle ? (
+        {/* Was: Goal: … / No goal yet (consciously-manifest-positive-moment-goals → Doing). */}
+        {line ? (
           <p className="mt-1 truncate text-[13px]">
-            <span className="font-semibold text-foreground">Goal:</span>{" "}
-            <span className="text-muted">{goalTitle}</span>
+            <span className="font-semibold text-foreground">Doing:</span>{" "}
+            <span className="text-muted">{line}</span>
           </p>
         ) : (
           <p className="mt-1 text-[13px] text-muted">
-            No goal yet ·{" "}
+            No goals yet ·{" "}
             <SpaLink
               href={area.setGoalHref}
               className="relative z-10 font-semibold text-accent-link underline-offset-2 hover:underline"
             >
-              Set one
+              + New goal
             </SpaLink>
           </p>
         )}

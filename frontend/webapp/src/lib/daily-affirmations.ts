@@ -12,13 +12,13 @@ import { loadIdeateManifestoStore } from "@/lib/ideate-manifesto";
 import { loadIdeateReflectionQuestionsStore } from "@/lib/ideate-reflection-questions";
 import { loadIdeateValuesStore } from "@/lib/ideate-values";
 import { currentView, loadHealStore } from "@/lib/heal-store";
-import { currentGoalForLifeArea } from "@/lib/life-area-summary";
 import {
   draftPlainText,
   loadManifestoStoryStore,
 } from "@/lib/manifesto-story";
 import { getMedimadeApiBase, medimadeApiAuthHeaders, medimadeFetch } from "@/lib/medimade-api";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
+import { goalsForAreaTracker } from "@/lib/tracker-items";
 
 const LS_KEY = "mm_daily_affirmations_v1";
 const EVENT = "mm-affirmations-changed";
@@ -368,7 +368,10 @@ export function buildAffirmationContext(useHeal: boolean, store = loadAffirmatio
   const ideate = loadIdeateStore();
   const dreams = ideate.dreams
     .map((dream) => {
-      const goal = currentGoalForLifeArea(ideate, dream.id);
+      const goal =
+        goalsForAreaTracker(ideate, dream.id).find(
+          (item) => item.status !== "done",
+        ) ?? null;
       const latestObstacle = [...(dream.obstacleEntries ?? [])]
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
         .find((entry) => entry.text?.trim());
@@ -996,6 +999,36 @@ export function removeSavedAffirmation(savedId: string) {
       }
     : store.today;
   persist({ ...store, saved, today });
+}
+
+/** Re-add a kept line (Undo after un-keeping on the Kept page). */
+export function restoreSavedAffirmation(row: SavedAffirmation) {
+  const store = loadAffirmations();
+  const saved = [
+    row,
+    ...store.saved.filter(
+      (s) => s.id !== row.id && !nearDuplicate(s.text, row.text),
+    ),
+  ];
+  const today = store.today
+    ? {
+        ...store.today,
+        lines: store.today.lines.map((line) =>
+          line.id === row.id || nearDuplicate(line.text, row.text)
+            ? { ...line, kept: true, keptAt: row.keptAt }
+            : line,
+        ),
+      }
+    : store.today;
+  persist({ ...store, saved, today });
+}
+
+/** "Kept today" / "Kept 3 Dec" for the Kept page. */
+export function formatKeptAffirmationLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Kept";
+  if (localDateKey(date) === localDateKey(now)) return "Kept today";
+  return `Kept ${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
 }
 
 export function dismissAffirmation(lineId: string) {

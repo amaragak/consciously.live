@@ -5,6 +5,7 @@ import { DailyAffirmationsWarmup } from "@/components/plan/daily-affirmations-ca
 import { IdeateCloudProvider } from "@/components/plan/ideate-cloud-provider";
 import { LibraryPlayerProvider } from "@/components/library-player-provider";
 import { OnboardingGate } from "@/components/onboarding/onboarding-gate";
+import { useScrollToTopOnNavigate } from "@/hooks/use-scroll-to-top-on-navigate";
 import {
   bootMedimadeAuthGate,
   ensureMedimadeSession,
@@ -37,6 +38,8 @@ export function AppShell() {
   );
   /** Native sign-in still has a step to show after the session exists. */
   const [nativeAuthHold, setNativeAuthHold] = useState(false);
+  /* Nested pages open at the top; tab overviews keep restore. */
+  useScrollToTopOnNavigate();
 
   useEffect(() => {
     if (authState === "in") markNativeAppReady({ signedIn: true });
@@ -86,7 +89,7 @@ export function AppShell() {
     return <LoggedOutShell onNativeAuthHoldChange={setNativeAuthHold} />;
   }
 
-  void location.pathname;
+  void location;
 
   return (
     <MvpFlagsProvider>

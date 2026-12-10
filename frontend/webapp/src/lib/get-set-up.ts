@@ -279,7 +279,7 @@ export function getSetUpItemDefs(lifeAreaTitle: string | null): GetSetUpItemDef[
       chip: "Affirmations",
       body: "Eleven lines a day from your manifesto. Off until you turn it on.",
       action: "Preview",
-      href: "/manifest?affirmations=open",
+      href: "/manifest/affirmations",
     },
     */
     {

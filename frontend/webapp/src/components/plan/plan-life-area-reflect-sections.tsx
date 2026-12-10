@@ -13,6 +13,13 @@ import {
   type ThoughtKind,
   type ThoughtSentiment,
 } from "@/lib/plan-dreams";
+import { SayPositivelySuggestion } from "@/components/say-positively-suggestion";
+import {
+  applySayPositivelySuggestion,
+  checkSayPositively,
+  dismissSayPositivelyFinding,
+  type SayPositivelyFinding,
+} from "@/lib/say-positively";
 
 type SectionKind = "dream" | "resistance" | "vision";
 
@@ -180,16 +187,21 @@ function ThoughtMetaChips({
 
 function VisionBandSection({
   kind,
+  dreamId,
   mainAnswer,
   onMainChange,
 }: {
   kind: SectionKind;
+  dreamId?: string;
   mainAnswer: string;
   onMainChange: (text: string) => void;
 }) {
   const meta = VISION_SECTIONS[kind];
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(mainAnswer);
+  const [positiveSuggestion, setPositiveSuggestion] =
+    useState<SayPositivelyFinding | null>(null);
+  const checkRequestRef = useRef(0);
   const hasContent = Boolean(mainAnswer.trim());
 
   function startEdit() {
@@ -205,6 +217,30 @@ function VisionBandSection({
   function save() {
     onMainChange(draft);
     setEditing(false);
+    setPositiveSuggestion(null);
+    if (!dreamId || kind === "resistance" || !draft.trim()) return;
+    const request = ++checkRequestRef.current;
+    const isDream = kind === "dream";
+    void checkSayPositively([
+      {
+        sourceKey: `${isDream ? "dream" : "moment"}:${dreamId}`,
+        kind: isDream ? "dream" : "moment",
+        sourceId: dreamId,
+        text: draft.trim(),
+        question: isDream
+          ? "What does this look like when it’s working?"
+          : "What is the concrete moment when it has happened — where are you, what are you doing, and how does it feel?",
+        eyebrow: isDream ? "LIFE AREA · DREAM" : "LIFE AREA · MOMENT",
+      },
+    ])
+      .then((findings) => {
+        if (checkRequestRef.current === request) {
+          setPositiveSuggestion(findings[0] ?? null);
+        }
+      })
+      .catch(() => {
+        /* Saving is never blocked by the optional wording check. */
+      });
   }
 
   return (
@@ -265,6 +301,24 @@ function VisionBandSection({
             {meta.placeholder}
           </button>
         )}
+        {!editing && positiveSuggestion ? (
+          <div className="mt-4">
+            <SayPositivelySuggestion
+              finding={positiveSuggestion}
+              tone="cream"
+              onUse={() => {
+                if (applySayPositivelySuggestion(positiveSuggestion)) {
+                  onMainChange(positiveSuggestion.suggestion);
+                }
+                setPositiveSuggestion(null);
+              }}
+              onKeep={() => {
+                dismissSayPositivelyFinding(positiveSuggestion);
+                setPositiveSuggestion(null);
+              }}
+            />
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -299,11 +353,13 @@ export function PlanLifeAreaVisionSections({
     <div className="w-full">
       <VisionBandSection
         kind="dream"
+        dreamId={dreamId}
         mainAnswer={dreamText}
         onMainChange={(dreamText) => onPatch({ dreamText })}
       />
       <VisionBandSection
         kind="resistance"
+        dreamId={dreamId}
         mainAnswer={obstacleText}
         onMainChange={(obstacleText) => onPatch({ obstacleText })}
       />
@@ -361,6 +417,7 @@ export function PlanLifeAreaVisionSections({
       ) : null}
       <VisionBandSection
         kind="vision"
+        dreamId={dreamId}
         mainAnswer={visionText}
         onMainChange={(visionText) => onPatch({ visionText })}
       />

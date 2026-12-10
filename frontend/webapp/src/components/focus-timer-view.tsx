@@ -60,11 +60,11 @@ import {
   GoalRows,
   GoalTick,
   ManifestPicker,
-  SessionTimingPopover,
   TimerFace,
   TimerStyleMenu,
   playSoftChime,
 } from "@/components/focus-board";
+import { FocusTimerPaisleyLayout } from "@/components/focus-timer-paisley";
 import { ensurePendingMeditationJobPoller } from "@/lib/poll-pending-meditation-jobs";
 import {
   focusTasksFromIdeateSubtask,
@@ -1376,46 +1376,18 @@ export function FocusTimerView() {
   const phaseBreak = mode !== "focus";
   const goalCountLabel = sessionTasks.length === 1 ? "1 to do" : `${sessionTasks.length} to do`;
 
+  /* Removed for consciously-focus-paisley — goals open via + Add sheet instead.
   const focusGoalsCard = () => {
     if (!wide) setGoalsSheet(true);
     window.setTimeout(() => document.getElementById("focus-add-goal")?.focus(), wide ? 0 : 80);
   };
+  */
 
+  /* Removed for consciously-focus-paisley — Session sheet replaces timing chips + 2-min pill.
   const chipClass =
     "inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3.5 text-[13.5px] text-[#4A4652] disabled:cursor-default";
-
-  const timingChips = (
-    <div
-      className={`relative flex max-w-full flex-wrap items-center justify-center gap-2 ${running ? "pointer-events-none opacity-45" : ""}`}
-    >
-      <button type="button" onClick={() => setTimingOpen((open) => !open)} disabled={running} className={chipClass}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8A6424" strokeWidth="1.7" aria-hidden><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
-        Focus <b className="font-semibold text-foreground">{prefs.focusMinutes} min</b>
-        <SelectChevron open={timingOpen} />
-      </button>
-      <button type="button" onClick={() => setTimingOpen((open) => !open)} disabled={running} className={chipClass}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8A6424" strokeWidth="1.7" aria-hidden><path d="M5 9h11v5a5 5 0 01-5 5h-1a5 5 0 01-5-5z"/><path d="M16 11h2a2 2 0 010 4h-2"/></svg>
-        Break <b className="font-semibold text-foreground">{prefs.breakMinutes} min</b>
-        <SelectChevron open={timingOpen} />
-      </button>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={prefs.meditateFirst}
-        disabled={running}
-        onClick={() => savePrefs({ ...prefs, meditateFirst: !prefs.meditateFirst })}
-        className={chipClass}
-      >
-        <span className="relative h-6 w-10 shrink-0 rounded-full" style={{ background: prefs.meditateFirst ? "#0F1B2D" : "#D9D1C2" }} aria-hidden>
-          <span className="absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white" style={{ left: prefs.meditateFirst ? 19 : 3 }} />
-        </span>
-        2-min meditation first
-      </button>
-      {timingOpen && !running ? (
-        <SessionTimingPopover prefs={prefs} onChange={savePrefs} onClose={() => setTimingOpen(false)} />
-      ) : null}
-    </div>
-  );
+  const timingChips = ( ... Focus/Break chips, 2-min meditation pill, SessionTimingPopover ... );
+  */
 
   const transport = (
     <div className="flex shrink-0 items-center justify-center gap-3.5">
@@ -1453,53 +1425,81 @@ export function FocusTimerView() {
     </div>
   );
 
-  const goalsBody = (scrollList: boolean) => (
-    <div className={`flex flex-col gap-2.5 ${scrollList ? "min-h-0 flex-1" : ""} ${running ? "opacity-[0.55]" : ""}`}>
-      <div className="flex items-center justify-between px-1.5">
-        <p className="text-[13px] font-semibold text-[#8A6424]">Today's goals</p>
-        <p className="text-[12.5px] font-semibold text-[#8A6424]">{doneCount} of {tasks.length} done</p>
-      </div>
-      <form
-        className="flex h-[42px] items-center gap-2 rounded-xl border border-border bg-card px-3.5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addTaskFromMainInput();
-        }}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="text-muted" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
-        <input
-          value={taskInput}
-          onChange={(event) => setTaskInput(event.target.value)}
-          placeholder="Add a goal"
-          aria-label="Add a goal"
-          id="focus-add-goal"
-          className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted"
-        />
-      </form>
-      <button
-        type="button"
-        onClick={() => {
-          setIdeateStore(loadIdeateStore());
-          setManifestOpen(true);
-        }}
-        className="inline-flex h-[34px] w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground"
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>
-        Add from Manifest
-      </button>
-      <div className={scrollList ? "min-h-0 flex-1 overflow-y-auto" : undefined}>
-        <GoalRows tasks={tasks} strikingIds={strikingIds} onToggle={requestToggle} onRemove={removeTask} onReorder={reorderTodo} />
-      </div>
-    </div>
-  );
+  /* Removed for consciously-focus-paisley — inline add form, Add from Manifest, goals sheet trigger.
+  const goalsBody = (scrollList: boolean) => ( ... );
+  */
 
+  if (!wide) {
+    return (
+      <>
+        <FocusTimerPaisleyLayout
+          mode={mode}
+          prefs={prefs}
+          remainingSec={remainingSec}
+          durationSec={durationSec}
+          progress={progress}
+          running={running}
+          meditateGate={meditateGate}
+          tasks={tasks}
+          strikingIds={strikingIds}
+          taskInput={taskInput}
+          setTaskInput={setTaskInput}
+          ideateStore={ideateStore}
+          onToggleGoal={requestToggle}
+          onPrimary={() => {
+            if (running) toggleRunning();
+            else void startSession();
+          }}
+          onRestart={() => {
+            remainingRef.current = durationSec;
+            setRemainingSec(durationSec);
+            setEpoch((value) => value + 1);
+          }}
+          onSkip={() => onElapsedRef.current()}
+          onSavePrefs={savePrefs}
+          onAddNewGoal={() => {
+            addTaskFromMainInput();
+          }}
+          onAddTrackerItem={(item) => {
+            const area = ideateStore?.dreams.find((dream) => dream.id === item.lifeAreaId);
+            appendTasks([
+              {
+                id: newFocusTaskId(),
+                text: item.title,
+                done: false,
+                lifeAreaId: item.lifeAreaId,
+                lifeAreaTitle: area?.title?.trim() || null,
+                ideateKind: "tracker" as const,
+                ideateId: item.id,
+              },
+            ]);
+          }}
+          onFullscreen={() => setFullscreen(true)}
+          onPrepareAdd={() => setIdeateStore(loadIdeateStore())}
+        />
+        {fullscreen ? (
+          <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-8 px-6" style={{ background: "#0F1B2D", color: "#F6F1E7" }}>
+            <button type="button" aria-label="Close full screen" onClick={() => setFullscreen(false)} className="absolute right-5 top-5 cursor-pointer text-[#F6F1E7]">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+            <p className="text-center text-[18px] font-semibold">{leadTask?.text || "Focus"}</p>
+            <TimerFace display={prefs.display} remainingSec={remainingSec} durationSec={durationSec} progress={progress} light />
+            {transport}
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
+  /* Desktop keeps the previous card layout (paisley pack targets phone). */
   return (
     <div
       className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden px-4 pt-4 md:px-7 md:pt-5"
       style={{ paddingBottom: Math.max(wide ? 20 : 16, playerStripHeightPx + 12) }}
     >
-      <div className={wide ? "flex min-h-0 flex-1 items-stretch gap-[18px]" : "flex min-h-0 flex-1 flex-col gap-3"}>
+      <div className="flex min-h-0 flex-1 items-stretch gap-[18px]">
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 rounded-[18px] border border-border bg-card px-4 pb-[22px] pt-[18px] shadow-[0_2px_12px_rgba(15,27,45,0.05)] md:px-[22px]">
+            {/* Focus badge + TimerStyleMenu removed on phone (paisley); kept on desktop */}
             <div className="flex items-center justify-between gap-3">
               <span
                 className="inline-flex h-7 items-center rounded-full px-3 text-[12px] font-semibold"
@@ -1543,89 +1543,67 @@ export function FocusTimerView() {
                           />
                         ) : null}
                       </span>
-                      {sessionTasks.length > 1 ? (
-                        <button
-                          type="button"
-                          aria-expanded={sessionMenu}
-                          onClick={() => setSessionMenu((open) => !open)}
-                          className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-border bg-card px-[9px] text-[12px] font-semibold text-foreground"
-                        >
-                          +{sessionTasks.length - 1} more
-                          <SelectChevron open={sessionMenu} />
-                        </button>
-                      ) : null}
                     </div>
                   ) : (
-                    <button type="button" onClick={focusGoalsCard} className="cursor-pointer text-[15px] font-semibold text-accent-link">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdeateStore(loadIdeateStore());
+                        setManifestOpen(true);
+                      }}
+                      className="cursor-pointer text-[15px] font-semibold text-accent-link"
+                    >
                       Add a goal
                     </button>
                   )}
                 </div>
-                {sessionMenu && sessionTasks.length > 1 ? (
-                  <div
-                    role="dialog"
-                    aria-label="Today's goals"
-                    className="absolute left-1/2 top-[66px] z-30 w-[min(360px,calc(100vw-2rem))] -translate-x-1/2 rounded-[18px] border border-border bg-card px-3.5 py-3 shadow-[0_18px_44px_rgba(15,27,45,0.18)]"
-                  >
-                    <p className="px-1.5 pb-2 text-[11px] font-semibold uppercase tracking-[1.4px] text-muted">
-                      Today's goals · {goalCountLabel}
-                    </p>
-                    {sessionTasks.map((task) => (
-                      <div key={task.id} className="flex items-center gap-2.5 border-t border-border px-1.5 py-2">
-                        <GoalTick
-                          size={18}
-                          striking={strikingIds.has(task.id)}
-                          done={false}
-                          label={`Tick ${task.text}`}
-                          onClick={() => requestToggle(task.id)}
-                        />
-                        <FocusStrikeTitle
-                          text={task.text}
-                          striking={strikingIds.has(task.id)}
-                          className="flex-1 text-[14px]"
-                        />
-                        {task.lifeAreaTitle ? (
-                          <LifeAreaChip
-                            label={task.lifeAreaTitle}
-                            dreamId={task.lifeAreaId}
-                            className="!h-5 !px-[7px] !text-[10.5px] !font-bold !uppercase !tracking-[0.8px]"
-                          />
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
               </div>
               <div className="flex min-h-0 w-full max-h-[62%] flex-1 items-center justify-center">
                 <FittedTimerFace display={prefs.display} remainingSec={remainingSec} durationSec={durationSec} progress={progress} />
               </div>
               {transport}
-              {timingChips}
             </div>
           </section>
-        {wide ? (
           <section className="flex min-h-0 w-[380px] shrink-0 flex-col overflow-hidden rounded-[18px] border border-border bg-card px-4 py-[18px] shadow-[0_2px_12px_rgba(15,27,45,0.05)]">
-            {goalsBody(true)}
+            <div className={`flex min-h-0 flex-1 flex-col gap-2.5 ${running ? "opacity-[0.55]" : ""}`}>
+              <div className="flex items-center justify-between px-1.5">
+                <p className="text-[13px] font-semibold text-[#8A6424]">Today&apos;s goals</p>
+                <p className="text-[12.5px] font-semibold text-[#8A6424]">{doneCount} of {tasks.length} done</p>
+              </div>
+              <form
+                className="flex h-[42px] items-center gap-2 rounded-xl border border-border bg-card px-3.5"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addTaskFromMainInput();
+                }}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="text-muted" aria-hidden><path d="M12 5v14M5 12h14"/></svg>
+                <input
+                  value={taskInput}
+                  onChange={(event) => setTaskInput(event.target.value)}
+                  placeholder="Add a goal"
+                  aria-label="Add a goal"
+                  id="focus-add-goal"
+                  className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted"
+                />
+              </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setIdeateStore(loadIdeateStore());
+                  setManifestOpen(true);
+                }}
+                className="inline-flex h-[34px] w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-[14px] font-semibold text-foreground"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>
+                Add from Manifest
+              </button>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <GoalRows tasks={tasks} strikingIds={strikingIds} onToggle={requestToggle} onRemove={removeTask} onReorder={reorderTodo} />
+              </div>
+            </div>
           </section>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setGoalsSheet(true)}
-            className="flex h-12 w-full shrink-0 cursor-pointer items-center justify-between rounded-[14px] border border-border bg-card px-4 text-left text-[14px] font-semibold text-foreground"
-          >
-            <span>{openCount} to do · {doneCount} done</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="text-muted"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-        )}
       </div>
-
-      {!wide && goalsSheet ? (
-        <div className="fixed inset-0 z-[70] flex items-end bg-black/40" onClick={() => setGoalsSheet(false)}>
-          <div className="max-h-[85vh] w-full overflow-y-auto rounded-t-[18px] bg-card px-4 py-4" onClick={(event) => event.stopPropagation()} role="dialog" aria-label="Today's goals">
-            {goalsBody(false)}
-          </div>
-        </div>
-      ) : null}
 
       {fullscreen ? (
         <div className="fixed inset-0 z-[90] flex flex-col items-center justify-center gap-8 px-6" style={{ background: "#0F1B2D", color: "#F6F1E7" }}>

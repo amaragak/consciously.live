@@ -739,7 +739,7 @@ export function MeditationNowPlaying({
             }}
           >
             {artwork}
-            <div className="flex flex-col gap-2.5 bg-[#0E1626] px-[18px] pb-[18px] pt-4">
+            <div className="flex flex-col gap-2.5 bg-[#0E1626] px-[18px] pb-7 pt-4">
               {eyebrowEl}
               {titleEl}
               {progressBlock(!showScript)}
@@ -754,7 +754,7 @@ export function MeditationNowPlaying({
           */}
 
           <div
-            className="absolute inset-0 flex h-full min-h-0 flex-col overflow-hidden bg-[#0E1626] px-[18px] pb-[18px] pt-4"
+            className="absolute inset-0 flex h-full min-h-0 flex-col overflow-hidden bg-[#0E1626] px-[18px] pb-7 pt-4"
             style={{
               opacity: showScript ? 1 : 0,
               transition: fade,
