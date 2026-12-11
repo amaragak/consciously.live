@@ -27,7 +27,7 @@ export const NH2_SHOWPIECES = {
   meditate: {
     id: "meditate",
     ns: "med",
-    seconds: 16,
+    seconds: 12.8,
     eyebrow: "MEDITATE",
     title: "A meditation for exactly where you are.",
     intro: "Say what it’s for in your own words. Consciously asks what it needs to, then writes and voices a meditation for that moment.",
@@ -44,7 +44,7 @@ export const NH2_SHOWPIECES = {
   manifest: {
     id: "manifest",
     ns: "mf",
-    seconds: 18,
+    seconds: 14.4,
     eyebrow: "MANIFEST",
     title: "See it. Hear it. Become it.",
     intro: "Picture the life you want with you in it, tell its story in your own words, and hear it back every night.",
@@ -61,7 +61,7 @@ export const NH2_SHOWPIECES = {
   journal: {
     id: "journal",
     ns: "jn",
-    seconds: 20,
+    seconds: 16,
     eyebrow: "JOURNAL",
     title: "Write it down. See what it tells you.",
     intro: "Talk or type your entries, gratitudes, morning pages and passing thoughts. Insights show how you’ve felt and what keeps coming up, and your entries can shape your next meditation.",
@@ -78,7 +78,7 @@ export const NH2_SHOWPIECES = {
   heal: {
     id: "heal",
     ns: "hc",
-    seconds: 20,
+    seconds: 16,
     eyebrow: "HEAL & CHAT",
     title: "Work it through.",
     intro: "For what you’re carrying and what’s on your mind. Heal helps you work through something over time. Chat talks anything through and can act across the app.",
@@ -95,7 +95,7 @@ export const NH2_SHOWPIECES = {
   everything: {
     id: "everything",
     ns: "ac",
-    seconds: 36,
+    seconds: 28.8,
     eyebrow: "EVERYTHING CONNECTS",
     title: "Talk once. It all fits together.",
     intro: "Each part feeds the others. What you write, say and work through can become a meditation, and anything you add can be reflected on in your journal.",

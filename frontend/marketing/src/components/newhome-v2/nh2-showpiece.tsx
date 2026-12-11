@@ -19,6 +19,12 @@ function StepTitle({ title, note }: { title: string; note?: string }) {
   );
 }
 
+function durationMs(animation: Animation): number | null {
+  const raw = animation.effect?.getTiming().duration;
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return raw;
+  return null;
+}
+
 /**
  * One showpiece band. Every CSS animation inside (phone, art, tabs, story
  * bars) runs on the same loop, so the whole band is driven as one timeline:
@@ -40,58 +46,128 @@ export function Nh2Showpiece({
     const row = rowRef.current;
     const phone = row?.querySelector<HTMLElement>(".nh2-sp-phone");
     if (!row || !phone) return;
-    const loopMs = data.seconds * 1000;
+    // Keep ms integer — CSS 12.8s / 14.4s / 28.8s must match getTiming().duration.
+    const loopMs = Math.round(data.seconds * 1000);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const desktop = window.matchMedia("(min-width: 1024px)");
     let visible = false;
     let frame = 0;
+    let keepAlive: number | null = null;
 
-    const animations = () => row.getAnimations({ subtree: true });
-
-    // The phone is on screen in both layouts, so its loop is the clock.
-    const now = () => {
-      const loop = phone
-        .getAnimations({ subtree: true })
-        .find((animation) => animation.effect?.getTiming().duration === loopMs);
-      const time = loop?.currentTime;
-      return typeof time === "number" ? time % loopMs : 0;
+    const isBandLoop = (animation: Animation) => {
+      const ms = durationMs(animation);
+      // Only the shared showpiece loop (not caret blinks / wave bars).
+      return ms != null && Math.abs(ms - loopMs) < 1.5;
     };
 
-    // Seek after play/pause: setting currentTime settles a pending play or
-    // pause at that time, instead of whenever the next frame lands.
+    const loopAnimations = () =>
+      row.getAnimations({ subtree: true }).filter(isBandLoop);
+
+    const now = () => {
+      const clock =
+        phone
+          .getAnimations({ subtree: true })
+          .find(isBandLoop) ?? loopAnimations()[0];
+      const time = clock?.currentTime;
+      if (typeof time !== "number" || !Number.isFinite(time)) return 0;
+      const wrapped = time % loopMs;
+      return wrapped < 0 ? wrapped + loopMs : wrapped;
+    };
+
+    /**
+     * Pause → set the same currentTime on every band loop → play with one
+     * shared startTime. play()-then-set in a loop used to leave tabs and the
+     * phone a frame or two apart, so the progress bars drifted from the UI.
+     */
     const sync = (time?: number) => {
       const play = visible && !reduceMotion.matches;
-      for (const animation of animations()) {
-        if (play) animation.play();
-        else animation.pause();
-        if (time !== undefined) animation.currentTime = time;
+      const list = loopAnimations();
+      if (list.length === 0) return false;
+
+      const target = time === undefined ? now() : time;
+      for (const animation of list) {
+        try {
+          animation.pause();
+          animation.currentTime = target;
+        } catch {
+          /* ignore finished / replaced */
+        }
       }
+
+      if (!play) return true;
+
+      const timelineNow =
+        typeof document.timeline?.currentTime === "number"
+          ? document.timeline.currentTime
+          : performance.now();
+      const startTime = timelineNow - target;
+      for (const animation of list) {
+        try {
+          animation.startTime = startTime;
+          animation.play();
+        } catch {
+          try {
+            animation.currentTime = target;
+            animation.play();
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      return true;
     };
 
-    // Swapping layouts shows elements whose animations start again at 0.
+    const syncWhenReady = (time = 0, tries = 0) => {
+      cancelAnimationFrame(frame);
+      if (sync(time)) return;
+      if (tries > 120) return;
+      frame = requestAnimationFrame(() => syncWhenReady(time, tries + 1));
+    };
+
     const resync = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => sync(now()));
+      frame = requestAnimationFrame(() => syncWhenReady(now()));
     };
 
-    const onMotionChange = () => sync();
+    const onMotionChange = () => {
+      if (reduceMotion.matches) sync(now());
+      else syncWhenReady(now());
+    };
 
-    controls.current = { jump: (start) => sync(start * loopMs) };
+    controls.current = {
+      jump: (start) => {
+        syncWhenReady(start * loopMs);
+      },
+    };
 
     // Right after hydration the browser can report no animations yet, so the
-    // reset to the first frame waits for the observer's first callback.
+    // reset to the first frame waits until the loop animations exist.
     let started = false;
     const observer = new IntersectionObserver(([entry]) => {
       visible = Boolean(entry?.isIntersecting);
-      sync(started ? undefined : 0);
-      started = true;
+      if (!started) {
+        started = true;
+        syncWhenReady(0);
+      } else if (visible) {
+        syncWhenReady(now());
+      } else {
+        sync(now());
+      }
     });
     observer.observe(row);
     desktop.addEventListener("change", resync);
     reduceMotion.addEventListener("change", onMotionChange);
 
+    // Re-lock every few seconds while on screen — display toggles / late
+    // paints can restart one loop without the others.
+    keepAlive = window.setInterval(() => {
+      if (!visible || reduceMotion.matches) return;
+      sync(now());
+    }, 4000);
+
     return () => {
       cancelAnimationFrame(frame);
+      if (keepAlive != null) window.clearInterval(keepAlive);
       observer.disconnect();
       desktop.removeEventListener("change", resync);
       reduceMotion.removeEventListener("change", onMotionChange);
@@ -158,7 +234,9 @@ export function Nh2Showpiece({
                     <span className="nh2-sp-bar-track">
                       <span
                         className="nh2-sp-bar-fill nh2-loop"
-                        style={{ animationName: `nh2-${ns}-${progress}${index + 1}s` }}
+                        style={{
+                          animationName: `nh2-${ns}-${progress}${index + 1}s`,
+                        }}
                       />
                     </span>
                   </button>

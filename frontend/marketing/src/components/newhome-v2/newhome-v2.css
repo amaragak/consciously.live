@@ -257,6 +257,198 @@
   background: var(--hv2-gold);
 }
 
+/*
+ * Desktop hero: exact 760px box, pack valley crop, dark glass tab row
+ * (newhome-hero-fixes-and-speed). Mobile keeps the current layout; only the
+ * tab glass matches desktop.
+ */
+@media (min-width: 1024px) {
+  .nh2 .new-home-stage {
+    height: 760px;
+    max-height: none;
+    min-height: 760px;
+    background-color: var(--nh2-navy);
+    background-image: url("/newhome-v2/hero.jpg");
+    background-position: center 62%;
+    background-repeat: no-repeat;
+    background-size: cover;
+  }
+
+  .nh2 .new-home-hero-frame {
+    display: none;
+  }
+
+  .nh2 .new-home-stage-shade {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--nh2-navy) 45%, transparent) 0%,
+      color-mix(in srgb, var(--nh2-navy) 12%, transparent) 40%,
+      transparent 60%
+    );
+  }
+
+  .nh2 .new-home-stage-inner.new-home-wrap,
+  .nh2 .new-home-stage-inner {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  .nh2 .new-home-stage .new-home-copy {
+    position: absolute;
+    top: 54px;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding-inline: 24px;
+    box-sizing: border-box;
+    text-align: center;
+  }
+
+  .nh2 .new-home-stage .new-home-copy h1 {
+    font-size: 60px;
+    line-height: 1.08;
+    letter-spacing: normal;
+    text-shadow: none;
+    white-space: nowrap;
+  }
+
+  .nh2 .new-home-stage .new-home-path {
+    font-size: 24px;
+    gap: 10px;
+    text-shadow: none;
+  }
+
+  .nh2 .new-home-stage .new-home-prompt-slot {
+    width: 680px;
+    max-width: calc(100% - 48px);
+    margin-top: 22px;
+  }
+
+  .nh2 .new-home-stage .new-home-line {
+    width: 100%;
+    max-width: none;
+    padding: 4px;
+    border: 1px solid color-mix(in srgb, var(--nh-ivory) 40%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, #fdfbf7 22%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .nh2 .new-home-stage .new-home-line-row {
+    height: 70px;
+    padding: 0 8px 0 26px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, #fdfbf7 82%, transparent);
+    box-shadow: none;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .nh2 .new-home-stage .new-home-line-row .new-home-mist,
+  .nh2 .new-home-stage .new-home-line-row button.new-home-mist {
+    height: 52px;
+  }
+
+  .nh2 .new-home-stage .nh2-hero-stores {
+    margin-top: 16px;
+  }
+
+  .nh2 .new-home-stage .new-home-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 76px;
+    width: auto;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+
+  .nh2 .new-home-stage .new-home-swipe-hint {
+    display: none;
+  }
+}
+
+/* Dark navy frosted tab row — desktop sizes; same glass on mobile. */
+.nh2 .new-home-stage .new-home-tiles {
+  position: relative;
+  border: 1px solid var(--nh2-glass-line);
+  border-radius: 22px;
+  padding: 5px;
+  animation: none;
+  background: var(--nh2-glass);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--nh2-navy) 18%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.nh2 .new-home-stage .new-home-tiles::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--nh2-navy) 35%, transparent);
+  pointer-events: none;
+}
+
+.nh2 .new-home-stage .new-home-tile {
+  position: relative;
+  z-index: 1;
+  color: var(--nh-ivory);
+  background: transparent;
+}
+
+.nh2 .new-home-stage .new-home-tile svg {
+  color: var(--hv2-gold);
+}
+
+.nh2 .new-home-stage .new-home-tile strong {
+  color: var(--nh-ivory);
+}
+
+.nh2 .new-home-stage .new-home-tile + .new-home-tile {
+  border-left-color: color-mix(in srgb, var(--nh-ivory) 14%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .nh2 .new-home-stage .new-home-tiles {
+    display: flex;
+    width: auto;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .nh2 .new-home-stage .new-home-tile {
+    box-sizing: border-box;
+    flex: 0 0 126px;
+    width: 126px;
+    height: 80px;
+    gap: 8px;
+    padding: 0;
+  }
+
+  .nh2 .new-home-stage .new-home-tile svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .nh2 .new-home-stage .new-home-tile strong {
+    font-size: 18px;
+  }
+}
+
 .nh2-path-break {
   display: none;
 }
@@ -363,16 +555,6 @@
   -webkit-backdrop-filter: blur(12px);
   color: var(--nh-ivory);
   font-size: 12.5px;
-}
-
-@media (min-width: 1024px) {
-  .nh2 .new-home-stage .new-home-copy h1 {
-    font-size: 60px;
-  }
-
-  .nh2 .new-home-stage .nh2-hero-stores {
-    margin-top: -12px;
-  }
 }
 
 @media (max-width: 767.98px) {

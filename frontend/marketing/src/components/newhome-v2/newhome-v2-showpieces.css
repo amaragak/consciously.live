@@ -2,15 +2,21 @@
    homepage-v2-newhome reference keyframes, namespaced per showpiece. */
 
 .nh2 .nh2-loop {
-  animation-duration: 16s;
+  animation-duration: 12.8s;
   animation-iteration-count: infinite;
   animation-timing-function: ease-in-out;
 }
-.nh2 .nh2-sp--med .nh2-loop { animation-duration: 16s; }
-.nh2 .nh2-sp--mf .nh2-loop { animation-duration: 18s; }
-.nh2 .nh2-sp--jn .nh2-loop { animation-duration: 20s; }
-.nh2 .nh2-sp--hc .nh2-loop { animation-duration: 20s; }
-.nh2 .nh2-sp--ac .nh2-loop { animation-duration: 36s; }
+.nh2 .nh2-sp--med .nh2-loop { animation-duration: 12.8s; }
+.nh2 .nh2-sp--mf .nh2-loop { animation-duration: 14.4s; }
+.nh2 .nh2-sp--jn .nh2-loop { animation-duration: 16s; }
+.nh2 .nh2-sp--hc .nh2-loop { animation-duration: 16s; }
+.nh2 .nh2-sp--ac .nh2-loop { animation-duration: 28.8s; }
+
+/* Progress fills run linear so the bar tracks the step clock; phones keep ease-in-out. */
+.nh2 .nh2-sp-tab-fill.nh2-loop,
+.nh2 .nh2-sp-bar-fill.nh2-loop {
+  animation-timing-function: linear;
+}
 
 /* meditate */
 @keyframes nh2-med-c2 { 0%,39%{opacity:0;transform:translateY(10px)}41%,100%{opacity:1;transform:none} }
