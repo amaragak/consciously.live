@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { ReactNode } from "react";
 import { LogoMark } from "@/components/logo-mark";
 import { LEGAL_PLACEHOLDERS } from "@/lib/legal";
@@ -10,7 +11,6 @@ import {
 } from "./nh2-links";
 import { Nh2StoreBadges } from "./nh2-store-badges";
 import { Nh2SwipeRow } from "./nh2-swipe-row";
-import { Nh2ValleyArt } from "./nh2-valley-art";
 import { Nh2LookAroundPanel } from "./panels/look-around-panel";
 
 function CardIcon({ children }: { children: ReactNode }) {
@@ -144,8 +144,13 @@ export function Nh2Founder() {
         </div>
         <div className="nh2-founder-person">
           <div className="nh2-founder-photo">
-            <span className="nh2-only-desk">Your photo</span>
-            <span className="nh2-only-mob">Photo</span>
+            <Image
+              src="/new-home/founder-alex.jpg"
+              alt="Alex Maragakis, founder of Consciously"
+              fill
+              sizes="(max-width: 767px) 72px, 260px"
+              className="nh2-founder-img"
+            />
           </div>
           <p className="nh2-founder-name">
             <strong>Alex Maragakis</strong>
@@ -195,6 +200,7 @@ export function Nh2LookAround() {
             ))}
           </ul>
           <LookAroundButton />
+          <p className="nh2-look-soon">Coming soon to iPhone and Android.</p>
         </div>
         <div className="nh2-look-panel">
           <Nh2LookAroundPanel />
@@ -248,7 +254,13 @@ export function Nh2FaqBand() {
 export function Nh2Closing() {
   return (
     <section className="nh2-close">
-      <Nh2ValleyArt sizes="(min-width: 768px) max(100vw, 1320px), 1420px" />
+      <Image
+        src="/new-home/hero-a-night.jpg"
+        alt=""
+        fill
+        sizes="100vw"
+        className="nh2-valley nh2-close-night"
+      />
       <div className="nh2-wrap nh2-close-inner">
         <h2>
           Become who you <i>said</i> you’d be.
@@ -273,6 +285,7 @@ export function Nh2Footer() {
               <span>consciously</span>
             </span>
             <p>A companion for your inner life.</p>
+            <Nh2StoreBadges className="nh2-stores--footer" />
           </div>
           <div className="nh2-footer-links">
             <nav className="nh2-footer-col" aria-label="App">

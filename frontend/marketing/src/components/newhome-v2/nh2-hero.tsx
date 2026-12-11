@@ -1,6 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
+import { HeroPrompt } from "@/components/home-v2/hero-prompt";
 import { HomeV2ToolIcon } from "@/components/home-v2/home-v2-tool-icon";
 import {
   HERO_PORTRAIT_AVIF,
@@ -16,8 +17,6 @@ import {
 } from "@/components/new-home/new-home-hero-art";
 import { scrollToSection } from "@/components/new-home/new-home-scroll";
 import { useWaitlist } from "@/components/new-home/waitlist-modal";
-import { Nh2HeroPrompt } from "./nh2-hero-prompt";
-import { Nh2StoreBadges } from "./nh2-store-badges";
 
 const TILES = [
   ["meditate", "Meditate", "meditate"],
@@ -128,7 +127,9 @@ export function Nh2Hero({ phone = false }: { phone?: boolean }) {
               <i>Become it.</i>
             </p>
             <div className={`new-home-prompt-slot ${input.className}`} style={input.style}>
-              <Nh2HeroPrompt
+              {/* Same prompt as the previous homepage: types its examples in, and you can type over them. */}
+              <HeroPrompt
+                tone="line"
                 onLineIntent={
                   waitlist
                     ? (brief) => waitlist.open({ source: "hero", brief })
@@ -136,9 +137,7 @@ export function Nh2Hero({ phone = false }: { phone?: boolean }) {
                 }
               />
             </div>
-            <div className={`nh2-hero-stores ${input.className}`} style={input.style}>
-              <Nh2StoreBadges />
-            </div>
+            {/* Store badges moved out of the hero (closing strip, Look around inside, footer). */}
           </div>
           <div className={`new-home-dock ${cards.className}`} style={cards.style}>
             <nav className="new-home-tiles new-home-swipe" aria-label="Features">

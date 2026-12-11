@@ -135,8 +135,8 @@ export function AppChrome({ children, initialHasSessionHint: _hint }: Props) {
 
   const hideChrome = isPublicAuthPath(pathname);
   const homeV2 = isHomeV2Enabled();
-  /* `/newhome` (alternate story homepage) mounts its own header like `/`. */
-  const isHome = pathname === "/" || pathname === "/newhome";
+  /* `/__oldhome` (previous homepage, kept for comparison) mounts its own header like `/`. */
+  const isHome = pathname === "/" || pathname === "/__oldhome";
   const isListen =
     pathname === "/listen" || pathname.startsWith("/listen/");
   const isRead =

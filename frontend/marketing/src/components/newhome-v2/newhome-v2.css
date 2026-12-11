@@ -264,18 +264,16 @@
  */
 @media (min-width: 1024px) {
   .nh2 .new-home-stage {
-    height: 760px;
+    /* Same height as the previous homepage, so the next strip peeks in. */
+    height: min(720px, calc(100svh - 112px));
     max-height: none;
-    min-height: 760px;
+    min-height: 660px;
     background-color: var(--nh2-navy);
-    background-image: url("/newhome-v2/hero.jpg");
-    background-position: center 62%;
-    background-repeat: no-repeat;
-    background-size: cover;
   }
 
-  .nh2 .new-home-hero-frame {
-    display: none;
+  /* Same crisp, responsive picture as "/" (srcset AVIF/WebP), sized to the 760px stage. */
+  .nh2 .new-home-hero-wing .new-home-hero-photo {
+    width: calc(max(660px, min(720px, 100svh - 112px)) * 3168 / 1344);
   }
 
   .nh2 .new-home-stage-shade {
@@ -315,6 +313,7 @@
   }
 
   .nh2 .new-home-stage .new-home-copy h1 {
+    margin: 0;
     font-size: 60px;
     line-height: 1.08;
     letter-spacing: normal;
@@ -323,6 +322,7 @@
   }
 
   .nh2 .new-home-stage .new-home-path {
+    margin: 0;
     font-size: 24px;
     gap: 10px;
     text-shadow: none;
@@ -366,13 +366,18 @@
     margin-top: 16px;
   }
 
+  /* Centred with left/right + flex, not translateX: the rise-in animation
+     sets transform on this element and was overriding the -50% shift. */
   .nh2 .new-home-stage .new-home-dock {
     position: absolute;
-    left: 50%;
-    bottom: 76px;
+    left: 0;
+    right: 0;
+    bottom: 52px;
+    z-index: 2;
+    display: flex;
+    justify-content: center;
     width: auto;
     margin: 0;
-    transform: translateX(-50%);
   }
 
   .nh2 .new-home-stage .new-home-swipe-hint {
@@ -420,6 +425,19 @@
 
 .nh2 .new-home-stage .new-home-tile + .new-home-tile {
   border-left-color: color-mix(in srgb, var(--nh-ivory) 14%, transparent);
+}
+
+@media (min-width: 768px) {
+  /* Same pulsing border as the previous homepage, to invite a click. */
+  .nh2 .new-home-stage .new-home-tiles {
+    animation: new-home-line-border-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .nh2 .new-home-stage .new-home-tiles {
+    animation: none;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -903,6 +921,10 @@
   object-fit: cover;
 }
 
+.nh2-close .nh2-close-night {
+  object-position: 50% 62%;
+}
+
 .nh2-sp-panel .nh2-valley {
   object-position: center 40%;
 }
@@ -1070,17 +1092,19 @@
 }
 
 .nh2-founder-photo {
+  position: relative;
+  flex: none;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 260px;
   height: 300px;
-  border: 1px dashed color-mix(in srgb, var(--nh2-gold) 45%, transparent);
+  overflow: hidden;
   border-radius: 24px;
   background: color-mix(in srgb, var(--nh2-gold) 12%, var(--nh2-cream));
-  color: var(--nh2-muted);
-  font-size: 14px;
+}
+
+.nh2-founder-img {
+  object-fit: cover;
+  object-position: center 30%;
 }
 
 .nh2-founder-name {
@@ -1587,5 +1611,42 @@
     flex-direction: column;
     gap: 6px;
     padding-top: 18px;
+  }
+}
+
+/* Store badges: out of the hero; a plain line in Look around inside, small badges in the footer. */
+.nh2-look-soon {
+  margin: -18px 0 0;
+  color: color-mix(in srgb, var(--nh-ivory) 65%, transparent);
+  font-size: 14px;
+}
+
+.nh2-stores--footer {
+  align-items: flex-start;
+  margin-top: 10px;
+}
+
+.nh2-stores--footer .nh2-store {
+  height: 40px;
+  padding: 0 12px 0 10px;
+}
+
+.nh2-stores--footer .nh2-store svg {
+  width: 18px;
+  height: 18px;
+}
+
+.nh2-stores--footer .nh2-store-small {
+  font-size: 9px;
+}
+
+.nh2-stores--footer .nh2-store-big {
+  font-size: 15px;
+}
+
+@media (max-width: 767.98px) {
+  .nh2-look-soon {
+    margin-top: 0;
+    text-align: center;
   }
 }

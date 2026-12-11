@@ -49,12 +49,7 @@ export function Nh2ManifestPanel() {
                       </span>
                       <div style={{ display: "flex", gap: "8px" }}>
                         <div style={{ flex: "1", display: "flex", flexDirection: "column", gap: "6px", alignItems: "center" }}>
-                          <div style={{ width: "100%", aspectRatio: "3/4", borderRadius: "14px", background: "linear-gradient(170deg, #D9C9AE 0%, #B8A486 60%, #8A7A62 100%)", display: "flex", alignItems: "flex-end", justifyContent: "center", overflow: "hidden" }}>
-                            <svg width="70" height="70" viewBox="0 0 24 24" fill="#F6F1E7" opacity=".55">
-                              <circle cx="12" cy="9" r="4" />
-                              <path d="M4 22c0-4.4 3.6-8 8-8s8 3.6 8 8z" />
-                            </svg>
-                          </div>
+                          <div style={{ width: "100%", aspectRatio: "3/4", borderRadius: "14px", background: "url(/newhome-v2/guest-photo-of-you.jpg) center 30%/cover", overflow: "hidden" }} />
                           <span style={{ fontSize: "11.5px", color: "#6E655B" }}>
                             Needed
                           </span>
