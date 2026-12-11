@@ -11,6 +11,8 @@ export function shouldShowAppFooter(
 
   if (path === "/login" || path.startsWith("/login/")) return false;
   if (path === "/auth" || path.startsWith("/auth/")) return false;
+  // `/newhome` renders its own footer.
+  if (path === "/newhome") return false;
 
   if (path.startsWith("/meditate/create") || path.startsWith("/create")) {
     return false;

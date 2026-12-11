@@ -1,0 +1,229 @@
+/* Showpiece loops for /newhome (homepage v2). Generated from the
+   homepage-v2-newhome reference keyframes, namespaced per showpiece. */
+
+.nh2 .nh2-loop {
+  animation-duration: 16s;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.nh2 .nh2-sp--med .nh2-loop { animation-duration: 16s; }
+.nh2 .nh2-sp--mf .nh2-loop { animation-duration: 18s; }
+.nh2 .nh2-sp--jn .nh2-loop { animation-duration: 20s; }
+.nh2 .nh2-sp--hc .nh2-loop { animation-duration: 20s; }
+.nh2 .nh2-sp--ac .nh2-loop { animation-duration: 36s; }
+
+/* meditate */
+@keyframes nh2-med-c2 { 0%,39%{opacity:0;transform:translateY(10px)}41%,100%{opacity:1;transform:none} }
+@keyframes nh2-med-c3 { 0%,46%{opacity:0;transform:translateY(10px)}48%,100%{opacity:1;transform:none} }
+@keyframes nh2-med-cw { 0%,9.75%{opacity:0}10%,100%{opacity:1} }
+@keyframes nh2-med-m1 { 0%,32%{opacity:1}34%,98%{opacity:0}100%{opacity:1} }
+@keyframes nh2-med-m2 { 0%,32%{opacity:0}34%,54%{opacity:1}56%,100%{opacity:0} }
+@keyframes nh2-med-m3 { 0%,54%{opacity:0}56%,78%{opacity:1}80%,100%{opacity:0} }
+@keyframes nh2-med-m4 { 0%,78%{opacity:0}80%,98%{opacity:1}100%{opacity:0} }
+@keyframes nh2-med-p1 { 0%{width:0}32%{width:100%}34%,100%{width:0} }
+@keyframes nh2-med-p2 { 0%,34%{width:0}54%{width:100%}56%,100%{width:0} }
+@keyframes nh2-med-p3 { 0%,56%{width:0}78%{width:100%}80%,100%{width:0} }
+@keyframes nh2-med-p4 { 0%,80%{width:0}98%{width:100%}100%{width:0} }
+@keyframes nh2-med-ph { 0%,81%{left:20%}97%,100%{left:34%} }
+@keyframes nh2-med-pr { 0%,81%{width:20%}97%,100%{width:34%} }
+@keyframes nh2-med-sl { 0%,57.5%{left:calc(38% - 9px)}61.5%,100%{left:calc(62% - 9px)} }
+@keyframes nh2-med-t1 { 0%,32%{opacity:1}34%,98%{opacity:.42}100%{opacity:1} }
+@keyframes nh2-med-t2 { 0%,32%{opacity:.42}34%,54%{opacity:1}56%,100%{opacity:.42} }
+@keyframes nh2-med-t3 { 0%,54%{opacity:.42}56%,78%{opacity:1}80%,100%{opacity:.42} }
+@keyframes nh2-med-t4 { 0%,78%{opacity:.42}80%,98%{opacity:1}100%{opacity:.42} }
+@keyframes nh2-med-ty { 0%,1.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(32,end)}9.75%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-med-wl { 0%,57.5%{width:38%}61.5%,100%{width:62%} }
+@keyframes nh2-med-cur { 0%,49%{opacity:1}50%,100%{opacity:0} }
+@keyframes nh2-med-p1s { 0%,0%{width:0}32%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-med-p2s { 0%,34%{width:0}54%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-med-p3s { 0%,56%{width:0}78%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-med-p4s { 0%,80%{width:0}98%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-med-t1c { 0%,32%{opacity:1}34%,98%{opacity:0}100%{opacity:1} }
+@keyframes nh2-med-t2c { 0%,32%{opacity:0}34%,54%{opacity:1}56%,100%{opacity:0} }
+@keyframes nh2-med-t3c { 0%,54%{opacity:0}56%,78%{opacity:1}80%,100%{opacity:0} }
+@keyframes nh2-med-t4c { 0%,78%{opacity:0}80%,98%{opacity:1}100%{opacity:0} }
+@keyframes nh2-med-ovin { 0%,12.75%{opacity:0}15%,24.75%{opacity:1}27%,100%{opacity:0} }
+@keyframes nh2-med-shin { 0%,12.75%{transform:translateX(105%)}15.4%,24.75%{transform:none}27.4%,100%{transform:translateX(105%)} }
+@keyframes nh2-med-vsel { 0%,18.4%{opacity:0}19.1%,100%{opacity:1} }
+@keyframes nh2-med-sovin { 0%,63%{opacity:0}65.5%,76%{opacity:1}78%,100%{opacity:0} }
+@keyframes nh2-med-sshin { 0%,63%{transform:translateX(105%)}66%,76%{transform:none}78.5%,100%{transform:translateX(105%)} }
+@keyframes nh2-med-chipin { 0%,27%{max-height:0;opacity:0;margin-top:-10px}28.9%,100%{max-height:40px;opacity:1;margin-top:0} }
+
+/* manifest */
+@keyframes nh2-mf-kb { 0%{transform:scale(1.04)}100%{transform:scale(1.16)} }
+@keyframes nh2-mf-q1 { 0.0%{width:0}24.44%{width:100.0%}25.33%,100.0%{width:0} }
+@keyframes nh2-mf-q2 { 0.0%,25.33%{width:0}52.64%{width:100.0%}56.0%,100.0%{width:0} }
+@keyframes nh2-mf-q3 { 0.0%,56.0%{width:0}75.56%{width:100.0%}76.44%,100.0%{width:0} }
+@keyframes nh2-mf-q4 { 0.0%,76.44%{width:0}98.67%{width:100.0%}100.0%{width:0} }
+@keyframes nh2-mf-u1 { 0.0%,24.44%{opacity:1}25.33%,98.67%{opacity:.42}100.0%{opacity:1} }
+@keyframes nh2-mf-u2 { 0.0%,24.44%{opacity:.42}25.33%,52.64%{opacity:1}56.0%,100.0%{opacity:.42} }
+@keyframes nh2-mf-u3 { 0.0%,52.64%{opacity:.42}56.0%,75.56%{opacity:1}76.44%,100.0%{opacity:.42} }
+@keyframes nh2-mf-u4 { 0.0%,75.56%{opacity:.42}76.44%,98.67%{opacity:1}100.0%{opacity:.42} }
+@keyframes nh2-mf-hl3 { 0.0%,81.33%{background:rgba(200,164,106,.14);box-shadow:inset 3px 0 0 #C8A46A}82.22%,100.0%{background:transparent;box-shadow:none} }
+@keyframes nh2-mf-hl4 { 0.0%,81.33%{background:transparent;box-shadow:none}82.22%,100.0%{background:rgba(200,164,106,.14);box-shadow:inset 3px 0 0 #C8A46A} }
+@keyframes nh2-mf-mc1 { 0.0%,30.22%{opacity:0;transform:translateY(10px)}31.56%,100.0%{opacity:1;transform:none} }
+@keyframes nh2-mf-mc2 { 0.0%,32.89%{opacity:0;transform:translateY(10px)}34.22%,100.0%{opacity:1;transform:none} }
+@keyframes nh2-mf-mc3 { 0.0%,35.11%{opacity:0;transform:translateY(10px)}36.44%,100.0%{opacity:1;transform:none} }
+@keyframes nh2-mf-n1a { 0.0%,4.0%{opacity:1}4.89%,98.67%{opacity:0}100.0%{opacity:1} }
+@keyframes nh2-mf-n1b { 0.0%,4.0%{opacity:0}4.89%,14.22%{opacity:1}15.11%,100.0%{opacity:0} }
+@keyframes nh2-mf-n1c { 0.0%,14.22%{opacity:0;transform:scale(.96)}15.56%,24.44%{opacity:1;transform:none}25.33%,100.0%{opacity:0} }
+@keyframes nh2-mf-n2a { 0.0%,24.44%{opacity:0}25.33%,28.89%{opacity:1}29.78%,100.0%{opacity:0} }
+@keyframes nh2-mf-n2b { 0.0%,28.89%{opacity:0}29.78%,36.44%{opacity:1}37.33%,100.0%{opacity:0} }
+@keyframes nh2-mf-n2c { 0.0%,36.44%{opacity:0}37.33%,39.56%{opacity:1}40.44%,100.0%{opacity:0} }
+@keyframes nh2-mf-n2d { 0.0%,39.56%{opacity:0}40.44%,52.64%{opacity:1}56.0%,100.0%{opacity:0} }
+@keyframes nh2-mf-n3a { 0.0%,52.64%{opacity:0}56.0%,65.33%{opacity:1}66.67%,100.0%{opacity:0} }
+@keyframes nh2-mf-n3b { 0.0%,65.33%{opacity:0}66.67%,75.56%{opacity:1}76.44%,100.0%{opacity:0} }
+@keyframes nh2-mf-n4a { 0.0%,75.56%{opacity:0}76.44%,88.89%{opacity:1}89.78%,100.0%{opacity:0} }
+@keyframes nh2-mf-n4b { 0.0%,88.89%{opacity:0}89.78%,98.67%{opacity:1}100.0%{opacity:0} }
+@keyframes nh2-mf-npa { 0.0%,56.0%{width:3.56%}65.33%,100.0%{width:12.44%} }
+@keyframes nh2-mf-npb { 0.0%,66.22%{width:26.67%}75.56%,100.0%{width:35.56%} }
+@keyframes nh2-mf-nt1 { 0.0%,10.49%{opacity:0;transform:scale(.6)}10.93%{opacity:1;transform:scale(1)}11.91%,100.0%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-mf-nt2 { 0.0%,27.38%{opacity:0;transform:scale(.6)}27.82%{opacity:1;transform:scale(1)}28.8%,100.0%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-mf-nt3 { 0.0%,38.49%{opacity:0;transform:scale(.6)}38.93%{opacity:1;transform:scale(1)}39.91%,100.0%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-mf-nt4 { 0.0%,86.93%{opacity:0;transform:scale(.6)}87.38%{opacity:1;transform:scale(1)}88.36%,100.0%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-mf-pf1 { 0.0%,40.89%{opacity:0;transform:translateY(6px)}44.25%,100.0%{opacity:1;transform:none} }
+@keyframes nh2-mf-pf2 { 0.0%,45.25%{opacity:0;transform:translateY(6px)}48.61%,100.0%{opacity:1;transform:none} }
+@keyframes nh2-mf-ps1 { 0.0%,40.89%{color:#2E2733;text-decoration-color:transparent;font-size:15px}44.25%,100.0%{color:#A39A8E;text-decoration-color:currentColor;font-size:13.5px} }
+@keyframes nh2-mf-ps2 { 0.0%,45.25%{color:#2E2733;text-decoration-color:transparent;font-size:15px}48.61%,100.0%{color:#A39A8E;text-decoration-color:currentColor;font-size:13.5px} }
+@keyframes nh2-mf-q1s { 0%,0.0%{width:0}24.44%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-mf-q2s { 0%,25.33%{width:0}52.64%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-mf-q3s { 0%,56.0%{width:0}75.56%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-mf-q4s { 0%,76.44%{width:0}98.67%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-mf-rbt { 0.0%,11.11%{opacity:1}11.56%,100.0%{opacity:.55} }
+@keyframes nh2-mf-rl1 { 0.0%,11.11%{opacity:1}11.56%,100.0%{opacity:0} }
+@keyframes nh2-mf-rl2 { 0.0%,11.11%{opacity:0}11.56%,100.0%{opacity:1} }
+@keyframes nh2-mf-rty { 0.0%,5.33%{clip-path:inset(0 100.0% 0 0);animation-timing-function:steps(40,end)}9.78%,100.0%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-mf-sm1 { 0%,37.2%{opacity:0;transform:translateY(10px)}37.8%,100%{opacity:1;transform:none} }
+@keyframes nh2-mf-sm2 { 0%,37.9%{opacity:0;transform:translateY(10px)}38.5%,100%{opacity:1;transform:none} }
+@keyframes nh2-mf-sm3 { 0%,38.5%{opacity:0;transform:translateY(16px)}39.1%,100%{opacity:1;transform:none} }
+@keyframes nh2-mf-u1c { 0.0%,24.44%{opacity:1}25.33%,98.67%{opacity:0}100.0%{opacity:1} }
+@keyframes nh2-mf-u2c { 0.0%,24.44%{opacity:0}25.33%,52.64%{opacity:1}56.0%,100.0%{opacity:0} }
+@keyframes nh2-mf-u3c { 0.0%,52.64%{opacity:0}56.0%,75.56%{opacity:1}76.44%,100.0%{opacity:0} }
+@keyframes nh2-mf-u4c { 0.0%,75.56%{opacity:0}76.44%,98.67%{opacity:1}100.0%{opacity:0} }
+
+/* journal */
+@keyframes nh2-jn-j2 { 0%,20%{opacity:0}21%,31%{opacity:1}32%,100%{opacity:0} }
+@keyframes nh2-jn-ja { 0%,9.3%{opacity:0;transform:scale(.6)}9.8%{opacity:1;transform:scale(1)}10.9%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-jn-jb { 0%,60.8%{opacity:0;transform:scale(.6)}61.3%{opacity:1;transform:scale(1)}62.4%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-jn-jc { 0%,68.8%{opacity:0;transform:scale(.6)}69.3%{opacity:1;transform:scale(1)}70.39999999999999%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-jn-je { 0%,13.5%{opacity:0;transform:scale(.6)}14%{opacity:1;transform:scale(1)}15.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-jn-jf { 0%,85.5%{opacity:0;transform:scale(.6)}86%{opacity:1;transform:scale(1)}87.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-jn-v1 { 0%,19%{opacity:1}20%,99%{opacity:.42}100%{opacity:1} }
+@keyframes nh2-jn-v2 { 0%,20%{opacity:.42}21%,52%{opacity:1}53%,100%{opacity:.42} }
+@keyframes nh2-jn-v3 { 0%,53%{opacity:.42}54%,79%{opacity:1}80%,100%{opacity:.42} }
+@keyframes nh2-jn-v4 { 0%,80%{opacity:.42}81%,98.5%{opacity:1}99.5%,100%{opacity:.42} }
+@keyframes nh2-jn-w1 { 0%{width:0}19%{width:100%}20%,100%{width:0} }
+@keyframes nh2-jn-w2 { 0%,21%{width:0}52%{width:100%}53%,100%{width:0} }
+@keyframes nh2-jn-w3 { 0%,54%{width:0}79%{width:100%}80%,100%{width:0} }
+@keyframes nh2-jn-w4 { 0%,81%{width:0}98.5%{width:100%}99.5%,100%{width:0} }
+@keyframes nh2-jn-j1a { 0%,10.5%{opacity:1}11.5%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-jn-j1b { 0%,10.5%{opacity:0}11.5%,19%{opacity:1}20%,100%{opacity:0} }
+@keyframes nh2-jn-j3a { 0%,31%{opacity:0}32%,41%{opacity:1}42%,100%{opacity:0} }
+@keyframes nh2-jn-j3b { 0%,41%{opacity:0}42%,52%{opacity:1}53%,100%{opacity:0} }
+@keyframes nh2-jn-j4a { 0%,53%{opacity:0}54%,62%{opacity:1}63%,100%{opacity:0} }
+@keyframes nh2-jn-j4b { 0%,62%{opacity:0}63%,70%{opacity:1}71%,100%{opacity:0} }
+@keyframes nh2-jn-j4c { 0%,70%{opacity:0}71%,79%{opacity:1}80%,100%{opacity:0} }
+@keyframes nh2-jn-j5m { 0%,79%{opacity:0}80%,99%{opacity:1}100%{opacity:0} }
+@keyframes nh2-jn-jgt { 0%,22.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(30,end)}29%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-jn-jth { 0%,43.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(21,end)}49.5%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-jn-jty { 0%,1.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(31,end)}9%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-jn-v1c { 0%,19%{opacity:1}20%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-jn-v2c { 0%,20%{opacity:0}21%,52%{opacity:1}53%,100%{opacity:0} }
+@keyframes nh2-jn-v3c { 0%,53%{opacity:0}54%,79%{opacity:1}80%,100%{opacity:0} }
+@keyframes nh2-jn-v4c { 0%,80%{opacity:0}81%,98.5%{opacity:1}99.5%,100%{opacity:0} }
+@keyframes nh2-jn-w1s { 0%,0%{width:0}19%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-jn-w2s { 0%,21%{width:0}52%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-jn-w3s { 0%,54%{width:0}79%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-jn-w4s { 0%,81%{width:0}98.5%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-jn-jbar { 0%,33%{width:55%}40%,100%{width:63%} }
+@keyframes nh2-jn-jctx { 0%,14.5%{max-height:0;opacity:0;margin-top:-10px}16%,100%{max-height:44px;opacity:1;margin-top:2px} }
+@keyframes nh2-jn-jscr { 0%,81%{transform:none}84%,88%{transform:translateY(-300px)}90.5%,100%{transform:none} }
+@keyframes nh2-jn-jwav { 0%,10.5%{opacity:1;transform:none}11.5%,98.5%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:none} }
+@keyframes nh2-jn-jchip { 0%,90.5%{max-height:0;opacity:0;margin-top:-10px}92%,100%{max-height:40px;opacity:1;margin-top:0} }
+@keyframes nh2-jn-wv { 0%{transform:scaleY(.3)}100%{transform:scaleY(1)} }
+.nh2 .nh2-sp--jn .nh2-wv span { animation: nh2-jn-wv .7s ease-in-out infinite alternate; transform-origin: center; }
+.nh2 .nh2-sp--jn .nh2-wv span:nth-child(2n) { animation-duration: .55s; animation-delay: -.2s; }
+.nh2 .nh2-sp--jn .nh2-wv span:nth-child(3n) { animation-duration: .9s; animation-delay: -.4s; }
+.nh2 .nh2-sp--jn .nh2-wv span:nth-child(5n) { animation-duration: .6s; animation-delay: -.1s; }
+
+/* heal */
+@keyframes nh2-hc-ha { 0%,2%{opacity:0;transform:scale(.6)}2.5%{opacity:1;transform:scale(1)}3.6%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-hc-hb { 0%,26.5%{opacity:0;transform:scale(.6)}27%{opacity:1;transform:scale(1)}28.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-hc-hc { 0%,77.0%{opacity:0;transform:scale(.6)}77.5%{opacity:1;transform:scale(1)}78.6%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-hc-hd { 0%,91.5%{opacity:0;transform:scale(.6)}92%{opacity:1;transform:scale(1)}93.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-hc-he { 0%,60.5%{opacity:0;transform:scale(.6)}61%{opacity:1;transform:scale(1)}62.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-hc-x1 { 0%,29.5%{opacity:1}30.5%,99%{opacity:.42}100%{opacity:1} }
+@keyframes nh2-hc-x2 { 0%,30%{opacity:.42}31%,49.5%{opacity:1}50.5%,100%{opacity:.42} }
+@keyframes nh2-hc-x3 { 0%,50%{opacity:.42}51%,72%{opacity:1}73%,100%{opacity:.42} }
+@keyframes nh2-hc-x4 { 0%,72.5%{opacity:.42}73.5%,98.5%{opacity:1}99.5%,100%{opacity:.42} }
+@keyframes nh2-hc-y1 { 0%{width:0}29.5%{width:100%}30.5%,100%{width:0} }
+@keyframes nh2-hc-y2 { 0%,31%{width:0}49.5%{width:100%}50.5%,100%{width:0} }
+@keyframes nh2-hc-y3 { 0%,51%{width:0}72%{width:100%}73%,100%{width:0} }
+@keyframes nh2-hc-y4 { 0%,73.5%{width:0}98.5%{width:100%}99.5%,100%{width:0} }
+@keyframes nh2-hc-cm1 { 0%,80.5%{opacity:0;transform:translateY(10px)}81.5%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-cm2 { 0%,83%{opacity:0;transform:translateY(10px)}84%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-cm3 { 0%,85.5%{opacity:0;transform:translateY(10px)}86.5%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-cm4 { 0%,87.5%{opacity:0;transform:translateY(10px)}88.5%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-h1a { 0%,3.5%{opacity:1}4.5%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-hc-h1b { 0%,3.5%{opacity:0}4.5%,19%{opacity:1}20%,100%{opacity:0} }
+@keyframes nh2-hc-h1c { 0%,19%{opacity:0}20%,28.5%{opacity:1}29.5%,100%{opacity:0} }
+@keyframes nh2-hc-h2s { 0%,29.5%{opacity:0}30.5%,41%{opacity:1}42%,100%{opacity:0} }
+@keyframes nh2-hc-h2t { 0%,41%{opacity:0}42%,49%{opacity:1}50%,100%{opacity:0} }
+@keyframes nh2-hc-h3a { 0%,49.5%{opacity:0}50.5%,71.5%{opacity:1}72.5%,100%{opacity:0} }
+@keyframes nh2-hc-h4a { 0%,72%{opacity:0}73%,79%{opacity:1}80%,100%{opacity:0} }
+@keyframes nh2-hc-h4b { 0%,79%{opacity:0}80%,99%{opacity:1}100%{opacity:0} }
+@keyframes nh2-hc-ha1 { 0%,62%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(41,end)}65.5%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-hc-ha2 { 0%,65.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(18,end)}67.5%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-hc-hl1 { 0%,51.5%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(38,end)}55%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-hc-hl2 { 0%,55%{clip-path:inset(0 100% 0 0);animation-timing-function:steps(37,end)}58.5%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-hc-nm1 { 0%,5%{opacity:0;transform:translateY(10px)}6%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-nm2 { 0%,8%{opacity:0;transform:translateY(10px)}9%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-nm3 { 0%,11.5%{opacity:0;transform:translateY(10px)}12.5%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-nm4 { 0%,15%{opacity:0;transform:translateY(10px)}16%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-nm5 { 0%,21%{opacity:0;transform:translateY(24px)}23%,100%{opacity:1;transform:none} }
+@keyframes nh2-hc-x1c { 0%,29.5%{opacity:1}30.5%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-hc-x2c { 0%,30%{opacity:0}31%,49.5%{opacity:1}50.5%,100%{opacity:0} }
+@keyframes nh2-hc-x3c { 0%,50%{opacity:0}51%,72%{opacity:1}73%,100%{opacity:0} }
+@keyframes nh2-hc-x4c { 0%,72.5%{opacity:0}73.5%,98.5%{opacity:1}99.5%,100%{opacity:0} }
+@keyframes nh2-hc-y1s { 0%,0%{width:0}29.5%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-hc-y2s { 0%,31%{width:0}49.5%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-hc-y3s { 0%,51%{width:0}72%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-hc-y4s { 0%,73.5%{width:0}98.5%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-hc-hfill { 0%,32%{width:50%}37%,100%{width:75%} }
+@keyframes nh2-hc-hgrow { 0%,42.5%{clip-path:inset(0 100% 0 0)}47%,100%{clip-path:inset(0 0 0 0)} }
+@keyframes nh2-hc-hlab1 { 0%,36.5%{opacity:1}37%,100%{opacity:0} }
+@keyframes nh2-hc-hlab2 { 0%,36.5%{opacity:0}37%,100%{opacity:1} }
+@keyframes nh2-hc-hknob2 { 0%,32%{left:calc(50% - 14px)}37%,100%{left:calc(75% - 14px)} }
+
+/* everything */
+@keyframes nh2-ac-a0 { 0%,5%{opacity:1}6%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-ac-a1 { 0%,5%{opacity:0;transform:translateY(24px)}6%,11%{opacity:1;transform:none}12%,100%{opacity:0} }
+@keyframes nh2-ac-a2 { 0%,11%{opacity:0;transform:translateY(24px)}12%,17%{opacity:1;transform:none}18%,100%{opacity:0} }
+@keyframes nh2-ac-a3 { 0%,17%{opacity:0;transform:translateY(24px)}18%,23%{opacity:1;transform:none}24%,100%{opacity:0} }
+@keyframes nh2-ac-a4 { 0%,23%{opacity:0;transform:translateY(24px)}24%,32%{opacity:1;transform:none}33%,100%{opacity:0} }
+@keyframes nh2-ac-a8 { 0%,55%{opacity:0;transform:translateY(24px)}56%,66%{opacity:1;transform:none}67%,100%{opacity:0} }
+@keyframes nh2-ac-a9 { 0%,66%{opacity:0;transform:translateY(24px)}67%,78%{opacity:1;transform:none}79%,100%{opacity:0} }
+@keyframes nh2-ac-aa { 0%,2.5%{opacity:0;transform:scale(.6)}3%{opacity:1;transform:scale(1)}4.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-ac-ab { 0%,87.5%{opacity:0;transform:scale(.6)}88%{opacity:1;transform:scale(1)}89.1%,100%{opacity:0;transform:scale(1.3)} }
+@keyframes nh2-ac-k1 { 0%,32%{opacity:1}33%,99%{opacity:.42}100%{opacity:1} }
+@keyframes nh2-ac-k2 { 0%,32.5%{opacity:.42}33.5%,55%{opacity:1}55.5%,100%{opacity:.42} }
+@keyframes nh2-ac-k3 { 0%,55.5%{opacity:.42}56.5%,78%{opacity:1}78.5%,100%{opacity:.42} }
+@keyframes nh2-ac-k4 { 0%,78.5%{opacity:.42}79.5%,98.5%{opacity:1}99.0%,100%{opacity:.42} }
+@keyframes nh2-ac-l1 { 0%{width:0}32%{width:100%}33%,100%{width:0} }
+@keyframes nh2-ac-l2 { 0%,33.5%{width:0}55%{width:100%}55.5%,100%{width:0} }
+@keyframes nh2-ac-l3 { 0%,56.5%{width:0}78%{width:100%}78.5%,100%{width:0} }
+@keyframes nh2-ac-l4 { 0%,79.5%{width:0}98.5%{width:100%}99.0%,100%{width:0} }
+@keyframes nh2-ac-o1 { 0%,32%{opacity:0;transform:translateY(24px)}33%,37%{opacity:1;transform:none}38%,100%{opacity:0} }
+@keyframes nh2-ac-o2 { 0%,37%{opacity:0;transform:translateY(24px)}38%,41.5%{opacity:1;transform:none}42.5%,100%{opacity:0} }
+@keyframes nh2-ac-o3 { 0%,41.5%{opacity:0;transform:translateY(24px)}42.5%,46%{opacity:1;transform:none}47%,100%{opacity:0} }
+@keyframes nh2-ac-o4 { 0%,46%{opacity:0;transform:translateY(24px)}47%,50.5%{opacity:1;transform:none}51.5%,100%{opacity:0} }
+@keyframes nh2-ac-o5 { 0%,50.5%{opacity:0;transform:translateY(24px)}51.5%,55%{opacity:1;transform:none}56%,100%{opacity:0} }
+@keyframes nh2-ac-a10 { 0%,78%{opacity:0;transform:translateY(24px)}79%,99%{opacity:1;transform:none}100%{opacity:0} }
+@keyframes nh2-ac-k1c { 0%,32%{opacity:1}33%,99%{opacity:0}100%{opacity:1} }
+@keyframes nh2-ac-k2c { 0%,32.5%{opacity:0}33.5%,55%{opacity:1}55.5%,100%{opacity:0} }
+@keyframes nh2-ac-k3c { 0%,55.5%{opacity:0}56.5%,78%{opacity:1}78.5%,100%{opacity:0} }
+@keyframes nh2-ac-k4c { 0%,78.5%{opacity:0}79.5%,98.5%{opacity:1}99.0%,100%{opacity:0} }
+@keyframes nh2-ac-l1s { 0%,0%{width:0}32%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-ac-l2s { 0%,33.5%{width:0}55%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-ac-l3s { 0%,56.5%{width:0}78%,99.6%{width:100%}100%{width:0} }
+@keyframes nh2-ac-l4s { 0%,79.5%{width:0}98.5%,99.6%{width:100%}100%{width:0} }

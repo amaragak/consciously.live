@@ -7,7 +7,7 @@ import {
   HERO_WIDE_SIZES,
   isPhoneUserAgent,
 } from "@/components/new-home/new-home-hero-art";
-import { NewhomeStoryPage } from "@/components/newhome-story/newhome-story-page";
+import { NewhomeV2Page } from "@/components/newhome-v2/newhome-v2-page";
 
 export const metadata: Metadata = {
   title: {
@@ -43,7 +43,7 @@ export default async function NewhomePage() {
         imageSizes={HERO_WIDE_SIZES}
         fetchPriority="high"
       />
-      <NewhomeStoryPage phone={phone} />
+      <NewhomeV2Page phone={phone} />
     </>
   );
 }
