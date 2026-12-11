@@ -23,6 +23,7 @@ import {
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import {
   formatRangeWords,
   insightRangeKey,
@@ -59,6 +60,13 @@ import {
   meditationGlobalUserPk,
   meditationUserPk,
 } from "./_shared/meditation-user-pk";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import {
+  getGuestDateShiftCtx,
+  guestNowForGroup,
+  moveStoredRange,
+  withGuestDateShift,
+} from "./_shared/guest-date-shift";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 
@@ -316,7 +324,8 @@ function options(): APIGatewayProxyStructuredResultV2 {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type,Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -2252,7 +2261,12 @@ async function collectWeekData(params: {
   weekStart: string;
   weekEnd: string;
   allUsers: boolean;
+  /** Guest date shift: meditation sessions use the Meditate group's stored range. */
+  meditationWeekStart?: string;
+  meditationWeekEnd?: string;
 }): Promise<{ entries: JournalEntry[]; chats: MeditationChatSource[] }> {
+  const medStart = params.meditationWeekStart ?? params.weekStart;
+  const medEnd = params.meditationWeekEnd ?? params.weekEnd;
   let journalItems: Record<string, unknown>[];
   let meditationRows: Record<string, unknown>[];
   let jobChats: MeditationChatSource[];
@@ -2262,8 +2276,8 @@ async function collectWeekData(params: {
     meditationRows = await scanAllMeditationItems(params.analyticsTable);
     jobChats = await scanWeekJobTranscripts(
       params.jobsTable,
-      params.weekStart,
-      params.weekEnd,
+      medStart,
+      medEnd,
     );
   } else {
     journalItems = await queryAllJournalItems(params.journalTable, params.ownerId);
@@ -2279,8 +2293,8 @@ async function collectWeekData(params: {
     jobChats = await queryWeekJobTranscripts(
       params.jobsTable,
       params.ownerId,
-      params.weekStart,
-      params.weekEnd,
+      medStart,
+      medEnd,
     );
   }
 
@@ -2291,14 +2305,15 @@ async function collectWeekData(params: {
   );
   const draftChats = meditationRowsToWeekChats(
     meditationRows,
-    params.weekStart,
-    params.weekEnd,
+    medStart,
+    medEnd,
   );
   const chats = dedupeChats([...draftChats, ...jobChats]);
   return { entries, chats };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -2316,6 +2331,10 @@ export async function handler(
   if (!user?.sub?.trim()) {
     return json(401, { error: "Sign in to use weekly reflections" });
   }
+  // Shared guest@ may read (GET) but not generate (POST).
+  if (method !== "GET" && isSharedGuestUser(user)) {
+    return guestReadonlyForbidden(event);
+  }
   const ownerId = user.sub;
   const allUsers = false;
   const qs = event.queryStringParameters ?? {};
@@ -2325,8 +2344,11 @@ export async function handler(
       const listParam = qs.list?.trim();
       if (listParam === "1" || listParam === "true") {
         const letters = await listWeeklyReflections(insightsTable, ownerId);
+        // Guest: "today" is the journal group's stored today (now − offset).
+        const guestCtx = getGuestDateShiftCtx(event);
         const current = resolveInsightPeriod(
           { periodType: "last7", timeZone: qs.timeZone },
+          guestNowForGroup(guestCtx, "journal", qs.timeZone),
         );
         return json(200, {
           letters,
@@ -2340,19 +2362,33 @@ export async function handler(
       }
 
       const previewParam = qs.preview?.trim();
-      const resolved = resolveInsightPeriod({
-        periodType: qs.periodType,
-        startDate: qs.start ?? qs.startDate,
-        endDate: qs.end ?? qs.endDate,
-        week: qs.week,
-        timeZone: qs.timeZone,
-      });
+      const guestCtx = getGuestDateShiftCtx(event);
+      // Was: resolveInsightPeriod({...}) with real now. Guest: stored "now".
+      const resolved = resolveInsightPeriod(
+        {
+          periodType: qs.periodType,
+          startDate: qs.start ?? qs.startDate,
+          endDate: qs.end ?? qs.endDate,
+          week: qs.week,
+          timeZone: qs.timeZone,
+        },
+        guestNowForGroup(guestCtx, "journal", qs.timeZone),
+      );
       if (!resolved.ok) {
         return json(400, { error: resolved.error });
       }
       const period = resolved.period;
 
       if (previewParam === "1" || previewParam === "true") {
+        // Journal rows use the (already back-shifted) period; meditation
+        // sessions use the Meditate group's own stored range.
+        const medRange = moveStoredRange(
+          period.startIso,
+          period.endIso,
+          "journal",
+          "meditate",
+          guestCtx,
+        );
         const { entries, chats } = await collectWeekData({
           journalTable,
           analyticsTable,
@@ -2361,6 +2397,8 @@ export async function handler(
           weekStart: period.startIso,
           weekEnd: period.endIso,
           allUsers,
+          meditationWeekStart: medRange.start,
+          meditationWeekEnd: medRange.end,
         });
         return json(200, {
           entryCount: entries.length,
@@ -2520,6 +2558,8 @@ export async function handler(
           Payload: Buffer.from(
             JSON.stringify({
               ownerId,
+              // So narration completion can trigger the guest-source mirror.
+              ...(user.email ? { ownerEmail: user.email } : {}),
               startDate: period.startDate,
               endDate: period.endDate,
               ...(letterAudioVoiceId ? { voiceId: letterAudioVoiceId } : {}),
@@ -2906,3 +2946,14 @@ export async function handler(
     return json(500, { error: msg });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "journal-weekly",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "journal-weekly",
+  }),
+  { surface: "journal-weekly-reflection" },
+);

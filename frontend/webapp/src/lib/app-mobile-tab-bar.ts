@@ -91,6 +91,8 @@ export function shouldHideMobileTabBar(pathname: string): boolean {
     path.startsWith("/meditate/create/") ||
     path === "/create" ||
     path.startsWith("/create/") ||
+    path === "/create-account" ||
+    path.startsWith("/create-account/") ||
     path === "/onboarding" ||
     path.startsWith("/onboarding/") ||
     journalEntry

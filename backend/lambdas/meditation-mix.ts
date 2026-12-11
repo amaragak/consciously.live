@@ -5,6 +5,7 @@ import type {
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import { updateMeditationRowFirstMatchingPartition } from "./_shared/meditation-library-update";
 import {
   mixListenerPk,
@@ -15,6 +16,7 @@ import {
   meditationGlobalUserPk,
   meditationUserPk,
 } from "./_shared/meditation-user-pk";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -41,7 +43,8 @@ function optGain(v: unknown, fallback: number): number {
   return Math.min(100, Math.max(0, v));
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   if (event.requestContext.http.method !== "PATCH") {
@@ -59,6 +62,8 @@ export async function handler(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only (guest-account-v4).
+  if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
   const partitionKeys = auth?.sub
     ? [
         meditationUserPk(auth.sub),
@@ -178,3 +183,8 @@ export async function handler(
 
   return json(200, { ok: true, ...mixFields });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "meditation-mix",
+});

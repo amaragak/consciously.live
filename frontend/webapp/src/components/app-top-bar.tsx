@@ -62,8 +62,15 @@ import {
   clearMedimadeSession,
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
+  /* Was: isDemoGuestAccount (Sam label) — replaced by shared-guest "Guest".
   isDemoGuestAccount,
+  */
 } from "@/lib/auth-session";
+import {
+  isSharedGuestSession,
+  openGuestSignUp,
+  useSharedGuestSession,
+} from "@/lib/shared-guest";
 import { findEntityByPathSlug } from "@/lib/entity-href";
 import { loadIdeateStore } from "@/lib/plan-ideate-store";
 import { subscribeIdeateCloud } from "@/lib/ideate-cloud";
@@ -101,10 +108,27 @@ import {
 } from "@/lib/journal-entry-live-title";
 
 function accountLabelFromSession(): string {
+  // Shared guest account: never show a persona name (consciously-guest-account-v4).
+  if (isSharedGuestSession()) return "Guest";
   const name = getMedimadeSessionDisplayName()?.trim();
   if (name && !/^guest$/i.test(name)) return name;
+  /* Was: password demo guests read as "Sam" — now shown as "Guest".
   if (isDemoGuestAccount()) return "Sam";
+  */
   return getMedimadeSessionEmail()?.trim() || "Guest";
+}
+
+/** "Create account" pill — replaces the avatar for shared guest sessions. */
+function GuestCreateAccountPill({ className = "" }: { className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openGuestSignUp()}
+      className={`accent-fill-gradient inline-flex h-[38px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full px-[14px] text-[14px] font-semibold text-on-accent transition-opacity hover:opacity-90 ${className}`}
+    >
+      Create account
+    </button>
+  );
 }
 
 function AccountMenu({ accountLabel }: { accountLabel: string }) {
@@ -518,6 +542,7 @@ export function AppTopBar({
     [pathname, headerStoreRev],
   );
   const [accountLabel, setAccountLabel] = useState(accountLabelFromSession);
+  const sharedGuest = useSharedGuestSession();
   const [showAdmin, setShowAdmin] = useState(() =>
     isOwnerAdminAccount(getMedimadeSessionEmail()),
   );
@@ -968,6 +993,10 @@ export function AppTopBar({
                 <span className="truncate text-[11px] leading-tight text-muted">
                   {phoneParentLabel}
                 </span>
+              ) : sharedGuest ? (
+                <span className="truncate text-[12px] leading-tight text-muted">
+                  Guest account
+                </span>
               ) : null}
               <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
                 {phoneTitleLabel}
@@ -975,10 +1004,23 @@ export function AppTopBar({
             </div>
           ) : phoneTrailUsesVerbPrefix ? (
             <>
-              <AppBreadcrumb
-                crumbs={phoneTrail}
-                className="app-header-phone-feature ml-0.5 min-w-0 flex-1 text-[13px] md:hidden"
-              />
+              {sharedGuest ? (
+                /* Guest: "Guest account" 12px muted above the page name (no parent label here). */
+                <div className="ml-0.5 flex min-w-0 flex-1 flex-col justify-center md:hidden">
+                  <span className="truncate text-[12px] leading-tight text-muted">
+                    Guest account
+                  </span>
+                  <AppBreadcrumb
+                    crumbs={phoneTrail}
+                    className="app-header-phone-feature min-w-0 text-[13px]"
+                  />
+                </div>
+              ) : (
+                <AppBreadcrumb
+                  crumbs={phoneTrail}
+                  className="app-header-phone-feature ml-0.5 min-w-0 flex-1 text-[13px] md:hidden"
+                />
+              )}
               {trail.length > 0 ? (
                 <>
                   <span
@@ -1046,8 +1088,8 @@ export function AppTopBar({
           ) : null}
         </div>
         <div className="flex items-center max-md:gap-0 gap-0.5 lg:gap-2">
-          {/* Notifications page: search hidden. Chat uses floating past-chats control. */}
-          {onNotifications ? null : (
+          {/* Notifications / Create account: search hidden. */}
+          {onNotifications || pathname.startsWith("/create-account") ? null : (
             <AppGlobalSearch onOpenChange={setMobileSearchOpen} />
           )}
           {/* Mobile: chat lives in the avatar menu — keep md+ header button. */}
@@ -1061,6 +1103,8 @@ export function AppTopBar({
           <div className="hidden lg:contents">
             <ColorSchemePicker variant="header" />
           </div>
+          {/* Shared guest: no Settings gear (consciously-guest-no-settings-v2). */}
+          {sharedGuest ? null : (
           <Link
             href="/settings/account"
             aria-label="Settings"
@@ -1075,6 +1119,7 @@ export function AppTopBar({
           >
             <Settings aria-hidden className="size-[18px]" strokeWidth={1.75} />
           </Link>
+          )}
           {showAdmin ? (
             <Link
               href="/admin"
@@ -1097,11 +1142,18 @@ export function AppTopBar({
           Previous always-visible phone bell.
           <AppNotificationsBell />
           */}
-          {/* Phone: avatar menu. md–lg: hamburger drawer. lg+: desktop account. */}
-          <AppMobileAccountMenu
-            accountLabel={accountLabel}
-            showAdmin={showAdmin}
-          />
+          {/* Phone: avatar menu. md–lg: hamburger drawer. lg+: desktop account.
+              Shared guest: "Create account" pill replaces the avatar (+ its dot).
+              Hidden on /create-account (that screen is the subscribe destination). */}
+          {sharedGuest &&
+          !pathname.startsWith("/create-account") ? (
+            <GuestCreateAccountPill className="ml-3 md:hidden" />
+          ) : sharedGuest ? null : (
+            <AppMobileAccountMenu
+              accountLabel={accountLabel}
+              showAdmin={showAdmin}
+            />
+          )}
           {onToggleSidebar ? (
             <button
               type="button"
@@ -1119,7 +1171,11 @@ export function AppTopBar({
             </button>
           ) : null}
           <div className="hidden lg:block">
-            <AccountMenu accountLabel={accountLabel} />
+            {sharedGuest && !pathname.startsWith("/create-account") ? (
+              <GuestCreateAccountPill />
+            ) : sharedGuest ? null : (
+              <AccountMenu accountLabel={accountLabel} />
+            )}
           </div>
         </div>
       </div>

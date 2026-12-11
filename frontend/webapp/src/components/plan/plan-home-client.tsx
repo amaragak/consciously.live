@@ -1,3 +1,4 @@
+import { guestBlocks } from "@/lib/shared-guest";
 import { Link, useNavigate } from "react-router-dom";
 import { useMvpFlags } from "@/lib/mvp-flags";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -738,7 +739,10 @@ export function PlanHomeClient() {
                   onAddLifeArea={
                     orderedDreams.length >= MAX_LIFE_AREAS
                       ? undefined
-                      : () => setModalOpen(true)
+                      : () => {
+                    if (guestBlocks("generic")) return;
+                    setModalOpen(true);
+                  }
                   }
                 />
               </div>
@@ -772,7 +776,10 @@ export function PlanHomeClient() {
               <ManifestMobileLifeAreas
                 areas={firstLoad ? [] : mobileLifeAreas}
                 loading={firstLoad}
-                onAdd={() => setModalOpen(true)}
+                onAdd={() => {
+                    if (guestBlocks("generic")) return;
+                    setModalOpen(true);
+                  }}
               />
             </div>
             <div data-dash-reveal>
@@ -980,7 +987,10 @@ export function PlanHomeClient() {
               <li className="min-w-0">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={() => {
+                    if (guestBlocks("generic")) return;
+                    setModalOpen(true);
+                  }}
                   aria-label="Add new life area"
                   className={`group flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed bg-transparent text-accent-link transition-opacity hover:opacity-80 ${LIGHT_ACCENT_BORDER}`}
                 >
@@ -997,7 +1007,10 @@ export function PlanHomeClient() {
               <li className="min-w-0">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={() => {
+                    if (guestBlocks("generic")) return;
+                    setModalOpen(true);
+                  }}
                   aria-label="Add new life area"
                   className={`group flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed bg-transparent text-accent-link transition-opacity hover:opacity-80 ${LIGHT_ACCENT_BORDER}`}
                 >
@@ -1096,7 +1109,10 @@ export function PlanHomeClient() {
             onAddLifeArea={
               orderedDreams.length >= MAX_LIFE_AREAS
                 ? undefined
-                : () => setModalOpen(true)
+                : () => {
+                    if (guestBlocks("generic")) return;
+                    setModalOpen(true);
+                  }
             }
           />
         </div>

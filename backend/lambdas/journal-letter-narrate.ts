@@ -33,6 +33,7 @@ import {
   speechifyTtsMp3,
 } from "./_shared/speechify-tts";
 import { listVoiceSpeakers } from "./_shared/voice-admin";
+import { scheduleGuestSourceMirror } from "./_shared/guest-source-mirror";
 
 const execFileAsync = promisify(execFile);
 const s3 = new S3Client({});
@@ -48,6 +49,8 @@ const FISH_TTS_URL = "https://api.fish.audio/v1/tts";
 
 export type LetterNarrateEvent = {
   ownerId?: string;
+  /** Session email of the requester (guest-source mirror trigger only). */
+  ownerEmail?: string;
   startDate?: string;
   endDate?: string;
   /** Voice model id from Insights generate picker (Speechify or Fish). */
@@ -280,7 +283,8 @@ async function patchLetterAudio(
   );
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: LetterNarrateEvent,
   context?: Context,
 ): Promise<void> {
@@ -432,4 +436,13 @@ export async function handler(
       console.error("journal-letter-narrate: failed to record error", patchErr);
     }
   }
+}
+
+/** Narration finished (or failed) — mirror guest-source@ letter audio to guest@. */
+export async function handler(
+  event: LetterNarrateEvent,
+  context?: Context,
+): Promise<void> {
+  await handlerImpl(event, context);
+  await scheduleGuestSourceMirror(event?.ownerEmail, { surface: "journal-letter-narrate" });
 }

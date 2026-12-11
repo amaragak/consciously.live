@@ -12,10 +12,14 @@ import {
   getMedimadeSessionDisplayName,
   getMedimadeSessionEmail,
   getMedimadeSessionJwt,
+  /* Was: isDemoGuestAccount (Sam greeting) — see greetingName().
   isDemoGuestAccount,
+  */
   isMedimadeGuestAccount,
   isMedimadeSessionActive,
 } from "@/lib/auth-session";
+import { isSharedGuestSession, useSharedGuestSession } from "@/lib/shared-guest";
+import { GuestWelcomeModal } from "@/components/guest-welcome-modal";
 import { useOverviewEntrance } from "@/hooks/use-overview-entrance";
 import { useTabScrollRestore } from "@/hooks/use-tab-scroll-restore";
 import {
@@ -144,10 +148,13 @@ const JOURNAL_PREVIEW_LS = "mm_home_journal_show_previews_v1";
 /* Was: shared sand tints LIFE_AREA_DASH_TINTS — now per-area colour tokens. */
 
 function greetingName(): string {
+  // Shared guest account: never a persona name (consciously-guest-account-v4).
+  if (isSharedGuestSession()) return "guest";
   const raw = getMedimadeSessionDisplayName()?.trim();
   if (raw && !/^guest$/i.test(raw)) return raw.split(/\s+/)[0] || raw;
-  // Password demo guests are Sam (guest@… is only the login email).
+  /* Was: password demo guests are Sam (guest@… is only the login email).
   if (isDemoGuestAccount()) return "Sam";
+  */
   if (isMedimadeGuestAccount()) {
     const email = getMedimadeSessionEmail()?.trim() ?? "";
     const local = email.split("@")[0]?.trim();
@@ -260,6 +267,7 @@ function visibleLibraryItems(
 
 export function WelcomeDashboard() {
   const { playItem } = useLibraryPlayer();
+  const sharedGuest = useSharedGuestSession();
   const rootRef = useOverviewEntrance("dashboard");
   useTabScrollRestore();
   const [greeting, setGreeting] = useState(() => timeOfDayGreeting());
@@ -566,7 +574,10 @@ export function WelcomeDashboard() {
         contentClassName="flex flex-col gap-2.5 text-[#F3EDE2] md:flex-row md:gap-7 md:pb-7"
       >
         <div className="relative flex min-w-0 flex-[1.2] flex-col justify-center gap-3.5">
-          <FitGreeting text={`${greeting}, ${name}.`} />
+          {/* Was: <FitGreeting text={`${greeting}, ${name}.`} /> — guest sees "Welcome, guest." */}
+          <FitGreeting
+            text={sharedGuest ? "Welcome, guest." : `${greeting}, ${name}.`}
+          />
           {/* Reserved 2-line block so cloud manifesto load doesn’t grow the hero. Desktop only. */}
           <div className="hidden min-h-[calc(1.45em*2)] font-display text-[17px] italic leading-[1.45] md:block md:min-h-[calc(1.45em*2)] md:text-[19px]">
             {manifesto ? (
@@ -630,6 +641,7 @@ export function WelcomeDashboard() {
         </div>
       </OverviewHeroFullBleed>
 
+      {sharedGuest ? <GuestWelcomeModal /> : null}
       <OverviewHeroCreamSheet>
       {/*
         Commented out (home-hero-pins): cream Pinned card / "+ PIN SOMETHING".
@@ -637,7 +649,8 @@ export function WelcomeDashboard() {
         <HomePinsPanel meditations={meditations} variant="cream" />
       */}
       <GetSetUpPanel />
-      <MostlySetUpSheet />
+      {/* Shared guest skips onboarding — no "mostly set up" sheet. */}
+      {sharedGuest ? null : <MostlySetUpSheet />}
 
       {/* Order: Meditate → Journal → Manifest → Heal → Focus (consciously-home-dashboard). */}
       <div className="flex flex-col gap-5">

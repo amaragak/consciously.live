@@ -1,6 +1,7 @@
 /**
- * Guest login — issues a normal session for the shared guest account.
+ * Guest login — issues a normal session for the shared guest@ account.
  * POST /auth/guest (no body). No email / magic link.
+ * Session is always read-only (consciously-guest-account-v4).
  */
 
 import type {
@@ -13,7 +14,6 @@ import {
   GetCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { randomUUID } from "crypto";
 import { signConsciouslyJwt } from "./_shared/consciously-jwt";
 import { optionsAuth } from "./_shared/consciously-auth-http";
 import {
@@ -24,10 +24,18 @@ import {
   sha256Hex,
 } from "./_shared/consciously-auth-tokens";
 import { resolvePrivileges } from "./_shared/consciously-privileges";
+import { guestEmailForIndex } from "./_shared/guest-account-types";
+import { rateLimited } from "./_shared/rate-limit";
 
-/** Shared guest account — Continue-as-guest logs into this user. */
+/** Shared public guest — Continue-as-guest logs into this user (read-only). */
+export const GUEST_ACCOUNT_EMAIL = guestEmailForIndex(1);
+/** Never show a persona name to visitors. */
+export const GUEST_ACCOUNT_DISPLAY_NAME = "Guest";
+
+/* Was (Continue-as-guest → personal hotmail account):
 export const GUEST_ACCOUNT_EMAIL = "alexmaragakis@hotmail.co.uk";
 export const GUEST_ACCOUNT_DISPLAY_NAME = "Alex";
+*/
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -48,13 +56,21 @@ function json(
   };
 }
 
-async function getOrCreateGuestUser(usersTable: string): Promise<{
+function clientIp(event: APIGatewayProxyEventV2): string {
+  const xf =
+    event.headers?.["x-forwarded-for"] ?? event.headers?.["X-Forwarded-For"];
+  if (typeof xf === "string" && xf.trim()) {
+    return xf.split(",")[0]!.trim().slice(0, 64);
+  }
+  return event.requestContext.http.sourceIp?.trim() || "unknown";
+}
+
+async function getSharedGuestUser(usersTable: string): Promise<{
   userId: string;
   email: string;
   displayName: string;
 }> {
   const email = GUEST_ACCOUNT_EMAIL.trim().toLowerCase();
-  const displayName = GUEST_ACCOUNT_DISPLAY_NAME;
   const got = await ddb.send(
     new GetCommand({
       TableName: usersTable,
@@ -62,53 +78,17 @@ async function getOrCreateGuestUser(usersTable: string): Promise<{
     }),
   );
   const existingId = got.Item?.userId;
-  if (typeof existingId === "string" && existingId.trim()) {
-    // Never overwrite an existing account's display name on guest login.
-    const existingName =
-      typeof got.Item?.displayName === "string" && got.Item.displayName.trim()
-        ? got.Item.displayName.trim()
-        : displayName;
-    return { userId: existingId.trim(), email, displayName: existingName };
-  }
-
-  const userId = randomUUID();
-  const now = new Date().toISOString();
-  try {
-    await ddb.send(
-      new PutCommand({
-        TableName: usersTable,
-        Item: {
-          email,
-          userId,
-          displayName,
-          createdAt: now,
-          updatedAt: now,
-          isGuestAccount: true,
-        },
-        ConditionExpression: "attribute_not_exists(#e)",
-        ExpressionAttributeNames: { "#e": "email" },
-      }),
+  if (typeof existingId !== "string" || !existingId.trim()) {
+    throw new Error(
+      "Shared guest account is not set up. Seed guest@consciously.live first.",
     );
-    return { userId, email, displayName };
-  } catch (e: unknown) {
-    const name =
-      e && typeof e === "object" && "name" in e
-        ? String((e as { name: string }).name)
-        : "";
-    if (name !== "ConditionalCheckFailedException") throw e;
-    const again = await ddb.send(
-      new GetCommand({ TableName: usersTable, Key: { email } }),
-    );
-    const u = again.Item?.userId;
-    if (typeof u !== "string" || !u.trim()) {
-      throw new Error("Guest user race without userId");
-    }
-    const againName =
-      typeof again.Item?.displayName === "string" && again.Item.displayName.trim()
-        ? again.Item.displayName.trim()
-        : displayName;
-    return { userId: u.trim(), email, displayName: againName };
   }
+  // Visitors never see Sam / persona names — JWT + API display as Guest.
+  return {
+    userId: existingId.trim(),
+    email,
+    displayName: GUEST_ACCOUNT_DISPLAY_NAME,
+  };
 }
 
 export async function handler(
@@ -126,8 +106,35 @@ export async function handler(
     return json(event, 500, { error: "Auth tables are not configured" });
   }
 
+  // Rate-limit guest session mint per IP (consciously-guest-account-v4).
+  // rateLimited() needs a `token`-keyed table (magic-link table), not the refresh table.
+  const rateTable = process.env.MAGIC_LINK_TABLE_NAME?.trim();
+  if (rateTable) {
+    try {
+      /* Was: rateLimited(refreshTable, ...) — refresh table has no `token` PK. */
+      const limited = await rateLimited(
+        rateTable,
+        `rl:guest-login:ip:${clientIp(event)}`,
+        60,
+        30,
+      );
+      if (limited) {
+        console.warn(
+          JSON.stringify({
+            guestRateLimit: true,
+            kind: "auth-guest",
+            ip: clientIp(event),
+          }),
+        );
+        return json(event, 429, { error: "Too many guest sessions. Try again shortly." });
+      }
+    } catch (e) {
+      console.warn("[auth-guest] rate limit check failed", e);
+    }
+  }
+
   try {
-    const guest = await getOrCreateGuestUser(usersTable);
+    const guest = await getSharedGuestUser(usersTable);
     const gotPriv = await ddb.send(
       new GetCommand({ TableName: usersTable, Key: { email: guest.email } }),
     );
@@ -175,6 +182,7 @@ export async function handler(
         displayName: guest.displayName,
         role: privileges.role,
         plan: privileges.plan,
+        guestReadOnly: true,
       },
       sessionSetCookieHeaders({ accessToken, refreshToken }),
     );

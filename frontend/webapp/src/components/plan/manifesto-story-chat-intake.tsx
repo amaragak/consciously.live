@@ -28,6 +28,9 @@ import {
   storyChatQuestionById,
   uncoveredDeeperForCore,
 } from "@/lib/manifesto-story-chat-questions";
+import { isSharedGuestSession } from "@/lib/shared-guest";
+import { guestStoryFinal } from "@/lib/guest-story-draft";
+import { guestStoryNextQuestion } from "@/lib/guest-create-examples";
 import {
   prepareStoryFromInput,
   runStoryIntakeTurn,
@@ -512,6 +515,9 @@ export function ManifestoStoryChatIntake({
   overflowMenu,
   firstName,
   pronouns,
+  onUserMessage,
+  initialTopicId,
+  onWrite,
 }: {
   store: ManifestoStoryStoreV1;
   onStoreChange: (fn: (s: ManifestoStoryStoreV1) => ManifestoStoryStoreV1) => void;
@@ -519,6 +525,12 @@ export function ManifestoStoryChatIntake({
   overflowMenu?: ReactNode;
   firstName: string;
   pronouns?: AccountPronouns | null;
+  /** Each sent answer, so the host can file it into story topics. */
+  onUserMessage?: (msg: StoryChatMessageV1, askingId: string | null) => void;
+  /** Open asking about this core topic (Story › Add / Add more about…). */
+  initialTopicId?: string | null;
+  /** Replaces "Write my story" (by-topic Prepare sheet). */
+  onWrite?: () => void;
 }) {
   const wide = useMinWidth(768);
   const intake = store.chatIntake ?? emptyStoryChatIntake();
@@ -628,6 +640,35 @@ export function ManifestoStoryChatIntake({
       updatedAt: new Date().toISOString(),
     };
     onStoreChange((s) => ({ ...s, chatIntake: baseline }));
+    if (!isSharedGuestSession()) onUserMessage?.(userMsg, current.askingId);
+    // Shared guest: no model at any step. The answer stays on screen (local
+    // only); the next question is fixed example text (consciously-guest-create-flows).
+    if (isSharedGuestSession()) {
+      const answered = baseline.messages.filter((m) => m.role === "user").length;
+      const nextText = guestStoryNextQuestion(STORY_CHAT_QUESTIONS, answered);
+      if (nextText) {
+        onStoreChange((s) => {
+          const intake = s.chatIntake ?? baseline;
+          return {
+            ...s,
+            chatIntake: {
+              ...intake,
+              messages: [
+                ...intake.messages,
+                {
+                  id: newMsgId(),
+                  role: "assistant" as const,
+                  text: nextText,
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        });
+      }
+      return;
+    }
     setBusy(true);
     try {
       const coveredIds = baseline.coverage
@@ -754,6 +795,12 @@ export function ManifestoStoryChatIntake({
 
   const writeStory = async () => {
     if (writing) return;
+    // Shared guest: the final Create opens the sign-up sheet; answers stay put.
+    if (guestStoryFinal(store)) return;
+    if (onWrite) {
+      onWrite();
+      return;
+    }
     setWriting(true);
     setError(null);
     try {
@@ -859,6 +906,14 @@ export function ManifestoStoryChatIntake({
       ...(extra ?? {}),
     }));
   };
+
+  const askedInitialRef = useRef(false);
+  useEffect(() => {
+    if (askedInitialRef.current || !initialTopicId) return;
+    askedInitialRef.current = true;
+    askQuestion(initialTopicId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
+  }, [initialTopicId]);
 
   /** Ready card → Go deeper: stay in chat, ask the next deeper prompt. */
   const goDeeperAll = () => {
@@ -1048,6 +1103,8 @@ export function ManifestoStoryChatIntake({
         </div>
       ) : (
         <div className="flex items-center justify-end gap-1.5 px-0.5">
+          {/* Guest: dictation is a model call — hidden. */}
+          {isSharedGuestSession() ? null : (
           <button
             type="button"
             aria-label="Dictate"
@@ -1057,6 +1114,7 @@ export function ManifestoStoryChatIntake({
           >
             <Mic className="h-5 w-5" />
           </button>
+          )}
           <button
             type="button"
             aria-label="Send"

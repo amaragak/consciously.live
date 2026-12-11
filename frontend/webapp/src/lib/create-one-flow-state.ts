@@ -69,6 +69,8 @@ export type CreateFlowChatTurn = {
   contextDetail?: string | null;
   /** Optional cover for program (and similar) context rows. */
   contextImageUrl?: string | null;
+  /** Guest-only fixed example line (no model) — dropped from a sign-up draft. */
+  example?: boolean;
 };
 
 export type CreateFlowProgramAttachment = {

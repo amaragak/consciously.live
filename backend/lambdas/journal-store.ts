@@ -10,8 +10,12 @@ import {
   ScanCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { optionalUserJson, requireUserJson } from "./_shared/consciously-auth-http";
+// import { optionalUserJson, requireUserJson } from "./_shared/consciously-auth-http";
+import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { scheduleIndexJournalStore } from "./_shared/algolia-index-journal";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 
 const ddbClient = new DynamoDBClient({});
 const ddb = DynamoDBDocumentClient.from(ddbClient, {
@@ -52,7 +56,8 @@ function options(): APIGatewayProxyStructuredResultV2 {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type,Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -738,7 +743,8 @@ async function tryMigrateLegacyS3Json(
   }
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -852,7 +858,8 @@ export async function handler(
     });
   }
 
-  const auth = await requireUserJson(event);
+  // const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const ownerId = (auth as { sub: string; email?: string }).sub;
   const ownerEmail = (auth as { sub: string; email?: string }).email;
@@ -896,3 +903,14 @@ export async function handler(
 
   return json(200, { ok: true });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "journal",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "journal",
+  }),
+  { surface: "journal-store" },
+);

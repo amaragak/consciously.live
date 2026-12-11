@@ -17,10 +17,21 @@ const listeners = new Set<() => void>();
 
 /** In-page Heal modes live under `/heal/<item>`; hub paths have no override. */
 export function isAppMobileSubpagePath(pathname: string): boolean {
+  // Guest subscribe Create account screen (consciously-guest-subscribe).
+  if (
+    pathname === "/create-account" ||
+    pathname.startsWith("/create-account/")
+  ) {
+    return true;
+  }
   if (
     pathname === "/manifest/vision-board" ||
     pathname.startsWith("/manifest/vision-board/")
   ) {
+    return true;
+  }
+  // Story › a topic opened / adding to the story (consciously-story-by-topic).
+  if (pathname === "/manifest/story" || pathname === "/manifest/story/") {
     return true;
   }
   if (!pathname.startsWith("/heal/")) return false;

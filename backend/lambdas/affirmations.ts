@@ -17,8 +17,10 @@ import {
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
 import { AFFIRMATIONS_MIX_INSTRUCTIONS } from "./_shared/affirmations-mix-prompt";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { getSpeechifyApiKey, speechifyTtsMp3 } from "./_shared/speechify-tts";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const secrets = new SecretsManagerClient({});
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -173,14 +175,15 @@ function parseMixLines(raw: unknown): { slot: number; text: string; alt: string 
   });
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
   if (method === "OPTIONS") return options();
   if (method !== "POST") return json(405, { error: "Method not allowed" });
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
 
   let bodyRaw = event.body ?? "";
@@ -240,3 +243,8 @@ export async function handler(
     return json(502, { error: msg });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "affirmations",
+});

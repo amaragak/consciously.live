@@ -2,6 +2,7 @@
  * Home pinned shortcuts (consciously-home-pinned).
  */
 
+import { guestBlocks } from "@/lib/shared-guest";
 import {
   BookOpen,
   Heart,
@@ -245,7 +246,10 @@ export function HomePinsPanel({
       return (
         <div className="flex flex-col gap-3 pt-2.5">
           <HeroPinsDivider opacity={0.16} />
-          <HeroPinSomethingButton onClick={() => setPickerOpen(true)} />
+          <HeroPinSomethingButton onClick={() => {
+            if (guestBlocks("generic")) return;
+            setPickerOpen(true);
+          }} />
           {picker}
         </div>
       );
@@ -257,8 +261,14 @@ export function HomePinsPanel({
           <HeroPinsHeader
             canAdd={pins.length < HOME_PIN_MAX}
             editing={editing}
-            onEditToggle={() => setEditing((v) => !v)}
-            onAdd={() => setPickerOpen(true)}
+            onEditToggle={() => {
+              if (guestBlocks("generic")) return;
+              setEditing((v) => !v);
+            }}
+            onAdd={() => {
+              if (guestBlocks("generic")) return;
+              setPickerOpen(true);
+            }}
           />
         </div>
         <ul className="flex flex-col gap-0.5">
@@ -304,7 +314,10 @@ export function HomePinsPanel({
         <button
           type="button"
           data-dash-reveal
-          onClick={() => setPickerOpen(true)}
+          onClick={() => {
+            if (guestBlocks("generic")) return;
+            setPickerOpen(true);
+          }}
           className="inline-flex cursor-pointer items-center gap-1.5 self-start text-[11px] font-semibold uppercase tracking-[1.6px] text-accent-link"
         >
           <Plus className="size-3.5" strokeWidth={2.4} aria-hidden />
@@ -330,7 +343,10 @@ export function HomePinsPanel({
             {!editing && pins.length < HOME_PIN_MAX ? (
               <button
                 type="button"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => {
+            if (guestBlocks("generic")) return;
+            setPickerOpen(true);
+          }}
                 className="inline-flex cursor-pointer items-center gap-1 text-[13px] font-semibold text-accent-link"
               >
                 <Plus className="size-3.5" strokeWidth={2.2} aria-hidden />
@@ -339,7 +355,10 @@ export function HomePinsPanel({
             ) : null}
             <button
               type="button"
-              onClick={() => setEditing((v) => !v)}
+              onClick={() => {
+                if (guestBlocks("generic")) return;
+                setEditing((v) => !v);
+              }}
               className="cursor-pointer text-[13px] font-semibold text-accent-link"
             >
               {editing ? "Done" : "Edit"}

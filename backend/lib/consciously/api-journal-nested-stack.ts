@@ -6,7 +6,11 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as lambda_nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import type { Construct } from "constructs";
-import { addNestHttpRoutes } from "./api-http";
+import {
+  addNestHttpRoutes,
+  wireGuestDateShift,
+  wireGuestSourceMirror,
+} from "./api-http";
 import type { ConsciouslyConfigNestedStack } from "./config-nested-stack";
 import type { ConsciouslyDatabaseNestedStack } from "./database-nested-stack";
 import type { ConsciouslyMediaNestedStack } from "./media-nested-stack";
@@ -56,6 +60,9 @@ export class ConsciouslyApiJournalNestedStack extends cdk.NestedStack {
         ),
       ],
     });
+    // guest-source@ writes → async mirror to guest@ (see guest-source-mirror).
+    wireGuestSourceMirror(this, [role]);
+
     journalTable.grantReadWriteData(role);
     journalInsightsTable.grantReadWriteData(role);
     mediaBucket.grantReadWrite(role);
@@ -325,6 +332,18 @@ export class ConsciouslyApiJournalNestedStack extends cdk.NestedStack {
         "JournalImportOcrIntegration",
         journalImportOcr,
       ),
+    });
+
+    // Guest date shift reads anchors from guest@'s rows (read-only).
+    wireGuestDateShift({
+      roles: [role],
+      functions: [journalStore, journalInsights, journalWeeklyReflection],
+      tables: {
+        journal: props.database.journal,
+        ideate: props.database.ideate,
+        meditationAnalytics: props.database.meditationAnalytics,
+        habits: props.database.habits,
+      },
     });
   }
 }

@@ -1,3 +1,4 @@
+import { isSharedGuestSession } from "@/lib/shared-guest";
 import {
   getMedimadeApiBase,
   medimadeApiAuthHeaders,
@@ -45,6 +46,10 @@ export async function fetchUserSettings(): Promise<FetchUserSettingsResult> {
 export async function patchUserSettings(
   patch: Partial<UserSettingsV1> | Record<string, unknown>,
 ): Promise<UserSettingsV1> {
+  // Shared guest: settings stay on this device — no request (server would 403).
+  if (isSharedGuestSession()) {
+    throw new Error("Sign up to change settings.");
+  }
   const base = getMedimadeApiBase();
   if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
   const res = await medimadeFetch(`${base}/settings`, {

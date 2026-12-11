@@ -19,6 +19,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "crypto";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import { CLAUDE_HAIKU_45_MODEL_ID, withClaudeThinkingOff } from "./_shared/anthropic-pricing";
 import {
   ILLUSTRATION_STYLE_PREPROMPT,
@@ -34,6 +35,7 @@ import {
   generateVisionBoardImage,
   type VisionRefImage,
 } from "./_shared/vision-board-image-gen";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 /**
  * Create costs one Nano Banana image call (illustrated-only).
@@ -628,7 +630,8 @@ async function loadRefInputs(
   return out;
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -687,6 +690,8 @@ export async function handler(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only — no picture generation (guest-account-v4).
+  if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
   const userId = auth?.sub?.trim() || "guest";
   const email = auth?.email?.trim().toLowerCase() || "";
   const skipAllowance = body.skipAllowance === true;
@@ -1193,3 +1198,8 @@ async function captionForScene(scene: string): Promise<string | null> {
     return null;
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "vision-generate",
+});

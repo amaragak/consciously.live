@@ -1,3 +1,4 @@
+// import { guestBlocks } from "@/lib/shared-guest"; // create-entry gate removed (consciously-guest-create-flows)
 import { Link, useNavigate } from "react-router-dom";
 import { writePlanCreateHandoff } from "@/lib/plan-create-handoff";
 import type { ResistanceTheme } from "@/lib/plan-resistance-threads";
@@ -17,6 +18,7 @@ export function PlanResistanceThreadBanner({
   const navigate = useNavigate();
 
   function sitWithIt() {
+    // Was: if (guestBlocks("meditation")) return;  (guests walk Create now; sheet is at Generate)
     writePlanCreateHandoff({
       v: 2,
       goalTitle: projectTitle?.trim() || "Something I'm sitting with",

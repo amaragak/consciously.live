@@ -76,6 +76,7 @@ export class ConsciouslyStack extends cdk.Stack {
           "Content-Type",
           "Authorization",
           "X-Medimade-Authorization",
+          "X-Guest-First-Launch",
         ],
         allowMethods: [
           apigwv2.CorsHttpMethod.GET,

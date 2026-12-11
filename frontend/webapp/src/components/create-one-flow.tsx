@@ -140,6 +140,23 @@ import {
 } from "@/lib/medimade-api";
 import { fetchUserSettings, patchUserSettings } from "@/lib/settings-api";
 import {
+  clearGuestCreateDraftSoon,
+  guestCreateFinal,
+  isSharedGuestSession,
+  peekGuestCreateDraftFor,
+  type GuestCreateDraft,
+} from "@/lib/shared-guest";
+import {
+  guestMeditationIntentionText,
+  guestShapeExampleReply,
+} from "@/lib/guest-create-examples";
+import {
+  readLastSoundByStyle,
+  readLastVoiceId,
+  writeLastSoundForStyle,
+  writeLastVoiceId,
+} from "@/lib/create-sound-picks";
+import {
   JOURNAL_MEDITATION_PAYLOAD_KEY,
   journalEntryPlainForHandoff,
   loadJournalStore,
@@ -171,6 +188,7 @@ import {
 } from "@/lib/plan-create-handoff";
 import { ensurePendingMeditationJobPoller } from "@/lib/poll-pending-meditation-jobs";
 import { buildMeditationCreationProvenance } from "@/lib/meditation-creation-provenance";
+import type { MeditateOverviewCreateHandoff } from "@/lib/meditate-overview-create-handoff";
 import {
   CreateSoundStep,
   clearCreateSoundSessionOverridesLock,
@@ -377,6 +395,42 @@ function ContextToken({
 }
 
 
+/** Draft left by a guest at the final Create step → Sound step, all filled in. */
+function guestMeditationDraftHandoff(): MeditateOverviewCreateHandoff | null {
+  const draft = peekGuestCreateDraftFor(["meditation"]);
+  const raw = draft?.payload.state as CreateOneFlowState | undefined;
+  if (!raw || raw.v !== 1) return null;
+  return {
+    v: 1,
+    step: "sound",
+    shapeSkipped: draft?.payload.shapeSkipped === true,
+    state: {
+      ...emptyCreateOneFlowState(raw.lengthMinutes),
+      ...raw,
+      // Example guide lines were fixed text, never the guest's words.
+      chat: (raw.chat ?? []).filter((m) => !m.example),
+    },
+  };
+}
+
+/** Voice / sound the guest picked on the Sound step become the new account's usual. */
+function applyGuestMeditationSoundPrefs(draft: GuestCreateDraft): void {
+  const sound = draft.payload.sound as
+    | { voiceId?: unknown; soundByStyle?: unknown }
+    | undefined;
+  if (!sound) return;
+  if (typeof sound.voiceId === "string" && sound.voiceId.trim()) {
+    writeLastVoiceId(sound.voiceId);
+  }
+  if (sound.soundByStyle && typeof sound.soundByStyle === "object") {
+    for (const [style, id] of Object.entries(
+      sound.soundByStyle as Record<string, unknown>,
+    )) {
+      if (typeof id === "string" && id.trim()) writeLastSoundForStyle(style, id);
+    }
+  }
+}
+
 export function CreateOneFlow({
   seedJournalContext,
   seedPlanContext,
@@ -390,9 +444,18 @@ export function CreateOneFlow({
 
   const overviewCreateHandoffRef = useRef(
     typeof window !== "undefined"
-      ? consumeMeditateOverviewCreateHandoff()
+      ? (consumeMeditateOverviewCreateHandoff() ?? guestMeditationDraftHandoff())
       : null,
   );
+
+  // Sign-up from the guest "Create your own meditation" sheet: choices are
+  // applied (via the handoff above) and the draft is cleared once we've stuck.
+  useEffect(() => {
+    const draft = peekGuestCreateDraftFor(["meditation"]);
+    if (!draft) return;
+    applyGuestMeditationSoundPrefs(draft);
+    return clearGuestCreateDraftSoon(["meditation"]);
+  }, []);
 
   const [state, setState] = useState<CreateOneFlowState>(() => {
     clearCreateOneFlowState();
@@ -1301,6 +1364,8 @@ export function CreateOneFlow({
         chat[idx] = {
           role: "assistant",
           text: parsed.text,
+          // Guest: fixed example line, never a model reply.
+          ...(isSharedGuestSession() ? { example: true } : {}),
           ...(resolved.ready ? { ready: true } : {}),
           ...(resolved.aimCovered.length > 0
             ? { aimCovered: resolved.aimCovered }
@@ -1312,7 +1377,16 @@ export function CreateOneFlow({
     };
 
     try {
-      const raw = await streamMedimadeChat(
+      // Guest: no model is called at any step — fixed example guide line.
+      // Was: always streamMedimadeChat (server refuses guests anyway).
+      const raw = isSharedGuestSession()
+        ? await new Promise<string>((resolve) =>
+            window.setTimeout(
+              () => resolve(guestShapeExampleReply(opts.stateSnapshot.chat)),
+              450,
+            ),
+          )
+        : await streamMedimadeChat(
         {
           ...coachParamsFor(opts.stateSnapshot),
           messages: opts.messages,
@@ -1958,8 +2032,31 @@ export function CreateOneFlow({
     return lines.join("\n\n");
   }
 
+  /** Guest final tap: sheet instead of generating; choices stay on screen. */
+  function guestOpenCreateSheet(): boolean {
+    if (!isSharedGuestSession()) return false;
+    const s = stateRef.current;
+    const chat = s.chat.filter((m) => !m.example);
+    return guestCreateFinal("create_meditation", {
+      flow: "meditation",
+      resumePath: createOneFlowHref("sound"),
+      payload: {
+        state: { ...s, chat },
+        step,
+        shapeSkipped,
+        intentionText: guestMeditationIntentionText(s.prompt, chat),
+        sound: {
+          voiceId: readLastVoiceId(),
+          soundByStyle: readLastSoundByStyle(),
+        },
+      },
+    });
+  }
+
   async function generateMeditation() {
     if (audioBusy) return;
+    // Shared guest: Generate (final button only) opens the sign-up sheet.
+    if (guestOpenCreateSheet()) return;
     setAudioBusy(true);
     setAudioError(null);
     try {
@@ -3053,6 +3150,7 @@ export function CreateOneFlow({
       onChange={setShapeInput}
       onSend={(t) => sendShapeMessage(t)}
       busy={shapeBusy}
+      hideMic={isSharedGuestSession()}
       above={shapeHealFocusChips}
       onDictatingChange={(dictating) => {
         if (dictating) setBriefEditing(false);
@@ -3355,13 +3453,16 @@ export function CreateOneFlow({
                     */}
                     <div className="mr-1">{renderLengthChip()}</div>
                     <div className="flex items-center gap-2">
-                      <DictationMicButton
-                        variant="composer"
-                        value={state.prompt}
-                        onChange={(prompt) =>
-                          setState((p) => ({ ...p, prompt }))
-                        }
-                      />
+                      {/* Guest: dictation is a model call — hidden. */}
+                      {!isSharedGuestSession() ? (
+                        <DictationMicButton
+                          variant="composer"
+                          value={state.prompt}
+                          onChange={(prompt) =>
+                            setState((p) => ({ ...p, prompt }))
+                          }
+                        />
+                      ) : null}
                       <button
                         type="button"
                         aria-label="Talk it through"

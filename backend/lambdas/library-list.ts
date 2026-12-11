@@ -9,6 +9,7 @@ import { listVoiceSpeakers } from "./_shared/voice-admin";
 import { meditationPlaybackS3Key } from "./_shared/playback-keys";
 import { siblingAacKey } from "./_shared/audio-aac";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 import { mixListenerPk } from "./_shared/meditation-listener-mix";
 import {
   GLOBAL_MEDITATION_USER_ID,
@@ -895,7 +896,8 @@ function buildLibraryItems(params: {
   });
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest date shift)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   if (event.requestContext.http.method !== "GET") {
@@ -1030,3 +1032,7 @@ export async function handler(
     return json(500, { error: msg });
   }
 }
+
+export const handler = withGuestDateShift(handlerImpl, {
+  surface: "library-list",
+});

@@ -16,6 +16,7 @@ import {
   resolveAuthEmailFrom,
   resolveAuthWebappOrigin,
   addNestHttpRoutes,
+  GUEST_SOURCE_MIRROR_FUNCTION_NAME,
 } from "./api-http";
 
 
@@ -71,6 +72,9 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
     const refreshTable = props.database.refresh;
     const assistantChatTable = props.database.assistantChat;
     const guestAccountPassword = props.config.guestAccountPassword;
+    const guestSourceAccountPassword = props.config.guestSourceAccountPassword;
+    const habitsTable = props.database.habits;
+    const meditationListenerMixTable = props.database.meditationListenerMix;
     const userPool = props.auth.userPool;
 
     const authWebappOrigin = resolveAuthWebappOrigin(this);
@@ -116,6 +120,11 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
     assistantChatTable.grantReadWriteData(role);
     guestAccountPassword.grantRead(role);
     guestAccountPassword.grantWrite(role);
+    // guest-source@ (admin-only editable twin of guest@) + its mirror worker.
+    guestSourceAccountPassword.grantRead(role);
+    guestSourceAccountPassword.grantWrite(role);
+    habitsTable.grantReadWriteData(role);
+    meditationListenerMixTable.grantReadWriteData(role);
     role.addToPolicy(
       new iam.PolicyStatement({
         actions: [
@@ -488,11 +497,45 @@ export class ConsciouslyApiAdminNestedStack extends cdk.NestedStack {
           AI_USAGE_TABLE_NAME: aiUsageTable.tableName,
           COGNITO_USER_POOL_ID: userPool.userPoolId,
           GUEST_ACCOUNT_PASSWORD_SECRET_ARN: guestAccountPassword.secretArn,
+          GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_ARN:
+            guestSourceAccountPassword.secretArn,
+          MEDIA_BUCKET_NAME: mediaBucket.bucketName,
+          HABITS_TABLE_NAME: habitsTable.tableName,
+          MEDITATION_LISTENER_MIX_TABLE_NAME:
+            meditationListenerMixTable.tableName,
           CLAUDE_SECRET_ARN: claudeApiKeySecret.secretArn,
           AUTH_WEBAPP_ORIGIN: authWebappOrigin,
         },
       },
     );
+
+    // Async worker: applies guest-source@ → guest@ after each guest-source
+    // write. Invoked (Event) by writer Lambdas; never by guest sessions.
+    new lambda_nodejs.NodejsFunction(this, "GuestSourceMirrorWorkerFunction", {
+      functionName: GUEST_SOURCE_MIRROR_FUNCTION_NAME,
+      entry: path.join(__dirname, "../../lambdas/guest-source-mirror-worker.ts"),
+      handler: "handler",
+      runtime: lambda.Runtime.NODEJS_20_X,
+      timeout: cdk.Duration.seconds(600),
+      memorySize: 1024,
+      retryAttempts: 2,
+      role,
+      environment: {
+        USERS_TABLE_NAME: usersTable.tableName,
+        JOURNAL_TABLE_NAME: journalTable.tableName,
+        JOURNAL_INSIGHTS_TABLE_NAME: journalInsightsTable.tableName,
+        IDEATE_TABLE_NAME: ideateTable.tableName,
+        ASSISTANT_CHAT_TABLE_NAME: assistantChatTable.tableName,
+        MEDITATION_ANALYTICS_TABLE_NAME: meditationAnalyticsTable.tableName,
+        HABITS_TABLE_NAME: habitsTable.tableName,
+        MEDITATION_LISTENER_MIX_TABLE_NAME: meditationListenerMixTable.tableName,
+        MEDIA_BUCKET_NAME: mediaBucket.bucketName,
+        GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_ARN:
+          guestSourceAccountPassword.secretArn,
+        COGNITO_USER_POOL_ID: userPool.userPoolId,
+      },
+    });
+
     addNestHttpRoutes(this, httpApi, {
       id: "AdminGuestAccountsRoute",
       path: "/admin/guest-accounts",

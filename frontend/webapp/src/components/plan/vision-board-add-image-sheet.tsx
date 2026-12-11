@@ -2,6 +2,7 @@
  * Add image bottom sheet (consciously-vision-board-add-image).
  */
 
+import { guestBlocks } from "@/lib/shared-guest";
 import { createPortal } from "react-dom";
 import { IconSparkles } from "@tabler/icons-react";
 import { Upload } from "lucide-react";
@@ -45,6 +46,8 @@ export function VisionBoardAddImageSheet({
           type="button"
           onClick={() => {
             onClose();
+            // Was: if (guestBlocks("picture")) return;  (guests may open Create image;
+            // the sheet opens at the final Create image tap — consciously-guest-create-flows)
             onCreate();
           }}
           className="flex w-full cursor-pointer items-center gap-3 border-t border-border px-5 py-3.5 text-left sm:px-6"
@@ -70,6 +73,8 @@ export function VisionBoardAddImageSheet({
           type="button"
           onClick={() => {
             onClose();
+            // Shared guest: uploads are writes.
+            if (guestBlocks("generic")) return;
             onUpload();
           }}
           className="flex w-full cursor-pointer items-center gap-3 border-t border-border px-5 py-3.5 text-left sm:px-6"

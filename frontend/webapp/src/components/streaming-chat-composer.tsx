@@ -49,6 +49,8 @@ export type StreamingChatComposerProps = {
   inputRef?: Ref<HTMLTextAreaElement | null>;
   /** `card` = tall field + actions below. `pill` = one-row field + mic + send. */
   variant?: "card" | "pill";
+  /** Hide the mic (guest create flows: dictation is a model call). */
+  hideMic?: boolean;
 };
 
 function StreamingText({
@@ -97,6 +99,7 @@ export function StreamingChatComposer({
   containerRef,
   inputRef,
   variant = "card",
+  hideMic = false,
 }: StreamingChatComposerProps) {
   const pill = variant === "pill";
   const dict = useStoryChatDictation();
@@ -228,6 +231,7 @@ export function StreamingChatComposer({
                 placeholder={placeholder}
                 className="max-h-[72px] min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted"
               />
+              {hideMic ? null : (
               <button
                 type="button"
                 aria-label="Dictate"
@@ -237,6 +241,7 @@ export function StreamingChatComposer({
               >
                 <Mic className="h-5 w-5" />
               </button>
+              )}
               <button
                 type="button"
                 aria-label="Send"
@@ -300,6 +305,7 @@ export function StreamingChatComposer({
               </div>
             ) : null}
             <div className="ml-auto flex items-center gap-1.5">
+              {hideMic ? null : (
               <button
                 type="button"
                 aria-label="Dictate"
@@ -309,6 +315,7 @@ export function StreamingChatComposer({
               >
                 <Mic className="h-5 w-5" />
               </button>
+              )}
               <button
                 type="button"
                 aria-label="Send"

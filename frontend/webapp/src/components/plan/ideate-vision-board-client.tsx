@@ -1,3 +1,10 @@
+import {
+  guestBlocks, // "picture" gate moved to the final Create image tap (consciously-guest-create-flows); "generic" stays
+  clearGuestCreateDraftSoon,
+  guestCreateFinal,
+  isSharedGuestSession,
+  peekGuestCreateDraftFor,
+} from "@/lib/shared-guest";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -1179,11 +1186,74 @@ export function IdeateVisionBoardClient() {
     [persistBoard, refresh, signedIn],
   );
 
+  /** Guest: "Add a photo of you" sheet (uploads are writes). True = handled. */
+  const guestAddPhotoSheet = () =>
+    guestCreateFinal("add_photo", {
+      flow: "add_photo",
+      resumePath: "/manifest/vision-board?create=1",
+      payload: {
+        prompt: scenePrompt.trim(),
+        areaTitle: lifeAreas.find((area) => area.id === createAreaId)?.title ?? null,
+      },
+    });
+
+  // After sign-up from "Create your own picture" / "Add a photo of you": the
+  // Create image screen with the description and life area filled in.
+  const guestDraftAppliedRef = useRef(false);
+  const guestDraftAreaRef = useRef("");
+  const guestDraftStopRef = useRef<(() => void) | null>(null);
+  // Bounced away (e.g. onboarding gate) before it stuck? Keep the draft.
+  useEffect(() => () => guestDraftStopRef.current?.(), []);
+  useEffect(() => {
+    if (!guestDraftAppliedRef.current) {
+      const draft = peekGuestCreateDraftFor(["picture", "add_photo"]);
+      if (!draft) return;
+      guestDraftAppliedRef.current = true;
+      const prompt =
+        typeof draft.payload.prompt === "string" ? draft.payload.prompt : "";
+      guestDraftAreaRef.current =
+        typeof draft.payload.areaTitle === "string"
+          ? draft.payload.areaTitle.trim().toLowerCase()
+          : "";
+      if (prompt) setScenePrompt(prompt);
+      setView({ kind: "create" });
+      guestDraftStopRef.current = clearGuestCreateDraftSoon([
+        "picture",
+        "add_photo",
+      ]);
+    }
+    // Life areas load after mount — match the draft's area by title when they do.
+    if (guestDraftAreaRef.current) {
+      const match = lifeAreas.find(
+        (area) => area.title.trim().toLowerCase() === guestDraftAreaRef.current,
+      );
+      if (match) {
+        setCreateAreaId(match.id);
+        guestDraftAreaRef.current = "";
+      }
+    }
+  }, [lifeAreas]);
+
   const onGenerate = useCallback(async (
     areaId?: string | null,
     promptOverride?: string,
   ) => {
     setError(null);
+    // Shared guest: Create image is the final tap — sheet, never a model call.
+    // Description + life area stay on screen (and go in the sign-up draft).
+    if (isSharedGuestSession()) {
+      const guestArea = areaId === undefined ? createAreaId : areaId;
+      guestCreateFinal("create_picture", {
+        flow: "picture",
+        resumePath: "/manifest/vision-board?create=1",
+        payload: {
+          prompt: (promptOverride ?? scenePrompt).trim(),
+          areaTitle:
+            lifeAreas.find((area) => area.id === guestArea)?.title ?? null,
+        },
+      });
+      return;
+    }
     if (!getMedimadeApiBase()) {
       setError("API URL is not configured.");
       return;
@@ -2409,6 +2479,7 @@ export function IdeateVisionBoardClient() {
             void persistBoard({ ...store, v: 2, howYouLook: next });
           }}
           onPick={(slot) => {
+            if (guestAddPhotoSheet()) return;
             photoSlotRef.current = slot;
             fileInputRef.current?.click();
           }}
@@ -2433,7 +2504,10 @@ export function IdeateVisionBoardClient() {
             setError(null);
             setScenePrompt(value);
           }}
-          onCreate={() => void onGenerate(createAreaId)}
+          onCreate={() => {
+            // Was: if (guestBlocks("picture")) return;  (onGenerate opens the sheet for guests)
+            void onGenerate(createAreaId);
+          }}
           busy={busy === "gen"}
           error={error}
           allowance={pictureAllowance}
@@ -2465,7 +2539,11 @@ export function IdeateVisionBoardClient() {
               getMedimadeSessionEmail(),
             ).charAt(0) || "Y"
           }
-          onAddPhoto={() => setView({ kind: "photos", next: "create" })}
+          onAddPhoto={() => {
+            // Shared guest: uploading a photo is a write — sheet, stay here.
+            if (guestAddPhotoSheet()) return;
+            setView({ kind: "photos", next: "create" });
+          }}
         />
       ) : null}
       {view.kind === "upload" ? (
@@ -2602,8 +2680,12 @@ export function IdeateVisionBoardClient() {
         error={error}
         scenePrompt={scenePrompt}
         onScenePrompt={setScenePrompt}
-        onGenerate={(areaId) => void onGenerate(areaId)}
+        onGenerate={(areaId) => {
+          // Was: if (guestBlocks("picture")) return;  (onGenerate opens the sheet for guests)
+          void onGenerate(areaId);
+        }}
         onUploadClick={() => {
+          if (guestBlocks("generic")) return;
           setUploadAreaId(null);
           setPendingUploadFiles([]);
           boardFileInputRef.current?.click();
@@ -2627,17 +2709,23 @@ export function IdeateVisionBoardClient() {
         extraRefs={extraRefs}
         extraPreviewUrls={extraPreviewUrls}
         onPickSelf={() => {
+          if (guestAddPhotoSheet()) return;
           photoSlotRef.current = 0;
           fileInputRef.current?.click();
         }}
         onClearSelf={() => void clearReference()}
-        onPickExtra={() => extraFileInputRef.current?.click()}
+        onPickExtra={() => {
+          if (guestAddPhotoSheet()) return;
+          extraFileInputRef.current?.click();
+        }}
         onClearExtra={(id) => void clearExtraReference(id)}
         onExtraDescription={(id, value) => void updateExtraDescription(id, value)}
         selfFileName={selfRef?.fileName ?? null}
         onEditPhotos={() => setView({ kind: "photos", next: "board" })}
         onOpenCreate={() => {
-          if (!hasReference) {
+          // Was: if (guestBlocks("picture")) return;  (guests may open Create image)
+          // Guests never have Photos of you — skip that step, Create image shows "Add photo".
+          if (!hasReference && !isSharedGuestSession()) {
             setView({ kind: "photos", next: "create" });
             return;
           }

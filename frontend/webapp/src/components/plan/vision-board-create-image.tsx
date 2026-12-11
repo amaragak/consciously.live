@@ -4,6 +4,7 @@
  * (consciously-vision-board-create-from-life-area).
  */
 
+// import { guestBlocks } from "@/lib/shared-guest"; // moved to the parent final tap (consciously-guest-create-flows)
 import { Loader2, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -280,6 +281,7 @@ export function VisionBoardCreateImage({
           type="button"
           disabled={!canCreate}
           onClick={() => {
+            // Was: if (guestBlocks("picture")) return;  (parent opens the sheet for guests)
             if (!requireOnline("create an image")) return;
             onCreate();
           }}

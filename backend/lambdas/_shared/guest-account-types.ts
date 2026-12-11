@@ -6,6 +6,14 @@ export const GUEST_EMAIL_DOMAIN = "consciously.live";
 export const GUEST_EMAIL_LOCAL_PRIMARY = "guest";
 export const DEFAULT_GUEST_AI_SPEND_LIMIT_USD = 5;
 
+/**
+ * Admin-only editable twin of guest@ (consciously-guest-source-mirror).
+ * NOT a guest session: it must stay writable, so it is deliberately excluded
+ * from isGuestEmail / isTestDemoEmail. Every write on it is mirrored to guest@.
+ */
+export const GUEST_SOURCE_EMAIL_LOCAL = "guest-source";
+export const GUEST_SOURCE_EMAIL = `${GUEST_SOURCE_EMAIL_LOCAL}@${GUEST_EMAIL_DOMAIN}`;
+
 /** Always-empty test account — wipe on every sign-in/out (never Sam-seeded). */
 export const ALWAYS_NEW_EMAIL = `new@${GUEST_EMAIL_DOMAIN}`;
 export const DEFAULT_ALWAYS_NEW_AI_SPEND_LIMIT_USD = 5;
@@ -122,6 +130,15 @@ export function parseGuestIndexFromEmail(email: string): number | null {
 
 export function guestLabelForIndex(index: number): string {
   return `Guest ${String(index).padStart(2, "0")}`;
+}
+
+/** Public read-only demo guest the source account mirrors into (guest@). */
+export const GUEST_PUBLIC_EMAIL = guestEmailForIndex(1);
+
+/** True only for guest-source@ (never part of isGuestEmail). */
+export function isGuestSourceEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === GUEST_SOURCE_EMAIL;
 }
 
 export function isGuestEmail(email: string | null | undefined): boolean {

@@ -18,9 +18,11 @@ import {
   CLAUDE_HAIKU_45_MODEL_ID,
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { PREPROMPT_ID } from "./_shared/preprompts/preprompt-registry";
 import { loadLivePrepromptTexts } from "./_shared/preprompts/preprompt-store";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 /** Conversational tone + Heal intention (intention before feature-specific rules). */
 async function loadHealChatPreprompts(): Promise<{
@@ -564,14 +566,15 @@ function typeGuidance(type: string): string {
   return "";
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
   if (method === "OPTIONS") return options();
   if (method !== "POST") return json(405, { error: "Method not allowed" });
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
 
   let bodyRaw = event.body ?? "";
@@ -1528,3 +1531,8 @@ export async function handler(
     return json(502, { error: message });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "heal-ai",
+});

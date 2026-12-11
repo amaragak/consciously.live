@@ -9,7 +9,9 @@ import {
   GetCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { jsonAuth, optionsAuth, requireUserJson } from "./_shared/consciously-auth-http";
+// import { jsonAuth, optionsAuth, requireUserJson } from "./_shared/consciously-auth-http";
+import { jsonAuth, optionsAuth } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { signConsciouslyJwt } from "./_shared/consciously-jwt";
 import {
   buildSetCookie,
@@ -61,7 +63,7 @@ export async function handler(
     return json(event, 500, { error: "USERS_TABLE_NAME is not configured" });
   }
 
-  const u = await requireUserJson(event);
+  const u = await requireWritableUserJson(event);
   if (!("sub" in u)) return u;
   const auth = u;
   const email = auth.email?.trim().toLowerCase();

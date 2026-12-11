@@ -297,7 +297,10 @@ export function getMedimadeSessionUserId(): string | null {
 }
 
 /** Shared Continue-as-guest account (JWT session + cloud stores). */
+/* Was: personal mailbox used as the shared guest before consciously-guest-account-v4.
 export const MEDIMADE_GUEST_ACCOUNT_EMAIL = "alexmaragakis@hotmail.co.uk";
+*/
+export const MEDIMADE_GUEST_ACCOUNT_EMAIL = "guest@consciously.live";
 
 /** Password demo guests: guest@ / guest02@consciously.live (Sam persona). */
 export function isDemoGuestAccountEmail(email: string | null | undefined): boolean {

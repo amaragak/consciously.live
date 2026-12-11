@@ -24,6 +24,7 @@ import {
   type JournalEntry,
   type JournalStoreV2,
 } from "@/lib/journal-storage";
+import { isSharedGuestSession } from "@/lib/shared-guest";
 
 export type JournalCloudSaveStatus =
   | "idle"
@@ -471,6 +472,11 @@ function markOutboxIdleAfterSkip(): void {
 }
 
 async function flushOutbox(store: JournalStoreV2): Promise<void> {
+  // Shared guest: journal edits stay on this device — no PUT, drop the outbox.
+  if (isSharedGuestSession()) {
+    markOutboxIdleAfterSkip();
+    return;
+  }
   const box = readOutbox();
   if (box.upsertIds.length === 0 && box.deleteIds.length === 0) {
     // Still push if we have never synced meaningful cloud content? Only when dirty.

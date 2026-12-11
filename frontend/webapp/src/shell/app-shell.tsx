@@ -9,13 +9,37 @@ import { useScrollToTopOnNavigate } from "@/hooks/use-scroll-to-top-on-navigate"
 import {
   bootMedimadeAuthGate,
   ensureMedimadeSession,
+  getMedimadeSessionEmail,
   getMedimadeSessionJwt,
+  isDemoGuestAccountEmail,
   isMedimadeAccessJwtUsable,
   isMedimadeSessionActive,
 } from "@/lib/auth-session";
+import { loginAsMedimadeGuest } from "@/lib/medimade-api";
+import { installGuestSessionWatcher } from "@/lib/shared-guest";
 import { markNativeAppReady } from "@/lib/native/native-bridge";
 import { MvpFlagsProvider } from "@/lib/mvp-flags";
 import { LoggedOutShell } from "./logged-out-shell";
+
+/** One automatic guest sign-in per page load — never loop on failure. */
+let autoGuestAttempted = false;
+
+/**
+ * Logged-out visitors land in the shared guest account. A remembered real
+ * (non-guest) email means someone's session lapsed — show Log in for them.
+ */
+async function tryAutoGuestSession(): Promise<boolean> {
+  if (autoGuestAttempted) return false;
+  autoGuestAttempted = true;
+  const remembered = getMedimadeSessionEmail();
+  if (remembered && !isDemoGuestAccountEmail(remembered)) return false;
+  try {
+    await loginAsMedimadeGuest();
+    return isMedimadeAccessJwtUsable(getMedimadeSessionJwt());
+  } catch {
+    return false;
+  }
+}
 
 function settleFromStickySession(): "in" | "out" {
   if (isMedimadeAccessJwtUsable(getMedimadeSessionJwt())) return "in";
@@ -33,9 +57,13 @@ function settleFromStickySession(): "in" | "out" {
  */
 export function AppShell() {
   const location = useLocation();
-  const [authState, setAuthState] = useState<"pending" | "in" | "out">(() =>
-    bootMedimadeAuthGate(),
-  );
+  const [authState, setAuthState] = useState<"pending" | "in" | "out">(() => {
+    const boot = bootMedimadeAuthGate();
+    // Signed out opens the guest account — don't flash Log in first.
+    if (boot === "out" && !autoGuestAttempted) return "pending";
+    return boot;
+  });
+  /* Was: useState(() => bootMedimadeAuthGate()) */
   /** Native sign-in still has a step to show after the session exists. */
   const [nativeAuthHold, setNativeAuthHold] = useState(false);
   /* Nested pages open at the top; tab overviews keep restore. */
@@ -44,6 +72,11 @@ export function AppShell() {
   useEffect(() => {
     if (authState === "in") markNativeAppReady({ signedIn: true });
   }, [authState]);
+
+  useEffect(() => {
+    // Carries guest drafts into a real account after sign-up.
+    installGuestSessionWatcher();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +89,15 @@ export function AppShell() {
     void (async () => {
       try {
         const valid = await ensureMedimadeSession();
-        settle(valid ? "in" : "out");
+        if (valid) {
+          settle("in");
+        } else {
+          // Signed out: open the shared guest account instead of Log in.
+          // Failure falls back to LoggedOutShell (explicit /login still works).
+          const guest = await tryAutoGuestSession();
+          settle(guest ? "in" : "out");
+        }
+        /* Was: settle(valid ? "in" : "out"); */
       } catch {
         settle(settleFromStickySession());
       } finally {

@@ -8,7 +8,9 @@ import type {
 } from "aws-lambda";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { randomUUID } from "crypto";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const s3 = new S3Client({});
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -50,14 +52,15 @@ function extFromMime(mime: string): string {
   return "jpg";
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
   if (method === "OPTIONS") return options();
   if (method !== "POST") return json(405, { error: "Method not allowed" });
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const userId = (auth as { sub: string }).sub;
 
@@ -132,3 +135,8 @@ export async function handler(
   const url = `https://${cfDomain}/${key}`;
   return json(200, { key, url, mimeType, byteLength: buf.length });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "vision-media",
+});

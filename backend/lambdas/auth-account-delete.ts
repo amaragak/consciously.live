@@ -25,7 +25,9 @@ import {
   CognitoIdentityProviderClient,
   ListUsersCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
-import { optionsAuth, requireUserJson } from "./_shared/consciously-auth-http";
+// import { optionsAuth, requireUserJson } from "./_shared/consciously-auth-http";
+import { optionsAuth } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import {
   corsHeadersForEvent,
   sessionClearCookieHeaders,
@@ -161,7 +163,7 @@ export async function handler(
   if (method === "OPTIONS") return optionsAuth(event);
   if (method !== "POST") return json(event, 405, { error: "Method not allowed" });
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if (!("sub" in auth)) return auth;
   const userId = auth.sub;
   const email = auth.email?.trim().toLowerCase();

@@ -2,6 +2,7 @@
  * Shared send / session-open logic for full Chat + floating mini-chat.
  */
 
+import { guestBlocks, isSharedGuestSession } from "@/lib/shared-guest";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { streamAssistantChat, generateAssistantChatTitle, isProvisionalAssistantChatTitle } from "@/lib/assistant-chat-api";
 import { executeAssistantActions, formatActionResultsForApiThread } from "@/lib/assistant-chat-actions";
@@ -283,6 +284,8 @@ export function useAssistantChatThread(opts: {
 
   const runSessionOpen = useCallback(
     async (thread: AssistantChatThread) => {
+      // Shared guest: no model call on its own — the guest sheet only opens on a tap.
+      if (isSharedGuestSession()) return;
       const cue = openingCueForMode(thread.mode);
       if (!cue) return;
 
@@ -751,6 +754,8 @@ export function useAssistantChatThread(opts: {
   const send = useCallback(async (overrideText?: string) => {
     const trimmed = (overrideText ?? inputDraftRef.current ?? input).trim();
     if (!trimmed || busyRef.current || opening) return;
+    // Shared guest: chat is an AI call — open the sign-up sheet instead.
+    if (guestBlocks("chat")) return;
 
     let id = activeIdRef.current;
     let createdAt = threadMetaRef.current?.createdAt;

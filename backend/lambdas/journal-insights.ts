@@ -20,6 +20,9 @@ import {
 } from "./_shared/anthropic-pricing";
 import { recordClaudeUsage } from "./_shared/ai-usage";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 
@@ -180,7 +183,8 @@ function options(): APIGatewayProxyStructuredResultV2 {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type,Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -1081,7 +1085,8 @@ function buildResponse(ownerId: string, meta: InsightsMetaRow, topics: Record<To
   };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -1093,7 +1098,12 @@ export async function handler(
     return json(500, { error: "Journal tables are not configured" });
   }
 
-  const auth = await requireUserJson(event);
+  // GET stays readable for shared guests; writes / AI are blocked.
+  // const auth = await requireUserJson(event);
+  const auth =
+    method === "GET"
+      ? await requireUserJson(event)
+      : await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const ownerId = (auth as { sub: string }).sub;
 
@@ -1260,3 +1270,13 @@ export async function handler(
   }
 }
 
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "journal-insights",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "journal-insights",
+  }),
+  { surface: "journal-insights" },
+);

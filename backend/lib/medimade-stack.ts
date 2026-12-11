@@ -353,12 +353,15 @@ export class MedimadeStack extends cdk.Stack {
       environment: {
         USERS_TABLE_NAME: usersTable.tableName,
         REFRESH_TABLE_NAME: refreshTable.tableName,
+        // Guest-login rate limit (token-keyed table).
+        MAGIC_LINK_TABLE_NAME: magicLinkTable.tableName,
         AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
         AUTH_WEBAPP_ORIGIN: authWebappOrigin,
       },
     });
     usersTable.grantReadWriteData(authGuest);
     refreshTable.grantReadWriteData(authGuest);
+    magicLinkTable.grantReadWriteData(authGuest);
     authJwtSecret.grantRead(authGuest);
 
     const authRefresh = new lambda_nodejs.NodejsFunction(this, "AuthRefreshFunction", {

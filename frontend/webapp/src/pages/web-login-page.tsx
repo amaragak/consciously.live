@@ -494,6 +494,30 @@ function LoginInner() {
     navigate(path.startsWith("/") ? path : `/${path}`, { replace: true });
   }
 
+  /** "Continue as guest" — shared read-only guest account, then Home. */
+  async function continueAsGuest() {
+    setError(null);
+    setBusy(true);
+    try {
+      await loginAsMedimadeGuest();
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Guest login failed");
+      setBusy(false);
+    }
+  }
+
+  const guestLink = (
+    <button
+      type="button"
+      disabled={anyBusy}
+      onClick={() => void continueAsGuest()}
+      className="mt-4 min-h-11 w-full cursor-pointer text-center text-sm font-medium text-accent-link underline-offset-2 hover:underline disabled:no-underline disabled:opacity-50"
+    >
+      Continue as guest
+    </button>
+  );
+
   async function onMagicLink(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -964,9 +988,12 @@ function LoginInner() {
                           passkeyActions
                         ) : nativeLayout && authMode === "continue" ? (
                           <>
+                            {guestLink}
                             <NativeTermsLine />
                             <WhatsInside />
                           </>
+                        ) : authMode === "continue" ? (
+                          guestLink
                         ) : undefined
                       }
                       providerButton={(provider) =>

@@ -4,13 +4,15 @@ import type {
 } from "aws-lambda";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { updateMeditationRowFirstMatchingPartition } from "./_shared/meditation-library-update";
 import {
   LEGACY_MEDITATION_PARTITION_PK,
   meditationGlobalUserPk,
   meditationUserPk,
 } from "./_shared/meditation-user-pk";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -25,14 +27,15 @@ function json(
   };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   if (event.requestContext.http.method !== "PATCH") {
     return json(405, { error: "Method not allowed" });
   }
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const sub = (auth as { sub: string }).sub;
   const partitionKeys = [
@@ -88,3 +91,7 @@ export async function handler(
   return json(200, { ok: true, favourite: favouriteValue });
 }
 
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "meditation-favourite",
+});

@@ -9,6 +9,7 @@ import { AppOfflineBar } from "@/components/app-offline-bar";
 import { AppOfflineRouteGuard } from "@/components/app-offline-route-guard";
 import { AppPrimaryTabsProvider } from "@/components/app-primary-tabs";
 import { AppToastHost } from "@/components/app-toast";
+import { GuestUpgradeSheetHost } from "@/components/guest-upgrade-sheet";
 import { AssistantChatFab } from "@/components/assistant-chat-fab";
 import { MainShell } from "@/components/main-shell";
 import {
@@ -132,6 +133,8 @@ export function AppChrome({ children }: Props) {
           <AssistantChatFab />
         </div>
         <AppToastHost />
+        {/* Shared guest: sign-up sheet any control can open (consciously-guest-account-v4). */}
+        <GuestUpgradeSheetHost />
       </div>
     </AppPrimaryTabsProvider>
   );

@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useIdeateCloud } from "@/components/plan/ideate-cloud-provider";
 import { wasIdeateStorePulledThisSession } from "@/lib/ideate-cloud";
+import { useSharedGuestSession } from "@/lib/shared-guest";
 import {
   ensureAccountOnboarding,
   settleAutomaticOnboarding,
@@ -27,8 +28,14 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     "loading" | "full" | "sheet" | "none"
   >("loading");
   const loggedRef = useRef(false);
+  /** Shared guests explore a filled account — they skip onboarding entirely. */
+  const sharedGuest = useSharedGuestSession();
 
   useEffect(() => {
+    if (sharedGuest) {
+      setDecision("none");
+      return;
+    }
     let alive = true;
     void ensureAccountOnboarding().then(() => {
       if (!alive) return;
@@ -42,13 +49,16 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [signedIn, ready, revision, location.pathname]);
+  }, [signedIn, ready, revision, location.pathname, sharedGuest]);
 
   useEffect(() => {
+    if (sharedGuest) return;
     const sync = () => setDecision(settleAutomaticOnboarding({ signedIn }));
     window.addEventListener(ONBOARDING_CHANGED, sync);
     return () => window.removeEventListener(ONBOARDING_CHANGED, sync);
-  }, [signedIn]);
+  }, [signedIn, sharedGuest]);
+
+  if (sharedGuest) return <>{children}</>;
 
   const path = location.pathname.split("?")[0] ?? location.pathname;
   const onOnboarding =

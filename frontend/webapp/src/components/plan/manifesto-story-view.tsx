@@ -1,3 +1,14 @@
+// import { guestBlocks } from "@/lib/shared-guest"; // story gates now open the create_story sheet (consciously-guest-create-flows)
+import {
+  clearGuestCreateDraftSoon,
+  isSharedGuestSession,
+  peekGuestCreateDraftFor,
+} from "@/lib/shared-guest";
+import {
+  applyGuestStoryDraftInputs,
+  guestStoryFinal,
+  type GuestStoryDraftInput,
+} from "@/lib/guest-story-draft";
 import * as Switch from "@radix-ui/react-switch";
 import {
   ArrowRight,
@@ -9,6 +20,7 @@ import {
   Loader2,
   Mic,
   MoreHorizontal,
+  Play,
   Plus,
   Sparkles,
   Trash2,
@@ -54,6 +66,8 @@ import {
   emptyStoryChatIntake,
   listeningFillPercent,
   listeningMinutes,
+  beginGuestStoryEditSession,
+  endGuestStoryEditSession,
   loadManifestoStoryStore,
   patchVersionSectionText,
   saveManifestoStoryStore,
@@ -64,11 +78,53 @@ import {
   storyNarrationDrift,
   storySectionKey,
   versionSections,
+  hashStorySectionText,
+  isStoryTopicId,
   type ManifestoStoryStoreV1,
   type StoryChatMessageV1,
   type StoryInputBlock,
+  type StoryNarrationVoice,
+  type StoryTopicId,
+  type StoryTopicNoteSource,
+  type StoryTopicNoteV1,
+  type StoryVersion,
   type StoryVersionSection,
 } from "@/lib/manifesto-story";
+import {
+  STORY_TOPICS,
+  looksLikePreparedNarration,
+  markTopicNotesProcessed,
+  narrationRewritesFor,
+  newStoryLines,
+  newTopicNoteId,
+  noteTextForNarration,
+  notesFromTopicAssignments,
+  planTopicPrepare,
+  saveAcceptedLineRewrites,
+  staleStoryTopicIds,
+  storyTopicLabel,
+  topicWordCount,
+  topicsCoveredCount,
+} from "@/lib/story-topics";
+import {
+  fileStoryBlocksIntoTopics,
+  prepareStoryTopicSection,
+} from "@/lib/story-topics-llm";
+import { storyChatQuestionById } from "@/lib/manifesto-story-chat-questions";
+import { setAppMobileSubpage } from "@/lib/app-mobile-subpage";
+import { listLibraryMeditations } from "@/lib/medimade-api";
+import { useLibraryPlayer } from "@/components/library-player-provider";
+import { StoryInputByTopicCard } from "@/components/plan/manifesto-story-input-by-topic";
+import { StoryTopicPage } from "@/components/plan/manifesto-story-topic-page";
+import {
+  StoryNarrationByTopicCard,
+  StoryPrepareAgainHint,
+} from "@/components/plan/manifesto-story-narration-by-topic";
+import {
+  ManifestoStoryPrepareSheet,
+  StoryNarrationVoiceSheet,
+  type StoryPrepareRequest,
+} from "@/components/plan/manifesto-story-prepare-sheet";
 import {
   renamePriorStoryAudioInLibrary,
   storyExistsForStartAgain,
@@ -471,7 +527,8 @@ function ListeningMeter({
         <span
           className={`text-foreground/80 ${compact ? "text-xs" : "text-[13px]"}`}
         >
-          of listening · {words.toLocaleString()} words
+          {/* Was: of listening · {words.toLocaleString()} words (by-topic pack drops the word count) */}
+          of listening
         </span>
         <span className="ml-auto text-xs text-muted">
           Goal {STORY_LISTEN_GOAL_MIN} min
@@ -613,7 +670,13 @@ function PageHeader({
   );
 }
 
-function StoryOverflowMenu({ onStartAgain }: { onStartAgain: () => void }) {
+function StoryOverflowMenu({
+  onStartAgain,
+  onNarrationVoice,
+}: {
+  onStartAgain?: () => void;
+  onNarrationVoice?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   return (
@@ -634,17 +697,32 @@ function StoryOverflowMenu({ onStartAgain }: { onStartAgain: () => void }) {
         title="Your story"
         anchorRef={btnRef}
       >
-        <button
-          type="button"
-          role="menuitem"
-          className="flex w-full min-h-12 cursor-pointer items-center gap-2.5 px-4 py-3 text-left text-[15px] text-foreground hover:bg-background sm:min-h-0 sm:px-3 sm:py-2 sm:text-sm"
-          onClick={() => {
-            setOpen(false);
-            onStartAgain();
-          }}
-        >
-          Start again
-        </button>
+        {onNarrationVoice ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full min-h-12 cursor-pointer items-center gap-2.5 px-4 py-3 text-left text-[15px] text-foreground hover:bg-background sm:min-h-0 sm:px-3 sm:py-2 sm:text-sm"
+            onClick={() => {
+              setOpen(false);
+              onNarrationVoice();
+            }}
+          >
+            Narration voice
+          </button>
+        ) : null}
+        {onStartAgain ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full min-h-12 cursor-pointer items-center gap-2.5 px-4 py-3 text-left text-[15px] text-foreground hover:bg-background sm:min-h-0 sm:px-3 sm:py-2 sm:text-sm"
+            onClick={() => {
+              setOpen(false);
+              onStartAgain();
+            }}
+          >
+            Start again
+          </button>
+        ) : null}
       </CardActionsMenuSurface>
     </div>
   );
@@ -707,6 +785,7 @@ function FloatingEditorTools({
   recording,
   busy,
   onTalk,
+  hideTalk = false,
 }: {
   wide: boolean;
   anchorRef: RefObject<HTMLElement | null>;
@@ -717,6 +796,8 @@ function FloatingEditorTools({
   recording: boolean;
   busy: boolean;
   onTalk: () => void;
+  /** Guest: dictation is a model call — hidden. */
+  hideTalk?: boolean;
 }) {
   const [rightPx, setRightPx] = useState(24);
   const [bottomPx, setBottomPx] = useState(wide ? 24 : 16);
@@ -815,6 +896,7 @@ function FloatingEditorTools({
         />
         {raising ? "Reading…" : "Raise the ceiling"}
       </button>
+      {hideTalk ? null : (
       <button
         type="button"
         onClick={onTalk}
@@ -831,6 +913,7 @@ function FloatingEditorTools({
           aria-hidden
         />
       </button>
+      )}
     </div>,
     document.body,
   );
@@ -2543,6 +2626,28 @@ export function ManifestoStoryView() {
   const startAgainBusyRef = useRef(false);
   const sectionEls = useRef(new Map<string, HTMLElement>());
 
+  /* ----- by topic (consciously-story-by-topic) */
+  const [openTopic, setOpenTopic] = useState<StoryTopicId | null>(null);
+  /** Story chat opened from Add / Add more / Add to your story. */
+  const [addChat, setAddChat] = useState<{ topicId: StoryTopicId | null } | null>(
+    null,
+  );
+  const [prepareOpen, setPrepareOpen] = useState(false);
+  const [prepareLines, setPrepareLines] = useState<ReturnType<typeof newStoryLines>>(
+    [],
+  );
+  const [prepareError, setPrepareError] = useState<string | null>(null);
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
+  const filingRef = useRef(new Set<Promise<void>>());
+  const narrateRailRef = useRef<HTMLDivElement | null>(null);
+  const { playItem, playingS3Key, seekTo } = useLibraryPlayer();
+  const pendingSeekRef = useRef<{
+    s3Key: string;
+    version: StoryVersion;
+    promptId: string | null;
+    item: Awaited<ReturnType<typeof listLibraryMeditations>>[number];
+  } | null>(null);
+
   /* ----- store + autosave */
 
   const update = useCallback(
@@ -2583,6 +2688,52 @@ export function ManifestoStoryView() {
     },
     [],
   );
+
+  // Shared guest: edits stay on screen only. Remember the story as opened and
+  // put it back when this screen closes (consciously-guest-create-flows).
+  // Declared after the autosave cleanup above so it runs last on unmount.
+  const guestEditInitRef = useRef(false);
+  if (!guestEditInitRef.current) {
+    guestEditInitRef.current = true;
+    beginGuestStoryEditSession();
+  }
+  useEffect(() => () => endGuestStoryEditSession(), []);
+
+  // After sign-up from "Make your own story": the guest's answers / text arrive
+  // as Input in the new account's story (nothing is prepared automatically).
+  const guestStoryAppliedRef = useRef(false);
+  const guestStoryStopRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => guestStoryStopRef.current?.(), []);
+  useEffect(() => {
+    if (!cloudReady || guestStoryAppliedRef.current) return;
+    if (isSharedGuestSession()) return;
+    const draft = peekGuestCreateDraftFor(["story"]);
+    if (!draft) return;
+    guestStoryAppliedRef.current = true;
+    const inputs = Array.isArray(draft.payload.inputs)
+      ? (draft.payload.inputs as GuestStoryDraftInput[])
+      : [];
+    if (inputs.length > 0) {
+      update((s) => applyGuestStoryDraftInputs(s, inputs));
+      dirtyRef.current = true;
+      // Input is read by topic: file the carried-over words too.
+      void fileBlocksIntoTopicNotes({
+        blocks: inputs.map((i) => ({
+          id: i.id,
+          text: i.text,
+          createdAt: i.createdAt || new Date().toISOString(),
+          fromMessageId: i.id,
+        })),
+        hintTopicId: null,
+        source: "typed",
+      }).then((notes) => {
+        if (notes.length > 0) {
+          update((s) => ({ ...s, topicNotes: [...s.topicNotes, ...notes] }));
+        }
+      });
+    }
+    guestStoryStopRef.current = clearGuestCreateDraftSoon(["story"]);
+  }, [cloudReady, update]);
 
   // A brand-new, truly empty draft opens with the "Start here" label.
   useEffect(() => {
@@ -2636,10 +2787,19 @@ export function ManifestoStoryView() {
     [store.draft, activeVersion],
   );
   const inputBlocks = storyInputBlocks(store);
-  const inputWords = countWords(inputBlocks.map((b) => b.text).join(" "));
-  const hasInput = inputBlocks.some((b) => b.text.trim().length > 0);
+  // Input is the topic notes (user's own words, by topic). Was:
+  // const inputWords = countWords(inputBlocks.map((b) => b.text).join(" "));
+  // const hasInput = inputBlocks.some((b) => b.text.trim().length > 0);
+  const inputWords = topicWordCount(store.topicNotes);
+  const hasInput = store.topicNotes.some((n) => n.text.trim().length > 0);
+  const topicsCovered = topicsCoveredCount(store.topicNotes);
+  const staleTopicIds = useMemo(
+    () => staleStoryTopicIds(store, activeVersion),
+    [store, activeVersion],
+  );
   /** Input changed since the active narration was prepared. */
-  const inputStale = storyInputChangedSincePrepared(store, activeVersion);
+  // Was: const inputStale = storyInputChangedSincePrepared(store, activeVersion);
+  const inputStale = staleTopicIds.length > 0;
   const narrationEditedByHand = activeVersion
     ? versionSections(activeVersion).some((sec) => sec.editedByUser)
     : false;
@@ -3117,6 +3277,8 @@ export function ManifestoStoryView() {
 
   const runRaise = async () => {
     if (raising || empty) return;
+    // Was: if (guestBlocks("story")) return;
+    if (guestStoryFinal(storeRef.current)) return;
     setRaising(true);
     setRaiseError(null);
     setPromptsSheet(false);
@@ -3534,6 +3696,7 @@ export function ManifestoStoryView() {
 
   const runPrepareOrUpdate = async (onlyKeys?: readonly string[]) => {
     if (composing || prepareGate) return;
+    if (guestStoryFinal(storeRef.current)) return;
     const isUpdate = Boolean(activeVersion) && hasVersions;
     // No drift → still allow a full re-check (e.g. kept negatives must re-flag).
     const allKeys = drift.draftSections.map((s) => s.promptId ?? "opening");
@@ -3663,9 +3826,412 @@ export function ManifestoStoryView() {
     });
   };
 
+  /* ----- by topic: filing, migration, prepare (consciously-story-by-topic) */
+
+  /** Core topic of the question being asked (deeper prompts → their core). */
+  const coreTopicOf = (questionId: string | null | undefined): StoryTopicId | null => {
+    if (!questionId) return null;
+    if (isStoryTopicId(questionId)) return questionId;
+    const parent = storyChatQuestionById(questionId)?.parentId;
+    return isStoryTopicId(parent) ? parent : null;
+  };
+
+  /** File blocks of the user's words into topic notes; words never change. */
+  const fileBlocksIntoTopicNotes = async (opts: {
+    blocks: Array<{ id: string; text: string; createdAt: string; fromMessageId?: string }>;
+    hintTopicId: StoryTopicId | null;
+    source: StoryTopicNoteSource;
+  }): Promise<StoryTopicNoteV1[]> => {
+    const blocks = opts.blocks.filter((b) => b.text.trim());
+    if (blocks.length === 0) return [];
+    const fallbackTopic: StoryTopicId = opts.hintTopicId ?? "become";
+    let assigned: Awaited<ReturnType<typeof fileStoryBlocksIntoTopics>> = {};
+    try {
+      assigned = await fileStoryBlocksIntoTopics({
+        blocks: blocks.map((b) => ({ id: b.id, text: b.text })),
+        hintTopicId: opts.hintTopicId,
+      });
+    } catch {
+      /* filed under the hint topic below */
+    }
+    const out: StoryTopicNoteV1[] = [];
+    for (const b of blocks) {
+      const a = assigned[b.id];
+      if (a && a.sentences.length > 0) {
+        out.push(
+          ...notesFromTopicAssignments({
+            sentences: a.sentences,
+            topics: a.topics,
+            fallbackTopic,
+            source: opts.source,
+            createdAt: b.createdAt,
+            ...(b.fromMessageId ? { fromMessageId: b.fromMessageId } : {}),
+          }),
+        );
+      } else {
+        out.push({
+          id: newTopicNoteId(),
+          topicId: fallbackTopic,
+          text: b.text.trim(),
+          source: opts.source,
+          createdAt: b.createdAt,
+          updatedAt: b.createdAt,
+          ...(b.fromMessageId ? { fromMessageId: b.fromMessageId } : {}),
+        });
+      }
+    }
+    return out;
+  };
+
+  const trackFiling = (p: Promise<void>) => {
+    filingRef.current.add(p);
+    void p.finally(() => filingRef.current.delete(p));
+  };
+
+  /** Each chat answer is filed under the right topic(s) as it's sent. */
+  const onChatUserMessage = (msg: StoryChatMessageV1, askingId: string | null) => {
+    const hint = addChat?.topicId ?? coreTopicOf(askingId);
+    trackFiling(
+      fileBlocksIntoTopicNotes({
+        blocks: [{ id: msg.id, text: msg.text, createdAt: msg.createdAt, fromMessageId: msg.id }],
+        hintTopicId: hint,
+        source: "chat",
+      }).then((notes) => {
+        if (notes.length === 0) return;
+        update((s) => ({ ...s, topicNotes: [...s.topicNotes, ...notes] }));
+      }),
+    );
+  };
+
+  // Older Input (chat answers, else a free-text draft) is filed into topics once.
+  const migratingRef = useRef(false);
+  useEffect(() => {
+    if (!cloudReady || migratingRef.current) return;
+    const s = storeRef.current;
+    if (s.topicNotesMigrated || isSharedGuestSession()) return;
+    migratingRef.current = true;
+    const filed = new Set(s.topicNotes.map((n) => n.fromMessageId).filter(Boolean));
+    const userMsgs = (s.chatIntake?.messages ?? []).filter((m) => m.role === "user");
+    let blocks: Array<{ id: string; text: string; createdAt: string; fromMessageId?: string }> = [];
+    let source: StoryTopicNoteSource = "chat";
+    let preparedDraft: string | null = null;
+    if (userMsgs.length > 0) {
+      blocks = userMsgs
+        .filter((m) => m.text.trim() && !filed.has(m.id))
+        .map((m) => ({ id: m.id, text: m.text, createdAt: m.createdAt, fromMessageId: m.id }));
+    } else {
+      const draftText = draftPlainText(s.draft).trim();
+      source = "typed";
+      // Input only ever holds the user's first-person words.
+      if (draftText && looksLikePreparedNarration(draftText, firstName)) {
+        preparedDraft = draftText;
+      } else if (draftText) {
+        blocks = [{ id: "draft", text: draftText, createdAt: s.updatedAt }];
+      }
+    }
+    const legacyBlocks = storyInputBlocks(s);
+    const fingerprints = new Set([
+      storyInputFingerprint(
+        legacyBlocks.map((b) => ({ id: b.id, text: b.text.trim() })).filter((b) => b.text),
+      ),
+      storyInputFingerprint(legacyBlocks.map((b) => ({ id: b.id, text: b.text }))),
+    ]);
+    void (async () => {
+      const notes = await fileBlocksIntoTopicNotes({ blocks, hintTopicId: null, source });
+      update((cur) => {
+        if (cur.topicNotesMigrated) return cur;
+        let next: ManifestoStoryStoreV1 = {
+          ...cur,
+          topicNotes: [...cur.topicNotes, ...notes],
+          topicNotesMigrated: true,
+        };
+        const active =
+          cur.versions.find((v) => v.id === cur.activeVersionId) ?? cur.versions[0] ?? null;
+        // Input the current narration was prepared from counts as processed.
+        if (active?.inputHash && fingerprints.has(active.inputHash) && !preparedDraft) {
+          next = markTopicNotesProcessed(next, new Map(notes.map((n) => [n.id, n.text])));
+        }
+        if (preparedDraft && cur.versions.length === 0) {
+          next = addStoryVersion(next, preparedDraft);
+        }
+        return next;
+      });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per load
+  }, [cloudReady, revision, firstName, update]);
+
+  const openAddChat = (topicId: StoryTopicId | null) => {
+    if (guestStoryFinal(storeRef.current)) return;
+    setAddChat({ topicId });
+  };
+
+  const saveTopicNote = (id: string, text: string) => {
+    if (guestStoryFinal(storeRef.current)) return;
+    const now = new Date().toISOString();
+    update((s) => ({
+      ...s,
+      topicNotes: s.topicNotes.map((n) => {
+        if (n.id !== id) return n;
+        // Edited = new again: checked once more on the next prepare.
+        const { processedHash: _p, lineRewrites: _l, ...rest } = n;
+        return { ...rest, text, updatedAt: now };
+      }),
+    }));
+  };
+
+  const deleteTopicNote = (id: string) => {
+    if (guestStoryFinal(storeRef.current)) return;
+    update((s) => ({ ...s, topicNotes: s.topicNotes.filter((n) => n.id !== id) }));
+  };
+
+  const changeNarrationVoice = (voice: StoryNarrationVoice) => {
+    if (guestStoryFinal(storeRef.current)) return;
+    update((s) => ({ ...s, narrationVoice: voice }));
+  };
+
+  /** "Prepare for narration" / "Prepare again" → the two-step sheet. */
+  const openPrepareSheet = async () => {
+    if (composing) return;
+    if (guestStoryFinal(storeRef.current)) return;
+    if (filingRef.current.size > 0) {
+      await Promise.all([...filingRef.current]).catch(() => undefined);
+    }
+    const s = storeRef.current;
+    if (!s.topicNotes.some((n) => n.text.trim())) {
+      setComposeError("Add something to your story first.");
+      return;
+    }
+    setComposeError(null);
+    setPrepareError(null);
+    setPrepareLines(newStoryLines(s));
+    setPrepareOpen(true);
+  };
+
+  /** Prepare from topic notes: only new lines are checked; unchanged topics are reused. */
+  const runTopicPrepare = async ({ voice, rewrites }: StoryPrepareRequest) => {
+    if (composing) return;
+    if (guestStoryFinal(storeRef.current)) return;
+    const s0 = storeRef.current;
+    const base =
+      s0.versions.find((v) => v.id === s0.activeVersionId) ?? s0.versions[0] ?? null;
+    const plan = planTopicPrepare(s0, base, voice);
+    if (plan.length === 0) {
+      setPrepareError("Add something to your story first.");
+      return;
+    }
+    const covered = new Map(plan.flatMap((r) => r.notes.map((n) => [n.id, n.text] as const)));
+    const baseSections = base ? versionSections(base) : [];
+    const nothingChanged =
+      Boolean(base) &&
+      plan.every((r) => r.mode === "reuse") &&
+      baseSections.length === plan.length;
+    if (nothingChanged) {
+      update((s) => ({
+        ...saveAcceptedLineRewrites(markTopicNotesProcessed(s, covered), rewrites),
+        narrationVoice: voice,
+      }));
+      setPrepareOpen(false);
+      setStoryTab("narration");
+      return;
+    }
+    setComposePhase("preparing");
+    setPrepareError(null);
+    try {
+      const pronouns = await resolveStoryPronouns();
+      const narr = narrationRewritesFor(s0.topicNotes, rewrites);
+      const textOf = (n: StoryTopicNoteV1) => noteTextForNarration(n, narr);
+      let sections: StoryVersionSection[] = await Promise.all(
+        plan.map(async (row): Promise<StoryVersionSection> => {
+          const noteIds = row.notes.map((n) => n.id);
+          const heading = storyTopicLabel(row.topicId);
+          if (row.mode === "reuse" && row.base) {
+            // Audio offsets belong to the old recording.
+            const { startMs: _startMs, ...kept } = row.base;
+            return { ...kept, noteIds };
+          }
+          if (row.mode === "append" && row.base) {
+            const inSection = new Set(row.base.noteIds ?? []);
+            const added = row.notes.filter((n) => !inSection.has(n.id));
+            const extra = await prepareStoryTopicSection({
+              topicId: row.topicId,
+              mode: "append",
+              notes: row.notes.map(textOf),
+              newNotes: added.map(textOf),
+              existingText: row.base.text,
+              voice,
+              firstName,
+              pronouns,
+            });
+            return {
+              promptId: row.topicId,
+              heading,
+              text: `${row.base.text.trim()} ${extra.trim()}`,
+              noteIds,
+              ...(row.base.lifeAreaId !== undefined ? { lifeAreaId: row.base.lifeAreaId } : {}),
+            };
+          }
+          const text = await prepareStoryTopicSection({
+            topicId: row.topicId,
+            mode: "rebuild",
+            notes: row.notes.map(textOf),
+            voice,
+            firstName,
+            pronouns,
+          });
+          return { promptId: row.topicId, heading, text, noteIds };
+        }),
+      );
+      try {
+        const { tagStorySectionsWithLifeAreas } = await import("@/lib/story-slideshow");
+        const lifeAreas = loadIdeateStore()
+          .dreams.filter((d) => !isDemoIdeateDream(d))
+          .map((d) => ({ id: d.id, title: d.title, visionText: d.visionText }));
+        sections = await tagStorySectionsWithLifeAreas(sections, lifeAreas);
+      } catch {
+        /* tagging is best-effort — slideshow tags on play */
+      }
+      const text = sections.map((sec) => sec.text).join("\n\n").trim();
+      update((s) => {
+        let next = addStoryVersion(s, text, sections, { narrationVoice: voice });
+        next = markTopicNotesProcessed(next, covered);
+        next = saveAcceptedLineRewrites(next, rewrites);
+        return { ...next, narrationVoice: voice };
+      });
+      setPrepareOpen(false);
+      setStarted(true);
+      setAddChat(null);
+      setOpenTopic(null);
+      afterPrepareSuccess(plan.filter((r) => r.mode !== "reuse").map((r) => r.topicId));
+    } catch (e) {
+      setPrepareError(
+        e instanceof Error && e.message
+          ? e.message
+          : "Couldn’t prepare your story just now. Try again.",
+      );
+    } finally {
+      setComposePhase("idle");
+    }
+  };
+
+  /* ----- play from a section */
+
+  const recordingVersion: StoryVersion | null =
+    activeVersion?.narratedAt && activeVersion.audioId
+      ? activeVersion
+      : (store.versions.find((v) => v.narratedAt && v.audioId) ?? null);
+  const [recordingItem, setRecordingItem] = useState<
+    Awaited<ReturnType<typeof listLibraryMeditations>>[number] | null
+  >(null);
+  useEffect(() => {
+    const key = recordingVersion?.audioId?.trim();
+    if (!key) {
+      setRecordingItem(null);
+      return;
+    }
+    let cancelled = false;
+    void listLibraryMeditations()
+      .then((items) => {
+        if (!cancelled) {
+          setRecordingItem(items.find((m) => m.s3Key === key || m.sk === key) ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRecordingItem(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [recordingVersion?.audioId]);
+
+  const seekToPendingSection = useCallback(async () => {
+    const p = pendingSeekRef.current;
+    if (!p) return;
+    pendingSeekRef.current = null;
+    let sections = versionSections(p.version);
+    const idx = sections.findIndex((sec) => (sec.promptId ?? null) === p.promptId);
+    if (idx <= 0) return;
+    if (typeof sections[idx]!.startMs !== "number") {
+      try {
+        const [{ assignSectionStartTimes }, detail] = await Promise.all([
+          import("@/lib/story-slideshow"),
+          import("@/lib/library-meditation-detail"),
+        ]);
+        const chunks = detail.scriptChunksFromLibraryItem(p.item);
+        if (detail.scriptChunksHaveTimings(chunks)) {
+          sections = assignSectionStartTimes(sections, chunks);
+        }
+      } catch {
+        /* estimate below */
+      }
+    }
+    let startSec: number;
+    const startMs = sections[idx]!.startMs;
+    if (typeof startMs === "number" && startMs > 0) {
+      startSec = startMs / 1000;
+    } else {
+      const words = sections.map((sec) => countWords(sec.text));
+      const total = words.reduce((a, b) => a + b, 0) || 1;
+      const before = words.slice(0, idx).reduce((a, b) => a + b, 0);
+      startSec = (before / total) * (p.item.durationSeconds ?? 0);
+    }
+    if (startSec > 0) window.setTimeout(() => seekTo(startSec + 0.05), 150);
+  }, [seekTo]);
+
+  useEffect(() => {
+    const p = pendingSeekRef.current;
+    if (!p || playingS3Key !== p.s3Key) return;
+    void seekToPendingSection();
+  }, [playingS3Key, seekToPendingSection]);
+
+  /** Play the narrated story, from the start or from one section. */
+  const playStoryFrom = (promptId: string | null) => {
+    const item = recordingItem;
+    if (!recordingVersion || !item) {
+      // Not narrated yet: the Narrate card records it.
+      narrateRailRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    pendingSeekRef.current =
+      promptId !== null ? { s3Key: item.s3Key, version: recordingVersion, promptId, item } : null;
+    const alreadyPlaying = playingS3Key === item.s3Key;
+    playItem(item);
+    if (alreadyPlaying && promptId !== null) void seekToPendingSection();
+  };
+
+  // Topic opened / adding: standard back header "Story" above the title.
+  useLayoutEffect(() => {
+    if (addChat) {
+      setAppMobileSubpage({
+        parent: "Story",
+        title: addChat.topicId ? storyTopicLabel(addChat.topicId) : "Add to your story",
+        onBack: () => setAddChat(null),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    if (openTopic) {
+      setAppMobileSubpage({
+        parent: "Story",
+        title: storyTopicLabel(openTopic),
+        onBack: () => setOpenTopic(null),
+      });
+      return () => setAppMobileSubpage(null);
+    }
+    setAppMobileSubpage(null);
+    return undefined;
+  }, [openTopic, addChat]);
+
+  useLayoutEffect(() => {
+    if (!openTopic) return;
+    window.scrollTo(0, 0);
+    document.querySelector("main")?.scrollTo?.(0, 0);
+  }, [openTopic]);
+
   /** Prepare for narration: Input → third-person sections grouped by core topic. */
+  // Old whole-Input prepare (before by-topic) — no longer wired; Prepare opens the sheet.
   const runPrepareFromInput = async () => {
     if (composing) return;
+    // Was: if (guestBlocks("story")) return;
+    if (guestStoryFinal(storeRef.current)) return;
     const blocks = storyInputBlocks(storeRef.current)
       .map((b) => ({ id: b.id, text: b.text.trim() }))
       .filter((b) => b.text);
@@ -3774,6 +4340,7 @@ export function ManifestoStoryView() {
         recording={dict.recording}
         busy={dict.busy}
         onTalk={talkOnClick}
+        hideTalk={isSharedGuestSession()}
       />
     ) : null;
 
@@ -3959,6 +4526,51 @@ export function ManifestoStoryView() {
       )
     ) : null;
 
+  // By topic: the card ends with "<n> of 8 topics covered" and one primary pill.
+  // Prepare moved off Input (prepareMobileFooter / prepareToolbarRight above are unused).
+  const topCardButton =
+    storyTab === "draft" ? (
+      <button
+        type="button"
+        onClick={() => openAddChat(null)}
+        className={`${BTN_PRIMARY} h-12 w-full text-[15px]`}
+      >
+        <Mic className="h-4 w-4" aria-hidden />
+        Add to your story
+      </button>
+    ) : activeVersion ? (
+      <button
+        type="button"
+        onClick={() => playStoryFrom(null)}
+        className={`${BTN_PRIMARY} h-12 w-full text-[15px]`}
+      >
+        <Play className="h-3.5 w-3.5 fill-current" aria-hidden />
+        Play your story
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => void openPrepareSheet()}
+        disabled={composing || !hasInput}
+        className={`${BTN_PRIMARY} h-12 w-full text-[15px]`}
+      >
+        {composing ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        ) : (
+          <Wand2 className="h-4 w-4" aria-hidden />
+        )}
+        {composeBusyLabel ?? "Prepare for narration"}
+      </button>
+    );
+  const topCardFooter = (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13.5px] text-muted">
+        {topicsCovered} of {STORY_TOPICS.length} topics covered
+      </p>
+      {topCardButton}
+    </div>
+  );
+
   const howToButton = (cls: string, icon: string) => (
     <button
       type="button"
@@ -4025,9 +4637,73 @@ export function ManifestoStoryView() {
   );
 
   const storyOverflow =
-    canStartAgain ? (
-      <StoryOverflowMenu onStartAgain={() => setStartAgainOpen(true)} />
+    canStartAgain || hasInput || hasVersions ? (
+      <StoryOverflowMenu
+        onStartAgain={canStartAgain ? () => setStartAgainOpen(true) : undefined}
+        onNarrationVoice={() => setVoiceSheetOpen(true)}
+      />
     ) : null;
+
+  const prepareSheets = (
+    <>
+      <ManifestoStoryPrepareSheet
+        open={prepareOpen}
+        wide={wide}
+        again={Boolean(activeVersion)}
+        savedVoice={store.narrationVoice}
+        firstName={firstName}
+        lines={prepareLines}
+        preparing={composePhase === "preparing"}
+        error={prepareError}
+        onClose={() => {
+          if (composePhase === "preparing") return;
+          setPrepareOpen(false);
+        }}
+        onPrepare={(req) => void runTopicPrepare(req)}
+      />
+      <StoryNarrationVoiceSheet
+        open={voiceSheetOpen}
+        wide={wide}
+        voice={store.narrationVoice}
+        firstName={firstName}
+        onClose={() => setVoiceSheetOpen(false)}
+        onChange={changeNarrationVoice}
+      />
+    </>
+  );
+
+  /* ----- adding to the story: chat intake on a topic (or none) */
+
+  if (addChat) {
+    return (
+      <>
+        {wide ? (
+          <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
+            <button
+              type="button"
+              onClick={() => setAddChat(null)}
+              className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-accent-link transition-opacity hover:opacity-80"
+            >
+              <ChevronRight className="h-4 w-4 rotate-180" aria-hidden />
+              Story
+            </button>
+          </div>
+        ) : null}
+        <ManifestoStoryChatIntake
+          key={`add-${addChat.topicId ?? "any"}`}
+          store={store}
+          onStoreChange={update}
+          firstName={firstName}
+          pronouns={storyPronouns}
+          initialTopicId={addChat.topicId}
+          onUserMessage={onChatUserMessage}
+          onWrite={() => void openPrepareSheet()}
+          onWritten={() => setAddChat(null)}
+        />
+        {prepareSheets}
+      </>
+    );
+  }
 
   const startAgainDialog = (
     <SoundsConfirmModal
@@ -4070,9 +4746,45 @@ export function ManifestoStoryView() {
             setShowGuides(false);
             setStoryTab("narration");
           }}
+          onUserMessage={onChatUserMessage}
+          onWrite={() => {
+            persistStoryPronounsIfNeeded(storyPronouns ?? "by_name");
+            void openPrepareSheet();
+          }}
         />
         {startAgainDialog}
+        {prepareSheets}
       </>
+    );
+  }
+
+  /* ----- a topic opened */
+
+  if (openTopic) {
+    return (
+      <div className={(wide ? PAGE : PAGE_MOBILE).replace("pb-10", "pb-[72px]")}>
+        {wide ? (
+          <button
+            type="button"
+            onClick={() => setOpenTopic(null)}
+            className="inline-flex w-fit cursor-pointer items-center gap-1 text-sm font-semibold text-accent-link transition-opacity hover:opacity-80"
+          >
+            <ChevronRight className="h-4 w-4 rotate-180" aria-hidden />
+            Story
+          </button>
+        ) : null}
+        <div className={wide ? "w-full max-w-[720px]" : ""}>
+          <StoryTopicPage
+            topicId={openTopic}
+            notes={store.topicNotes}
+            onEditStart={() => !guestStoryFinal(storeRef.current)}
+            onSaveNote={saveTopicNote}
+            onDeleteNote={deleteTopicNote}
+            onAddMore={() => openAddChat(openTopic)}
+          />
+        </div>
+        {prepareSheets}
+      </div>
     );
   }
 
@@ -4101,7 +4813,20 @@ export function ManifestoStoryView() {
   //   </Paper>
   // );
 
+  // Input by topic (consciously-story-by-topic): one row per core topic.
   const paperInput = (
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <StoryInputByTopicCard
+        notes={store.topicNotes}
+        onOpenTopic={(id) => setOpenTopic(id)}
+        onAddTopic={(id) => openAddChat(id)}
+      />
+    </div>
+  );
+
+  // Old single "Your input" block (one long list of messages), replaced by topic rows:
+  /*
+  const paperInputLegacy = (
     <Paper
       wide={wide}
       title="Your input"
@@ -4146,6 +4871,7 @@ export function ManifestoStoryView() {
       </div>
     </Paper>
   );
+  */
 
   const paperNarrationEmpty = (
     <Paper wide={wide} variant="version" title="Narration">
@@ -4159,7 +4885,8 @@ export function ManifestoStoryView() {
         </p>
         <button
           type="button"
-          onClick={() => void runPrepareFromInput()}
+          // Was: onClick={() => void runPrepareFromInput()}
+          onClick={() => void openPrepareSheet()}
           disabled={composing || !hasInput}
           className={`${BTN_PRIMARY} h-11`}
         >
@@ -4179,7 +4906,26 @@ export function ManifestoStoryView() {
     </Paper>
   );
 
+  // Narration by topic (consciously-story-by-topic §5): read-only sections,
+  // play from any section, quiet "Prepare again" hint.
   const paperNarration =
+    activeVersion ? (
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <StoryPrepareAgainHint
+          staleTopicIds={staleTopicIds}
+          onPrepareAgain={() => void openPrepareSheet()}
+        />
+        <StoryNarrationByTopicCard
+          version={activeVersion}
+          onPlaySection={(section) => playStoryFrom(section.promptId ?? null)}
+        />
+      </div>
+    ) : null;
+
+  // Old editable narration (NarrationSectionEditor) + input-changed banner. Narration
+  // is read-only now; to change the story the user edits Input.
+  /*
+  const paperNarrationLegacy =
     activeVersion ? (
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {!wide && inputStale ? (
@@ -4247,18 +4993,22 @@ export function ManifestoStoryView() {
         </Paper>
       </div>
     ) : null;
+  */
 
   const sideColumn =
     storyTab === "narration" && activeVersion ? (
-      <ManifestoStoryNarrateRail
-        store={store}
-        version={activeVersion}
-        firstName={firstName}
-        onStoreChange={update}
-        changedCount={changedCount}
-        onUpdateFirst={() => runPrepareFromInput()}
-        onCardStateChange={setNarrationCardState}
-      />
+      <div ref={narrateRailRef} className="flex flex-col gap-3 scroll-mt-24">
+        <ManifestoStoryNarrateRail
+          store={store}
+          version={activeVersion}
+          firstName={firstName}
+          onStoreChange={update}
+          changedCount={changedCount}
+          // Was: onUpdateFirst={() => runPrepareFromInput()}
+          onUpdateFirst={() => openPrepareSheet()}
+          onCardStateChange={setNarrationCardState}
+        />
+      </div>
     ) : null;
   // Old Input-side column (prompts / Raise cards) — no free-text editor any more:
   // <aside className="flex w-full flex-col gap-[14px] md:w-[320px] md:shrink-0">
@@ -4272,7 +5022,8 @@ export function ManifestoStoryView() {
         {/* How to write it — Input view is no longer the editor:
         {storyTab === "draft" ? howToButton("text-[13px]", "h-4 w-4") : null} */}
       </div>
-      {prepareToolbarRight}
+      {/* Was: {prepareToolbarRight} — Prepare lives on Narration now (by topic). */}
+      <div className="w-full">{topCardFooter}</div>
     </div>
   );
 
@@ -4332,7 +5083,8 @@ export function ManifestoStoryView() {
         <PageHeader
           words={meterWords}
           wide
-          holdBackSubline={storyTab === "draft"}
+          // Was: holdBackSubline={storyTab === "draft"} — "Don’t hold back…" moved off Input.
+          showSubline={false}
           toolbar={writingToolbar}
           overflowMenu={storyOverflow}
         />
@@ -4349,6 +5101,7 @@ export function ManifestoStoryView() {
         {floatingTools}
         {guidelinesModal}
         {prepareCheckDialog}
+        {prepareSheets}
         {startAgainDialog}
       </div>
     );
@@ -4361,11 +5114,13 @@ export function ManifestoStoryView() {
       <PageHeader
         words={meterWords}
         wide={false}
-        holdBackSubline={storyTab === "draft"}
+        // Was: holdBackSubline={storyTab === "draft"} — "Don’t hold back…" moved off Input.
+        showSubline={false}
         mobileTitleRight={null}
         overflowMenu={storyOverflow}
         mobileTabs={storyTabControl(true)}
-        mobileFooter={prepareMobileFooter}
+        // Was: mobileFooter={prepareMobileFooter}
+        mobileFooter={topCardFooter}
       />
       {storyForNow ? (
         <div className="px-4">
@@ -4538,6 +5293,7 @@ export function ManifestoStoryView() {
       )}
       {guidelinesModal}
       {prepareCheckDialog}
+      {prepareSheets}
       {startAgainDialog}
     </div>
   );

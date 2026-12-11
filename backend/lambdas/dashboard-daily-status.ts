@@ -18,6 +18,13 @@ import {
   QueryCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import {
+  getGuestDateShiftCtx,
+  shiftDateKey as shiftDateKeyDays,
+  withGuestDateShift,
+} from "./_shared/guest-date-shift";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true },
@@ -47,7 +54,7 @@ function options(): APIGatewayProxyStructuredResultV2 {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,PUT,POST,OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type,Authorization,X-Medimade-Authorization",
+        "Content-Type,Authorization,X-Medimade-Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -241,18 +248,33 @@ function habitsByDate(items: Record<string, unknown>[]): Map<string, DayRecord> 
   return map;
 }
 
+/**
+ * Guest date shift (consciously-guest-recent-dates-v3): each pillar looks up
+ * its own group's stored day = displayed day − that group's offset
+ * (gratitude → journal, meditation → meditate, life area → manifest), so every
+ * feature's latest activity counts as "yesterday" and streaks combine them.
+ */
+type PillarOffsets = { journal: number; meditate: number; manifest: number };
+
+// Was: function dayFlags(dateKey, gratitudeDays, lifeAreaDays, habits)
 function dayFlags(
   dateKey: string,
   gratitudeDays: Set<string>,
   lifeAreaDays: Set<string>,
   habits: Map<string, DayRecord>,
+  offsets?: PillarOffsets,
 ): { gratitude: boolean; meditation: boolean; lifeArea: boolean } {
-  const day = habits.get(dateKey);
+  const gKey = offsets ? shiftDateKeyDays(dateKey, -offsets.journal) : dateKey;
+  const mKey = offsets ? shiftDateKeyDays(dateKey, -offsets.meditate) : dateKey;
+  const lKey = offsets ? shiftDateKeyDays(dateKey, -offsets.manifest) : dateKey;
+  const gDay = habits.get(gKey);
+  const mDay = habits.get(mKey);
+  const lDay = habits.get(lKey);
   return {
-    gratitude: Boolean(day?.manualGratitude) || gratitudeDays.has(dateKey),
+    gratitude: Boolean(gDay?.manualGratitude) || gratitudeDays.has(gKey),
     meditation:
-      Boolean(day?.manualMeditation) || Boolean(day?.playProgress60At),
-    lifeArea: Boolean(day?.manualLifeArea) || lifeAreaDays.has(dateKey),
+      Boolean(mDay?.manualMeditation) || Boolean(mDay?.playProgress60At),
+    lifeArea: Boolean(lDay?.manualLifeArea) || lifeAreaDays.has(lKey),
   };
 }
 
@@ -285,14 +307,15 @@ function computeStreak(
   lifeAreaDays: Set<string>,
   habits: Map<string, DayRecord>,
   predicate: DayPredicate,
+  offsets?: PillarOffsets,
 ): number {
   let cursor = todayKey;
-  if (!predicate(dayFlags(cursor, gratitudeDays, lifeAreaDays, habits))) {
+  if (!predicate(dayFlags(cursor, gratitudeDays, lifeAreaDays, habits, offsets))) {
     cursor = shiftDateKey(todayKey, -1);
   }
   let streak = 0;
   for (let i = 0; i < 365; i++) {
-    if (!predicate(dayFlags(cursor, gratitudeDays, lifeAreaDays, habits))) {
+    if (!predicate(dayFlags(cursor, gratitudeDays, lifeAreaDays, habits, offsets))) {
       break;
     }
     streak += 1;
@@ -309,13 +332,14 @@ function computeRecord(
   habits: Map<string, DayRecord>,
   predicate: DayPredicate,
   windowDays = 730,
+  offsets?: PillarOffsets,
 ): number {
   let best = 0;
   let run = 0;
   const start = shiftDateKey(todayKey, -(windowDays - 1));
   for (let i = 0; i < windowDays; i++) {
     const key = shiftDateKey(start, i);
-    if (predicate(dayFlags(key, gratitudeDays, lifeAreaDays, habits))) {
+    if (predicate(dayFlags(key, gratitudeDays, lifeAreaDays, habits, offsets))) {
       run += 1;
       if (run > best) best = run;
     } else {
@@ -356,7 +380,8 @@ function routePath(event: APIGatewayProxyEventV2): string {
   return raw.replace(/\/+$/, "") || "/";
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -412,13 +437,29 @@ export async function handler(
         tzOffsetMinutes,
       );
       const habits = habitsByDate(habitsItems);
-      const flags = dayFlags(todayKey, gratitudeDays, lifeAreaDays, habits);
+      // Guest: per-group offsets (undefined for everyone else → unchanged).
+      const shiftCtx = getGuestDateShiftCtx(event);
+      const pillarOffsets: PillarOffsets | undefined = shiftCtx
+        ? {
+            journal: shiftCtx.offsets.journal,
+            meditate: shiftCtx.offsets.meditate,
+            manifest: shiftCtx.offsets.manifest,
+          }
+        : undefined;
+      const flags = dayFlags(
+        todayKey,
+        gratitudeDays,
+        lifeAreaDays,
+        habits,
+        pillarOffsets,
+      );
       const fullStreak = computeStreak(
         todayKey,
         gratitudeDays,
         lifeAreaDays,
         habits,
         isComplete,
+        pillarOffsets,
       );
       const partialStreak = computeStreak(
         todayKey,
@@ -426,6 +467,7 @@ export async function handler(
         lifeAreaDays,
         habits,
         isPartial,
+        pillarOffsets,
       );
       const fullStreakRecord = computeRecord(
         todayKey,
@@ -433,6 +475,8 @@ export async function handler(
         lifeAreaDays,
         habits,
         isComplete,
+        undefined,
+        pillarOffsets,
       );
       const partialStreakRecord = computeRecord(
         todayKey,
@@ -440,6 +484,8 @@ export async function handler(
         lifeAreaDays,
         habits,
         isPartial,
+        undefined,
+        pillarOffsets,
       );
 
       return json(200, {
@@ -460,7 +506,8 @@ export async function handler(
   }
 
   if (method === "PUT" && isDailyStatus) {
-    const auth = await requireUserJson(event);
+    // const auth = await requireUserJson(event);
+    const auth = await requireWritableUserJson(event);
     if ("statusCode" in auth) return auth;
     const ownerId = (auth as { sub: string }).sub.trim();
 
@@ -510,7 +557,8 @@ export async function handler(
   }
 
   if (method === "POST" && isPlayEvents) {
-    const auth = await requireUserJson(event);
+    // const auth = await requireUserJson(event);
+    const auth = await requireWritableUserJson(event);
     if ("statusCode" in auth) return auth;
     const ownerId = (auth as { sub: string }).sub.trim();
 
@@ -564,3 +612,14 @@ export async function handler(
 
   return json(405, { error: "Method not allowed" });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "dashboard",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "dashboard",
+  }),
+  { surface: "dashboard-daily-status" },
+);

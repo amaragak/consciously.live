@@ -14,6 +14,7 @@ import {
   type HealItem,
   type HealQualityAnswer,
 } from "@/lib/heal-store";
+import { guestWritingDone, isSharedGuestSession } from "@/lib/shared-guest";
 
 const ANSWER_OPTS: Array<{ id: HealQualityAnswer; label: string }> = [
   { id: "no", label: "No" },
@@ -196,6 +197,11 @@ export function HealFindingsCheckInSheet({
 
   function save() {
     if (!answered) return;
+    // Guest: keep answers on device only; Save opens "Keep this check-in".
+    if (isSharedGuestSession()) {
+      guestWritingDone("keep_checkin");
+      return;
+    }
     const next: Record<string, HealQualityAnswer> = {};
     for (const [id, value] of Object.entries(answers)) {
       if (value) next[id] = value;

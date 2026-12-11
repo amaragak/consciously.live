@@ -5,6 +5,7 @@
  * POST /manifest/story/intake  — chat turn: coverage + next question
  * POST /manifest/story/intake-write — chat notes → third-person story
  *   (with `inputBlocks`: Input blocks → Narration sections by core topic + block→section mapping)
+ * POST /manifest/story/topics — by-topic Input: file / positive / audacious / prepare
  */
 
 import type {
@@ -19,12 +20,14 @@ import {
   CLAUDE_HAIKU_45_MODEL_ID,
   withClaudeThinkingOff,
 } from "./_shared/anthropic-pricing";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import {
   fillPrepromptPlaceholders,
   PREPROMPT_ID,
 } from "./_shared/preprompts/preprompt-registry";
 import { loadLivePrepromptText } from "./_shared/preprompts/preprompt-store";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const secrets = new SecretsManagerClient({});
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -778,14 +781,15 @@ async function handleRaiseAnother(body: Record<string, unknown>) {
   return json(200, { suggestion });
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
   if (method === "OPTIONS") return options();
   if (method !== "POST") return json(405, { error: "Method not allowed" });
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
 
   let bodyRaw = event.body ?? "";
@@ -855,6 +859,9 @@ export async function handler(
     }
     if (path.endsWith("/manifest/story/intake-write")) {
       return await handleIntakeWrite(body);
+    }
+    if (path.endsWith("/manifest/story/topics")) {
+      return await handleTopics(body);
     }
     return json(404, { error: "Unknown story route" });
   } catch (e) {
@@ -1382,3 +1389,234 @@ async function handleIntakeWrite(
   const story = sections.map((s) => s.text).join("\n\n").trim();
   return json(200, { story, sections });
 }
+
+/* ------------------------------------------------------------------------
+ * Story by topic (consciously-story-by-topic): POST /manifest/story/topics
+ * ---------------------------------------------------------------------- */
+
+/** Pack §8 — used as given. */
+const AUDACIOUS_SYSTEM = `You rewrite lines from a person's description of the life they want, to make them more audacious.
+
+For each line:
+- Keep the same direction: the same domain, people, places and values. Amplify what they already want; never replace it or add new ambitions the line doesn't imply.
+- Scale the outcome up by one big step (roughly 3–10x): local → national, rented → owned, some → many, occasional → regular.
+- Use one concrete, specific detail that shows the bigger outcome, rather than stacking adjectives.
+- Write in the present tense, as already true, stated positively (say what is, not what isn't). No hedging: no "maybe", "hopefully", "one day", "will".
+- Keep the person's own voice and point of view (first person stays first person).
+- Keep the length similar: at most 1.5x the original, and one sentence stays one sentence.
+- Keep the emotional tone of the line. Calm stays calm, joyful stays joyful. No hype words ("incredible", "massive", "epic").
+- Avoid clichés (private jets, mansions, fame, celebrity, "millionaire") unless the original line already points that way.
+- Fix grammar.
+
+Return each rewritten line only, in the same order.`;
+
+const POSITIVE_SYSTEM = `You rewrite single lines from a person's description of the life they want, so each one says what IS, positively, in the present tense.
+
+For each line:
+- It was flagged as NEGATIVE (framed as what isn't: don't, no more, never, not, stop, no longer, without) or HEDGING (maybe, hopefully, one day, I'll try, I want to, I hope, I wish, or the future tense).
+- Rewrite it as already true, in the present tense, stated positively: say what is and move towards what they want. Example: "I don't do market stalls any more" → "My work sells through shops I love" (never "I no longer do market stalls").
+- No negation words at all (not, never, no, don't, without, no longer, stop, nothing). No hedging (maybe, hopefully, one day, try, want to, hope, wish). No future tense (will, 'll, going to).
+- Keep the person's own voice and point of view (first person stays first person) and their own words where you can.
+- Keep the same subject, people and places. Don't add new ambitions, details or numbers.
+- Keep the length similar; one sentence stays one sentence. Fix grammar.`;
+
+function linesIn(raw: unknown): Array<{ id: string; text: string; type?: string }> {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+    .map((r) => ({
+      id: typeof r.id === "string" ? r.id.slice(0, 120) : "",
+      text: typeof r.text === "string" ? r.text.trim().slice(0, 1200) : "",
+      type: typeof r.type === "string" ? r.type : undefined,
+    }))
+    .filter((r) => r.id && r.text)
+    .slice(0, 120);
+}
+
+function rewritesOut(
+  lines: Array<{ id: string }>,
+  parsed: Record<string, unknown>,
+): Record<string, string> {
+  const arr = Array.isArray(parsed.lines) ? parsed.lines : [];
+  const out: Record<string, string> = {};
+  lines.forEach((l, i) => {
+    const v = arr[i];
+    const text =
+      typeof v === "string"
+        ? v
+        : v && typeof v === "object" && typeof (v as Record<string, unknown>).text === "string"
+          ? ((v as Record<string, unknown>).text as string)
+          : "";
+    const clean = text.replace(/^\s*\d+[.)]\s*/, "").trim();
+    if (clean) out[l.id] = clean.slice(0, 1500);
+  });
+  return out;
+}
+
+async function handleTopics(
+  body: Record<string, unknown>,
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const op = typeof body.op === "string" ? body.op : "";
+
+  if (op === "file") {
+    const topics = PREPARE_CORE_TOPICS;
+    const blocks = (Array.isArray(body.blocks) ? body.blocks : [])
+      .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === "object"))
+      .map((b) => ({
+        id: typeof b.id === "string" ? b.id.slice(0, 80) : "",
+        sentences: (Array.isArray(b.sentences) ? b.sentences : [])
+          .filter((s): s is string => typeof s === "string")
+          .map((s) => s.slice(0, 1200))
+          .slice(0, 200),
+      }))
+      .filter((b) => b.id && b.sentences.length)
+      .slice(0, 80);
+    if (blocks.length === 0) return json(400, { error: "blocks required" });
+    const hint =
+      typeof body.hintTopicId === "string" &&
+      topics.some((t) => t.id === body.hintTopicId)
+        ? body.hintTopicId
+        : null;
+    const system =
+      "You file a person's own words about the life they want under story topics. Return ONLY valid JSON.";
+    const user = [
+      "Topics (use these ids exactly):",
+      topics.map((t) => `- ${t.id}: ${t.label}`).join("\n"),
+      "",
+      "For every numbered sentence in every block, give the id of the ONE topic it is most about.",
+      "Never rewrite, merge or drop sentences — only assign a topic id to each, in order.",
+      "A sentence that continues the previous one's subject gets the same topic.",
+      hint
+        ? `They were asked about "${topics.find((t) => t.id === hint)?.label}" — prefer "${hint}" when a sentence could fit several topics.`
+        : "",
+      'JSON shape: {"assignments":{"<block id>":["work","work","money"]}} — one id per sentence, same count and order.',
+      "",
+      ...blocks.map(
+        (b) =>
+          `### block [${b.id}]\n${b.sentences.map((s, i) => `${i + 1}. ${s}`).join("\n")}`,
+      ),
+    ]
+      .filter((l) => l !== "")
+      .join("\n");
+    const parsed = (await haikuJson(system, user, 3000)) as Record<string, unknown>;
+    const raw =
+      parsed.assignments && typeof parsed.assignments === "object"
+        ? (parsed.assignments as Record<string, unknown>)
+        : {};
+    const valid = new Set(topics.map((t) => t.id));
+    const assignments: Record<string, Array<string | null>> = {};
+    for (const b of blocks) {
+      const row = Array.isArray(raw[b.id]) ? (raw[b.id] as unknown[]) : [];
+      assignments[b.id] = b.sentences.map((_, i) => {
+        const v = row[i];
+        return typeof v === "string" && valid.has(v) ? v : hint;
+      });
+    }
+    return json(200, { assignments });
+  }
+
+  if (op === "positive" || op === "audacious") {
+    const lines = linesIn(body.lines);
+    if (lines.length === 0) return json(200, { rewrites: {} });
+    const retry = body.retry === true;
+    const system = op === "audacious" ? AUDACIOUS_SYSTEM : POSITIVE_SYSTEM;
+    const user = [
+      op === "positive"
+        ? lines
+            .map((l, i) => `${i + 1}. [${(l.type ?? "hedging").toUpperCase()}] ${l.text}`)
+            .join("\n")
+        : lines.map((l, i) => `${i + 1}. ${l.text}`).join("\n"),
+      "",
+      retry
+        ? "Your last rewrite of these still had a negation, a hedge or the future tense. Remove every one of them."
+        : "",
+      `Reply ONLY with JSON: {"lines":["rewrite 1","rewrite 2", …]} — exactly ${lines.length} strings, same order.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const parsed = (await haikuJson(
+      [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      user,
+      Math.min(6000, 300 + lines.length * 160),
+    )) as Record<string, unknown>;
+    return json(200, { rewrites: rewritesOut(lines, parsed) });
+  }
+
+  if (op === "prepare") {
+    const topicRaw =
+      body.topic && typeof body.topic === "object"
+        ? (body.topic as Record<string, unknown>)
+        : {};
+    const topicId = typeof topicRaw.id === "string" ? topicRaw.id : "";
+    const topic = PREPARE_CORE_TOPICS.find((t) => t.id === topicId);
+    if (!topic) return json(400, { error: "topic required" });
+    const strList = (raw: unknown) =>
+      (Array.isArray(raw) ? raw : [])
+        .filter((s): s is string => typeof s === "string" && Boolean(s.trim()))
+        .map((s) => s.trim().slice(0, 4000))
+        .slice(0, 60);
+    const notes = strList(body.notes);
+    const newNotes = strList(body.newNotes);
+    const mode = body.mode === "append" ? "append" : "rebuild";
+    const existingText =
+      typeof body.existingText === "string" ? body.existingText.trim().slice(0, 12000) : "";
+    if (mode === "rebuild" && notes.length === 0) {
+      return json(400, { error: "notes required" });
+    }
+    if (mode === "append" && (newNotes.length === 0 || !existingText)) {
+      return json(400, { error: "newNotes and existingText required" });
+    }
+    const voice = body.voice === "first" ? "first" : "third";
+    const name =
+      typeof body.firstName === "string" && body.firstName.trim()
+        ? body.firstName.trim()
+        : "They";
+    const pronouns = parseStoryPronouns(body.pronouns);
+    const voiceRule =
+      voice === "first"
+        ? 'Write in the FIRST person ("I…", "my…"), as the person speaking about their own life.'
+        : `Write in the THIRD person, by first name (${name}). ${pronounComposeCue(name, pronouns)}`;
+    const system =
+      "You turn a person's own notes about the life they want into narration for one topic of their story. Return ONLY valid JSON.";
+    const rules = [
+      voiceRule,
+      "Do only these things: fix grammar, spelling and punctuation; set the point of view; join the notes into flowing prose.",
+      "Keep the meaning and framing of every line exactly as written. Do not make negative or hedged lines positive, do not raise ambition, do not upgrade adjectives.",
+      "Keep everything: every detail, name, number and image. Never add details they didn't give. Keep their order.",
+      "Never mention the topic name or address the listener.",
+    ].join("\n");
+    const user =
+      mode === "append"
+        ? [
+            rules,
+            "",
+            `Topic: ${topic.label}`,
+            "This section is already narrated and stays exactly as it is:",
+            `"""${existingText}"""`,
+            "",
+            "Write ONLY the new sentences to add after it, from these new notes, so they read on naturally from the existing text:",
+            newNotes.map((n, i) => `${i + 1}. ${n}`).join("\n"),
+            "",
+            'JSON shape: {"text":"the new sentences only"}',
+          ].join("\n")
+        : [
+            rules,
+            "",
+            `Topic: ${topic.label}`,
+            "Notes:",
+            notes.map((n, i) => `${i + 1}. ${n}`).join("\n"),
+            "",
+            'JSON shape: {"text":"the whole section as prose"}',
+          ].join("\n");
+    const parsed = (await haikuJson(system, user, 2500)) as Record<string, unknown>;
+    const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
+    if (!text) return json(502, { error: "No narration returned" });
+    return json(200, { text: text.slice(0, 12000) });
+  }
+
+  return json(400, { error: "Unknown op" });
+}
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "manifest-story",
+});

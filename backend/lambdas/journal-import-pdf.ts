@@ -8,6 +8,8 @@ import {
 } from "@aws-sdk/client-secrets-manager";
 import { CLAUDE_HAIKU_45_MODEL_ID, withClaudeThinkingOff } from "./_shared/anthropic-pricing";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const secrets = new SecretsManagerClient({});
@@ -83,7 +85,8 @@ function ymdOrNull(raw: unknown): string | null {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method.toUpperCase();
@@ -100,10 +103,12 @@ export async function handler(
     return json(400, { error: "Invalid JSON body" });
   }
 
-  await optionalUserJson(
+  const auth = await optionalUserJson(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only (guest-account-v4).
+  if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
 
   if (!Array.isArray(body.units) || body.units.length === 0) {
     return json(400, { error: "Field `units` must be a non-empty array" });
@@ -227,3 +232,8 @@ export async function handler(
 
   return json(200, { dates_found, entries });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "journal-import-pdf",
+});

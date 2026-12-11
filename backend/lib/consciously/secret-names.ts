@@ -23,3 +23,9 @@ export const STRIPE_PRICES_SECRET_NAME = "medimade/STRIPE_PRICES";
 /** Shared password for all password-guest demo accounts (guest@ / guest02@…). */
 export const GUEST_ACCOUNT_PASSWORD_SECRET_NAME =
   "medimade/GUEST_ACCOUNT_PASSWORD";
+/**
+ * Password for guest-source@consciously.live (admin-only editable twin of
+ * guest@). Server-side only — not a VITE_ var.
+ */
+export const GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_NAME =
+  "medimade/GUEST_SOURCE_ACCOUNT_PASSWORD";

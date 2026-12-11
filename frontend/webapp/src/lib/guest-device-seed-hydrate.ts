@@ -106,7 +106,12 @@ export async function hydrateGuestDeviceSeedIfNeeded(): Promise<void> {
     if (!seed) return;
     // seededAt changes on every Reset / auto-reseed — never key off fixture
     // content hash alone (same hash after Reset skipped apply and left stale Heal).
-    const token = seed.seededAt;
+    // Was: const token = seed.seededAt;
+    // The server shifts Heal/Focus dates per device (first-launch date); the
+    // signature changes when that shift changes, so dates re-apply as an overlay
+    // even when seededAt is unchanged (consciously-guest-recent-dates-v3).
+    const shiftSig = seed.guestDateShift?.signature;
+    const token = shiftSig ? `${seed.seededAt}#${shiftSig}` : seed.seededAt;
     const last = readAccountLocalStorage(APPLIED_KEY);
     if (last && last === token) return;
 

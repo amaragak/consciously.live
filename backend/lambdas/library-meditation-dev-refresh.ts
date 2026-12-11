@@ -17,7 +17,8 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { S3Client } from "@aws-sdk/client-s3";
-import { requireUserJson } from "./_shared/consciously-auth-http";
+// import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { updateMeditationRowFirstMatchingPartition } from "./_shared/meditation-library-update";
 import {
   LEGACY_MEDITATION_PARTITION_PK,
@@ -94,7 +95,7 @@ export async function handler(
     return json(405, { error: "Method not allowed" });
   }
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const user = auth as { sub: string; email?: string };
   const sub = user.sub;

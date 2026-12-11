@@ -1,5 +1,6 @@
 "use client";
 
+import { guestWritingDone } from "@/lib/shared-guest";
 import {
   useEffect,
   useState,
@@ -202,7 +203,11 @@ export function JournalMobileWritingBar({
                 // Keep caret/selection in the editor; don't steal focus first.
                 e.preventDefault();
               }}
-              onClick={() => hideSoftwareKeyboard()}
+              onClick={() => {
+                hideSoftwareKeyboard();
+                // Shared guest: Done opens "Keep this entry" (draft stays local).
+                guestWritingDone("keep_entry");
+              }}
             >
               Done
             </button>

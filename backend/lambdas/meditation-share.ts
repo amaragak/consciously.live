@@ -24,6 +24,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { randomBytes } from "crypto";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import { updateMeditationRowFirstMatchingPartition } from "./_shared/meditation-library-update";
 import {
   LEGACY_MEDITATION_PARTITION_PK,
@@ -48,6 +49,7 @@ import {
   listenPublicUrl,
   newListenLinkToken,
 } from "./_shared/usernames";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -232,7 +234,8 @@ async function putPathRegistry(params: {
   );
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   if (event.requestContext.http.method !== "PATCH") {
@@ -250,6 +253,8 @@ export async function handler(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only (guest-account-v4).
+  if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
   if (!auth?.sub) {
     return json(401, { error: "Sign in required" });
   }
@@ -594,3 +599,8 @@ export async function handler(
     return json(500, { error: msg });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "meditation-share",
+});

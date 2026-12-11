@@ -6,7 +6,11 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as lambda_nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import type { Construct } from "constructs";
-import { addNestHttpRoutes } from "./api-http";
+import {
+  addNestHttpRoutes,
+  wireGuestDateShift,
+  wireGuestSourceMirror,
+} from "./api-http";
 import type { ConsciouslyConfigNestedStack } from "./config-nested-stack";
 import type { ConsciouslyDatabaseNestedStack } from "./database-nested-stack";
 import type { ConsciouslyMediaNestedStack } from "./media-nested-stack";
@@ -82,6 +86,9 @@ export class ConsciouslyApiMeditateNestedStack extends cdk.NestedStack {
         ),
       ],
     });
+    // guest-source@ writes / generations → async mirror to guest@.
+    wireGuestSourceMirror(this, [role, workerRole]);
+
     meditationAnalyticsTable.grantReadWriteData(workerRole);
     meditationJobsTable.grantReadWriteData(workerRole);
     soundCatalogTable.grantReadData(workerRole);
@@ -661,6 +668,18 @@ export class ConsciouslyApiMeditateNestedStack extends cdk.NestedStack {
         "ListBackgroundAudioIntegration",
         listBackgroundAudio,
       ),
+    });
+
+    // Guest date shift reads anchors from guest@'s rows (read-only).
+    wireGuestDateShift({
+      roles: [role],
+      functions: [libraryList, analyticsList],
+      tables: {
+        journal: props.database.journal,
+        ideate: props.database.ideate,
+        meditationAnalytics: props.database.meditationAnalytics,
+        habits: props.database.habits,
+      },
     });
   }
 }

@@ -1,3 +1,4 @@
+import { guestBlocks } from "@/lib/shared-guest";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { SettingsShell } from "@/components/settings/settings-shell";
@@ -120,6 +121,8 @@ export function SettingsPage() {
 
   const onPatch = useCallback(
     (patch: Record<string, unknown>) => {
+      // Shared guest: settings writes open the sign-up sheet instead.
+      if (guestBlocks("generic")) return;
       const prev = settingsRef.current ?? defaultUserSettings();
       const next = applyUserSettingsPatch(prev, patch);
       setSettings(next);

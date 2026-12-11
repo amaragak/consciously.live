@@ -1,3 +1,4 @@
+import { guestBlocks } from "@/lib/shared-guest";
 import { MessageSquare, Pin, Sparkles, Timer } from "lucide-react";
 import { lifeAreaHref } from "@/lib/entity-href";
 import { useEffect, useRef, useState } from "react";
@@ -108,6 +109,7 @@ export function LifeAreaGoals({ dream, goalId, onPatch, onRefresh }: Props) {
   }
 
   function addGoal(title: string) {
+    if (guestBlocks("generic")) return;
     const row = createSubtask(dream.id, title);
     commitIdeate((s) => upsertSubtask(s, row));
     onRefresh();
@@ -470,6 +472,7 @@ function GoalDetail({
   }
 
   function addStep(title: string) {
+    if (guestBlocks("generic")) return;
     const order = progress.todos.length;
     commitIdeate((s) => upsertTodo(s, createTodo(goal!.id, title, order)));
     onRefresh();

@@ -10,8 +10,9 @@ import type {
 import {
   jsonAuth,
   optionsAuth,
-  requireUserJson,
+  // requireUserJson,
 } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import {
   coerceBillingPriceKey,
   planForBillingPriceKey,
@@ -55,7 +56,7 @@ export async function handler(
     return jsonAuth(405, { error: "Method not allowed" }, event);
   }
 
-  const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const user = auth as import("./_shared/consciously-auth-http").ConsciouslyAuthUser;
 

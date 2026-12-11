@@ -5,6 +5,8 @@ import type {
 import { callAnthropicMessages } from "./_shared/anthropic-messages";
 import { CLAUDE_HAIKU_55_MODEL_ID } from "./_shared/anthropic-pricing";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const MAX_BYTES = 4_500_000;
 const MAX_TEXT_CHARS = 24_000;
@@ -224,7 +226,8 @@ async function runHaikuTextEnrich(
   };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method.toUpperCase();
@@ -250,6 +253,8 @@ export async function handler(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only (guest-account-v4).
+  if (isSharedGuestUser(user)) return guestReadonlyForbidden(event);
   const userId = user?.sub ?? null;
 
   const textIn =
@@ -295,3 +300,8 @@ export async function handler(
     });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "journal-import-ocr",
+});

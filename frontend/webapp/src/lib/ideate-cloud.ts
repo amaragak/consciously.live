@@ -35,6 +35,7 @@ import {
   scheduleSyncFlush,
 } from "@/lib/sync/sync-outbox";
 import { isAppOffline } from "@/lib/app-online";
+import { isSharedGuestSession } from "@/lib/shared-guest";
 
 /** Was: localStorage SWR bundle — migrated into IndexedDB once, then removed. */
 const LEGACY_IDEATE_DEVICE_CACHE_KEY = "mm_ideate_swr_cache_v1";
@@ -853,6 +854,8 @@ export async function pullIdeateStoreFromCloud(_opts?: {
 
 /** Outbox sender: re-fetch, merge, PUT, then fold any cloud changes into memory. */
 async function sendIdeateRow(row: SyncOutboxRow): Promise<void> {
+  // Shared guest: edits stay on this device — never PUT (server would 403).
+  if (isSharedGuestSession()) return;
   if (!hasIdeateSession()) throw new Error("No usable session");
   await hydrateIdeateFromDeviceCache();
   const payload = row.payload as IdeateCloudBundle;
@@ -897,6 +900,7 @@ function queueIdeateEdit(): Promise<void> {
  * (rapid edits). Use `flushIdeateCloudNow` for discrete changes.
  */
 export function scheduleIdeateCloudPush(delayMs = IDEATE_DEBOUNCE_MS): void {
+  if (isSharedGuestSession()) return; // guest: local-only
   if (!isSignedIn()) return;
   if (suppressCloudPushDepth > 0) return;
   if (!memoryReady) {
@@ -910,6 +914,7 @@ export function scheduleIdeateCloudPush(delayMs = IDEATE_DEBOUNCE_MS): void {
 
 /** Discrete change (delete, Tracker tick, vision move/upload): send now. */
 export async function flushIdeateCloudNow(): Promise<void> {
+  if (isSharedGuestSession()) return; // guest: local-only
   if (!isSignedIn()) return;
   if (suppressCloudPushDepth > 0) return;
   if (!memoryReady) await hydrateIdeateFromDeviceCache();
@@ -919,6 +924,7 @@ export async function flushIdeateCloudNow(): Promise<void> {
 
 /** Leaving a Manifest screen: send anything still waiting on the debounce. */
 export function flushIdeatePendingNow(): Promise<void> {
+  if (isSharedGuestSession()) return Promise.resolve(); // guest: local-only
   if (!isSignedIn()) return Promise.resolve();
   return enqueueChain.then(() => flushSyncOutbox());
 }

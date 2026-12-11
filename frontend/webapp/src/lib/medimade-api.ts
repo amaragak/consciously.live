@@ -1,3 +1,8 @@
+import {
+  getGuestFirstLaunchDate,
+  guestBlocks,
+  isSharedGuestSession,
+} from "@/lib/shared-guest";
 import type { AssistantChatStoreV1 } from "./assistant-chat-storage";
 import type { JournalStoreV2 } from "./journal-storage";
 import {
@@ -85,6 +90,18 @@ function isAuthSessionPath(url: string): boolean {
 }
 
 /**
+ * Guest sessions send the device's first-launch date so the server can show
+ * every date as recent (consciously-guest-recent-dates-v3). Never sent for real
+ * accounts or guest-source@.
+ */
+function withGuestFirstLaunchHeader(init?: RequestInit): RequestInit | undefined {
+  if (!isSharedGuestSession()) return init;
+  const headers = new Headers(init?.headers);
+  headers.set("X-Guest-First-Launch", getGuestFirstLaunchDate());
+  return { ...init, headers };
+}
+
+/**
  * Credentialed fetch so HttpOnly refresh/access cookies are sent to the API.
  * On 401 (except auth endpoints), rotates the refresh cookie once and retries.
  */
@@ -92,8 +109,9 @@ export async function medimadeFetch(
   input: string,
   init?: RequestInit,
 ): Promise<Response> {
+  // Was: const res = await fetch(input, { ...init, credentials: "include" });
   const res = await fetch(input, {
-    ...init,
+    ...withGuestFirstLaunchHeader(init),
     credentials: "include",
   });
   if (res.status !== 401 || isAuthSessionPath(input)) return res;
@@ -104,9 +122,9 @@ export async function medimadeFetch(
   const headers = new Headers(init?.headers);
   const jwt = getMedimadeSessionJwt();
   if (jwt) headers.set("Authorization", `Bearer ${jwt}`);
+  // Was: return fetch(input, { ...init, headers, credentials: "include" });
   return fetch(input, {
-    ...init,
-    headers,
+    ...withGuestFirstLaunchHeader({ ...init, headers }),
     credentials: "include",
   });
 }
@@ -3621,6 +3639,11 @@ async function streamChatRequest(
   onDelta: (chunk: string) => void,
   emptyMessage: string,
 ): Promise<string> {
+  // Shared guest: no model is ever called (the chat URL is unauthenticated, so
+  // the server cannot refuse by account — the client never sends).
+  if (isSharedGuestSession()) {
+    throw new Error("Sign up to use the guide.");
+  }
   const url = getMedimadeChatUrl();
   if (!url) {
     throw new Error("VITE_MEDIMADE_CHAT_URL is not set");
@@ -4627,6 +4650,10 @@ export async function createMeditationAudioJob(params: {
   backgroundDrumsGain?: number;
   backgroundNoiseGain?: number;
 }): Promise<{ jobId: string }> {
+  // Shared guest: generation is refused before any request — sign-up sheet instead.
+  if (guestBlocks("meditation")) {
+    throw new Error("Sign up to create your own meditation.");
+  }
   const base = getMedimadeApiBase();
   if (!base) throw new Error("VITE_MEDIMADE_API_URL is not set");
 
@@ -6122,6 +6149,8 @@ export async function fetchGuestDeviceSeed(): Promise<{
   testHooks?: string[];
   supportCountry?: string | null;
   supportNation?: string | null;
+  /** Server date-shift fingerprint (consciously-guest-recent-dates-v3). */
+  guestDateShift?: { signature: string };
 } | null> {
   const base = getMedimadeApiBase();
   if (!base) return null;
@@ -6139,6 +6168,7 @@ export async function fetchGuestDeviceSeed(): Promise<{
       testHooks?: string[];
       supportCountry?: string | null;
       supportNation?: string | null;
+      guestDateShift?: { signature?: string };
     };
     error?: string;
   };
@@ -6167,6 +6197,9 @@ export async function fetchGuestDeviceSeed(): Promise<{
       typeof data.seed.supportNation === "string"
         ? data.seed.supportNation
         : null,
+    ...(typeof data.seed.guestDateShift?.signature === "string"
+      ? { guestDateShift: { signature: data.seed.guestDateShift.signature } }
+      : {}),
   };
 }
 

@@ -3,6 +3,7 @@
  * Signed-in: memory + ideate cloud bundle. Guests: account-scoped localStorage.
  */
 
+import { isSharedGuestSession } from "@/lib/shared-guest";
 import {
   readAccountLocalStorage,
   removeAccountLocalStorage,
@@ -51,7 +52,63 @@ export type StoryVersionSection = {
   lifeAreaId?: string | null;
   /** Audio start (ms) — first timed script chunk belonging to this section. */
   startMs?: number;
+  /** Topic notes this section was prepared from (by-topic Input). */
+  noteIds?: string[];
 };
+
+/** The eight core story topics (same ids as the chat intake cores). */
+export type StoryTopicId =
+  | "live"
+  | "work"
+  | "money"
+  | "people"
+  | "body"
+  | "day"
+  | "feel"
+  | "become";
+
+export const STORY_TOPIC_IDS: readonly StoryTopicId[] = [
+  "live",
+  "work",
+  "money",
+  "people",
+  "body",
+  "day",
+  "feel",
+  "become",
+];
+
+export function isStoryTopicId(v: unknown): v is StoryTopicId {
+  return (
+    typeof v === "string" && (STORY_TOPIC_IDS as readonly string[]).includes(v)
+  );
+}
+
+export type StoryTopicNoteSource = "chat" | "typed" | "voice";
+
+/** One piece of Input, in the user's own first-person words, under one topic. */
+export type StoryTopicNoteV1 = {
+  id: string;
+  topicId: StoryTopicId;
+  text: string;
+  source: StoryTopicNoteSource;
+  createdAt: string;
+  updatedAt: string;
+  /**
+   * {@link hashStorySectionText} of `text` when a prepare last covered this
+   * note. Missing / different from the current text = new (not processed).
+   */
+  processedHash?: string | null;
+  /** Chat message this note was filed from. */
+  fromMessageId?: string;
+  /**
+   * Accepted Prepare rewrites, keyed by the original line. Applied to the
+   * narration only; the note text (Input) never changes.
+   */
+  lineRewrites?: Record<string, string>;
+};
+
+export type StoryNarrationVoice = "third" | "first";
 
 export type StoryVersion = {
   id: string;
@@ -80,6 +137,8 @@ export type StoryVersion = {
   narrationDurationSec?: number;
   /** Voice / sound / pace / settle prefs used for the last recording. */
   narrationSettings?: StoryNarrationSettings;
+  /** Point of view this narration was prepared in. */
+  narrationVoice?: StoryNarrationVoice;
 };
 
 /** Snapshot of Narrate-card settings baked into a recording. */
@@ -206,6 +265,12 @@ export type ManifestoStoryStoreV1 = {
   listenNights: string[];
   /** Chat intake conversation + coverage (empty story path). */
   chatIntake: StoryChatIntakeV1 | null;
+  /** Input, filed by topic — the only thing the Input tab reads. */
+  topicNotes: StoryTopicNoteV1[];
+  /** Older Input (chat messages / free-text draft) has been filed into topicNotes. */
+  topicNotesMigrated: boolean;
+  /** Narrated in third person (default) or first person. */
+  narrationVoice: StoryNarrationVoice;
   updatedAt: string;
 };
 
@@ -346,8 +411,60 @@ export function emptyManifestoStoryStore(): ManifestoStoryStoreV1 {
     listenCount: 0,
     listenNights: [],
     chatIntake: null,
+    topicNotes: [],
+    topicNotesMigrated: true,
+    narrationVoice: "third",
     updatedAt: safeIso(),
   };
+}
+
+function normalizeLineRewrites(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const out: Record<string, string> = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v !== "string" || !k.trim() || !v.trim()) continue;
+    out[k.slice(0, 1000)] = v.trim().slice(0, 1000);
+    if (++n >= 60) break;
+  }
+  return n > 0 ? out : null;
+}
+
+function normalizeTopicNotes(raw: unknown): StoryTopicNoteV1[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StoryTopicNoteV1[] = [];
+  const seen = new Set<string>();
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const o = row as Record<string, unknown>;
+    if (typeof o.id !== "string" || !o.id.trim() || seen.has(o.id)) continue;
+    if (!isStoryTopicId(o.topicId)) continue;
+    if (typeof o.text !== "string" || !o.text.trim()) continue;
+    seen.add(o.id);
+    const createdAt = typeof o.createdAt === "string" ? o.createdAt : safeIso();
+    out.push({
+      id: o.id.slice(0, 80),
+      topicId: o.topicId,
+      text: o.text.slice(0, 4000),
+      source:
+        o.source === "chat" || o.source === "voice" || o.source === "typed"
+          ? o.source
+          : "typed",
+      createdAt,
+      updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : createdAt,
+      ...(typeof o.processedHash === "string" && o.processedHash.trim()
+        ? { processedHash: o.processedHash.trim().slice(0, 64) }
+        : {}),
+      ...(typeof o.fromMessageId === "string" && o.fromMessageId.trim()
+        ? { fromMessageId: o.fromMessageId.trim().slice(0, 80) }
+        : {}),
+      ...(normalizeLineRewrites(o.lineRewrites)
+        ? { lineRewrites: normalizeLineRewrites(o.lineRewrites)! }
+        : {}),
+    });
+    if (out.length >= 200) break;
+  }
+  return out;
 }
 
 function normalizeListenNights(raw: unknown, max = 120): string[] {
@@ -438,6 +555,11 @@ function normalizeSection(x: unknown): StoryVersionSection | null {
     typeof o.startMs === "number" && Number.isFinite(o.startMs) && o.startMs >= 0
       ? Math.round(o.startMs)
       : undefined;
+  const noteIds = Array.isArray(o.noteIds)
+    ? o.noteIds
+        .filter((id): id is string => typeof id === "string" && Boolean(id))
+        .slice(0, 80)
+    : undefined;
   return {
     promptId,
     heading: o.heading.trim().slice(0, 48),
@@ -448,6 +570,7 @@ function normalizeSection(x: unknown): StoryVersionSection | null {
     ...(o.editedByUser === true ? { editedByUser: true } : {}),
     ...(lifeAreaId !== undefined ? { lifeAreaId } : {}),
     ...(startMs !== undefined ? { startMs } : {}),
+    ...(noteIds?.length ? { noteIds } : {}),
   };
 }
 
@@ -542,6 +665,9 @@ function normalizeVersion(x: unknown): StoryVersion | null {
       : {}),
     ...(normalizeNarrationSettings(o.narrationSettings)
       ? { narrationSettings: normalizeNarrationSettings(o.narrationSettings)! }
+      : {}),
+    ...(o.narrationVoice === "first" || o.narrationVoice === "third"
+      ? { narrationVoice: o.narrationVoice }
       : {}),
   };
 }
@@ -766,6 +892,9 @@ export function normalizeManifestoStoryStore(
         : 0,
     listenNights: normalizeListenNights(o.listenNights),
     chatIntake: normalizeChatIntake(o.chatIntake),
+    topicNotes: normalizeTopicNotes(o.topicNotes),
+    topicNotesMigrated: o.topicNotesMigrated === true,
+    narrationVoice: o.narrationVoice === "first" ? "first" : "third",
     updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : safeIso(),
   };
 }
@@ -868,6 +997,33 @@ export function clearManifestoStoryDeviceData(): void {
 
 export function clearManifestoStoryMemoryOnly(): void {
   memoryStore = null;
+}
+
+/* ------------------------------------------------- guest edit overlay */
+
+/**
+ * Shared guest (consciously-guest-create-flows): story edits live in memory on
+ * this device only (never PUT). The story screen records the hydrated story
+ * when it opens and puts it back when it closes, so leaving without signing up
+ * shows the original story again; a reload re-hydrates from the server anyway.
+ */
+let guestStoryBaseline: ManifestoStoryStoreV1 | null = null;
+
+export function beginGuestStoryEditSession(): void {
+  if (typeof window === "undefined") return;
+  if (!isSharedGuestSession() || guestStoryBaseline) return;
+  guestStoryBaseline = structuredClone(loadManifestoStoryStore());
+}
+
+export function guestStoryBaselineStore(): ManifestoStoryStoreV1 | null {
+  return guestStoryBaseline ? structuredClone(guestStoryBaseline) : null;
+}
+
+export function endGuestStoryEditSession(): void {
+  if (!guestStoryBaseline) return;
+  const original = guestStoryBaseline;
+  guestStoryBaseline = null;
+  if (isSharedGuestSession()) memoryStore = structuredClone(original);
 }
 
 function readStoryFromLocalStorage(): ManifestoStoryStoreV1 | null {
@@ -1001,6 +1157,12 @@ export function listeningSeconds(
   return speech + listenFixedSeconds(opts?.fadeOut !== false);
 }
 
+/** Spoken time of `wordCount` words alone (no title, lead-in or fade). */
+export function storySpeechSeconds(wordCount: number): number {
+  if (wordCount <= 0) return 0;
+  return (wordCount / WORDS_PER_MINUTE) * 60;
+}
+
 export function listeningMinutes(
   wordCount: number,
   opts?: { fadeOut?: boolean },
@@ -1055,7 +1217,11 @@ export function addStoryVersion(
   store: ManifestoStoryStoreV1,
   thirdPersonText: string,
   sections?: StoryVersionSection[],
-  opts?: { draft?: string; inputHash?: string },
+  opts?: {
+    draft?: string;
+    inputHash?: string;
+    narrationVoice?: StoryNarrationVoice;
+  },
 ): ManifestoStoryStoreV1 {
   const text = thirdPersonText.trim();
   const number =
@@ -1088,6 +1254,7 @@ export function addStoryVersion(
         s.startMs >= 0
           ? { startMs: Math.round(s.startMs) }
           : {}),
+        ...(s.noteIds?.length ? { noteIds: [...s.noteIds] } : {}),
       };
     })
     .filter((s) => s.text.length > 0)
@@ -1101,6 +1268,7 @@ export function addStoryVersion(
     preparedAt: now,
     ...(cleanSections.length ? { sections: cleanSections } : {}),
     ...(opts?.inputHash ? { inputHash: opts.inputHash } : {}),
+    ...(opts?.narrationVoice ? { narrationVoice: opts.narrationVoice } : {}),
   };
   const firstPrepare = store.versions.length === 0;
   const storyOnPrint =
@@ -1437,6 +1605,20 @@ export function storyInputChangedSincePrepared(
   store: ManifestoStoryStoreV1,
   version: StoryVersion | null | undefined,
 ): boolean {
+  // Prepared from topic notes: any new / edited note, or a prepared note removed.
+  if (version?.narrationVoice) {
+    const present = new Set(store.topicNotes.map((n) => n.id));
+    if (
+      store.topicNotes.some(
+        (n) => !n.processedHash || n.processedHash !== hashStorySectionText(n.text),
+      )
+    ) {
+      return true;
+    }
+    return versionSections(version).some((s) =>
+      (s.noteIds ?? []).some((id) => !present.has(id)),
+    );
+  }
   if (!version?.inputHash) return false;
   return storyInputFingerprint(storyInputBlocks(store)) !== version.inputHash;
 }

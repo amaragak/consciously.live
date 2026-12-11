@@ -156,3 +156,45 @@ export async function findCognitoUsernameByEmail(
   const u = r.Users?.[0]?.Username;
   return typeof u === "string" ? u : null;
 }
+
+// ---------------------------------------------------------------------------
+// guest-source@ (admin-only editable twin of guest@) — separate secret
+// medimade/GUEST_SOURCE_ACCOUNT_PASSWORD, env GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_ARN.
+// ---------------------------------------------------------------------------
+
+function guestSourcePasswordSecretId(): string {
+  const arn =
+    process.env.GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_ARN?.trim() ||
+    process.env.GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_NAME?.trim() ||
+    // Ops scripts (no Lambda env): same account-owned name as the CDK secret.
+    "medimade/GUEST_SOURCE_ACCOUNT_PASSWORD";
+  return arn;
+}
+
+export async function getGuestSourceAccountPassword(): Promise<string> {
+  const out = await secrets.send(
+    new GetSecretValueCommand({ SecretId: guestSourcePasswordSecretId() }),
+  );
+  const s = out.SecretString?.trim();
+  if (!s) throw new Error("Guest source account password secret is empty");
+  if (s.startsWith("{")) {
+    try {
+      const j = JSON.parse(s) as { password?: string };
+      if (j.password?.trim()) return j.password.trim();
+    } catch {
+      /* use raw */
+    }
+  }
+  return s;
+}
+
+export async function putGuestSourceAccountPassword(
+  password: string,
+): Promise<void> {
+  await secrets.send(
+    new PutSecretValueCommand({
+      SecretId: guestSourcePasswordSecretId(),
+      SecretString: password,
+    }),
+  );
+}

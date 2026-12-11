@@ -8,7 +8,11 @@ import {
   DynamoDBDocumentClient,
   QueryCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { optionalUserJson, requireUserJson } from "./_shared/consciously-auth-http";
+// import { optionalUserJson, requireUserJson } from "./_shared/consciously-auth-http";
+import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 
 const ddbClient = new DynamoDBClient({});
 const ddb = DynamoDBDocumentClient.from(ddbClient, {
@@ -68,7 +72,8 @@ function options(): APIGatewayProxyStructuredResultV2 {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type,Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type,Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -366,7 +371,8 @@ async function persistStoreToDdb(
   await batchWriteAll(table, ops);
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -395,7 +401,8 @@ export async function handler(
     return json(405, { error: "Method not allowed" });
   }
 
-  const auth = await requireUserJson(event);
+  // const auth = await requireUserJson(event);
+  const auth = await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const ownerId = (auth as { sub: string }).sub;
 
@@ -428,3 +435,14 @@ export async function handler(
     return json(400, { error: msg });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "assistant-chat",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "assistant-chat",
+  }),
+  { surface: "assistant-chat" },
+);

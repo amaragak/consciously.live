@@ -1,3 +1,8 @@
+import {
+  GUEST_WRITING_DONE_EVENT,
+  // guestBlocks, // create-entry gate removed (consciously-guest-create-flows)
+  saveGuestDraft,
+} from "@/lib/shared-guest";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMvpFlags, mvpFlagsSnapshot } from "@/lib/mvp-flags";
 import {
@@ -1773,6 +1778,41 @@ export function JournalView() {
     [entries, activeEntryId],
   );
 
+  // Shared guest: Done / Save → keep the current text as a local draft so the
+  // "Keep this entry" sheet can carry it into the new account after sign-up.
+  useEffect(() => {
+    const onGuestDone = () => {
+      const id = activeIdRef.current;
+      const entry = entriesRef.current.find((e) => e.id === id);
+      if (!entry) return;
+      const gratitude = isGratitudeEntry(entry)
+        ? latestGratitudeRef.current.filter((l) => l.trim())
+        : undefined;
+      const contentHtml = latestHtmlRef.current || entry.contentHtml;
+      if (
+        !stripHtmlToText(contentHtml).trim() &&
+        !(gratitude && gratitude.length > 0)
+      ) {
+        return;
+      }
+      saveGuestDraft({
+        id: entry.id,
+        kind: "journal",
+        title: latestTitleRef.current || entry.title,
+        contentHtml,
+        entryKind: isGratitudeEntry(entry) ? "gratitude" : "freeform",
+        ...(gratitude ? { gratitude } : {}),
+        ...(entry.mood ? { mood: entry.mood } : {}),
+        entryDate: journalEntryDateIso(entry),
+        createdAt: entry.createdAt,
+        updatedAt: new Date().toISOString(),
+      });
+    };
+    window.addEventListener(GUEST_WRITING_DONE_EVENT, onGuestDone);
+    return () =>
+      window.removeEventListener(GUEST_WRITING_DONE_EVENT, onGuestDone);
+  }, []);
+
   useEffect(() => {
     setDraftHasText(
       activeEntry ? stripHtmlToText(activeEntry.contentHtml).length > 0 : false,
@@ -2534,6 +2574,7 @@ export function JournalView() {
   const generateMeditationFromActive = useCallback(() => {
     const entry = activeEntry;
     if (!entry || isGratitudeEntry(entry)) return;
+    // Was: if (guestBlocks("meditation")) return;  (guests walk Create now; sheet is at Generate)
     if (!requireOnline("create a meditation")) return;
     flushSaveSync();
     const payload = {

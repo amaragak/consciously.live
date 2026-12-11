@@ -13,8 +13,12 @@ import {
   GetCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
-import { optionalUserJson, parseBearer, requireUserJson } from "./_shared/consciously-auth-http";
+// import { optionalUserJson, parseBearer, requireUserJson } from "./_shared/consciously-auth-http";
+import { optionalUserJson, parseBearer } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import { scheduleIndexIdeateBundle } from "./_shared/algolia-index-ideate";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true },
@@ -45,7 +49,7 @@ function options(): APIGatewayProxyStructuredResultV2 {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET,PUT,OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type,Authorization,X-Medimade-Authorization",
+        "Content-Type,Authorization,X-Medimade-Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",
@@ -335,12 +339,97 @@ function stripStory(story: unknown): unknown {
     };
   }
   const o = story as Record<string, unknown>;
-  const versions = Array.isArray(o.versions)
-    ? o.versions
-        .filter((v) => v && typeof v === "object")
-        .slice(0, 40)
+  const activeVersionId =
+    typeof o.activeVersionId === "string" ? o.activeVersionId : null;
+  /** By-topic narration sections: only the active / recorded / newest versions. */
+  const versionRows = Array.isArray(o.versions)
+    ? o.versions.filter((v) => v && typeof v === "object").slice(0, 40)
+    : [];
+  const keepSectionsFor = new Set<unknown>(
+    versionRows
+      .map((v) => v as Record<string, unknown>)
+      .filter(
+        (row, i) =>
+          row.id === activeVersionId ||
+          typeof row.audioId === "string" ||
+          i >= versionRows.length - 3,
+      )
+      .slice(-6)
+      .map((row) => row.id),
+  );
+  const stripSections = (raw: unknown) =>
+    (Array.isArray(raw) ? raw : [])
+      .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object"))
+      .slice(0, 40)
+      .map((s) => ({
+        promptId: typeof s.promptId === "string" ? s.promptId.slice(0, 80) : null,
+        heading: typeof s.heading === "string" ? s.heading.slice(0, 120) : "",
+        text: typeof s.text === "string" ? s.text.slice(0, 8000) : "",
+        ...(typeof s.sourceHash === "string"
+          ? { sourceHash: s.sourceHash.slice(0, 80) }
+          : {}),
+        ...(s.editedByUser === true ? { editedByUser: true } : {}),
+        ...(typeof s.lifeAreaId === "string"
+          ? { lifeAreaId: s.lifeAreaId.slice(0, 80) }
+          : {}),
+        ...(typeof s.startMs === "number" && Number.isFinite(s.startMs) && s.startMs >= 0
+          ? { startMs: Math.round(s.startMs) }
+          : {}),
+        ...(Array.isArray(s.noteIds)
+          ? {
+              noteIds: s.noteIds
+                .filter((id): id is string => typeof id === "string")
+                .map((id) => id.slice(0, 80))
+                .slice(0, 80),
+            }
+          : {}),
+      }))
+      .filter((s) => s.text.trim());
+  const topicNotes = (Array.isArray(o.topicNotes) ? o.topicNotes : [])
+    .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === "object"))
+    .slice(0, 200)
+    .map((n) => ({
+      id: typeof n.id === "string" ? n.id.slice(0, 80) : "",
+      topicId: typeof n.topicId === "string" ? n.topicId.slice(0, 20) : "",
+      text: typeof n.text === "string" ? n.text.slice(0, 4000) : "",
+      source:
+        n.source === "chat" || n.source === "voice" ? n.source : "typed",
+      createdAt:
+        typeof n.createdAt === "string" ? n.createdAt : new Date().toISOString(),
+      updatedAt:
+        typeof n.updatedAt === "string"
+          ? n.updatedAt
+          : typeof n.createdAt === "string"
+            ? n.createdAt
+            : new Date().toISOString(),
+      ...(typeof n.processedHash === "string"
+        ? { processedHash: n.processedHash.slice(0, 80) }
+        : {}),
+      ...(typeof n.fromMessageId === "string"
+        ? { fromMessageId: n.fromMessageId.slice(0, 120) }
+        : {}),
+      ...(n.lineRewrites && typeof n.lineRewrites === "object"
+        ? {
+            lineRewrites: Object.fromEntries(
+              Object.entries(n.lineRewrites as Record<string, unknown>)
+                .filter(
+                  (e): e is [string, string] =>
+                    typeof e[1] === "string" && Boolean(e[0].trim() && e[1].trim()),
+                )
+                .slice(0, 60)
+                .map(([k, v]) => [k.slice(0, 1000), v.slice(0, 1000)]),
+            ),
+          }
+        : {}),
+    }))
+    .filter((n) => n.id && n.topicId && n.text.trim());
+  const versions = versionRows.length
+    ? versionRows
         .map((v) => {
           const row = v as Record<string, unknown>;
+          const sections = keepSectionsFor.has(row.id)
+            ? stripSections(row.sections)
+            : [];
           const thirdPersonText =
             typeof row.thirdPersonText === "string"
               ? row.thirdPersonText.slice(0, 80_000)
@@ -366,6 +455,21 @@ function stripStory(story: unknown): unknown {
               : {}),
             ...(typeof row.narratedAt === "string"
               ? { narratedAt: row.narratedAt }
+              : {}),
+            ...(typeof row.preparedAt === "string"
+              ? { preparedAt: row.preparedAt }
+              : {}),
+            ...(sections.length ? { sections } : {}),
+            ...(typeof row.inputHash === "string"
+              ? { inputHash: row.inputHash.slice(0, 80) }
+              : {}),
+            ...(typeof row.narrationDurationSec === "number" &&
+            Number.isFinite(row.narrationDurationSec) &&
+            row.narrationDurationSec > 0
+              ? { narrationDurationSec: row.narrationDurationSec }
+              : {}),
+            ...(row.narrationVoice === "first" || row.narrationVoice === "third"
+              ? { narrationVoice: row.narrationVoice }
               : {}),
           };
         })
@@ -403,6 +507,9 @@ function stripStory(story: unknown): unknown {
       typeof o.listenCount === "number" && o.listenCount >= 0
         ? Math.min(100_000, Math.floor(o.listenCount))
         : 0,
+    topicNotes,
+    topicNotesMigrated: o.topicNotesMigrated === true,
+    narrationVoice: o.narrationVoice === "first" ? "first" : "third",
     updatedAt:
       typeof o.updatedAt === "string" && o.updatedAt.trim()
         ? o.updatedAt.trim()
@@ -428,7 +535,7 @@ function bundleHasUserContent(bundle: IdeateCloudBundle): boolean {
   const quotes = bundle.quotes as { quotes?: unknown[] } | null | undefined;
   const manifesto = bundle.manifesto as { text?: string } | null | undefined;
   const story = bundle.story as
-    | { draft?: string; versions?: unknown[] }
+    | { draft?: string; versions?: unknown[]; topicNotes?: unknown[] }
     | null
     | undefined;
   if ((ideate?.dreams?.length ?? 0) > 0) return true;
@@ -441,10 +548,12 @@ function bundleHasUserContent(bundle: IdeateCloudBundle): boolean {
   if ((manifesto?.text?.trim().length ?? 0) > 0) return true;
   if ((story?.draft?.trim().length ?? 0) > 0) return true;
   if ((story?.versions?.length ?? 0) > 0) return true;
+  if ((story?.topicNotes?.length ?? 0) > 0) return true;
   return false;
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -485,7 +594,8 @@ export async function handler(
   }
 
   if (method === "PUT") {
-    const auth = await requireUserJson(event);
+    // const auth = await requireUserJson(event);
+    const auth = await requireWritableUserJson(event);
     if ("statusCode" in auth) return auth;
     const owner = auth as { sub: string; email?: string };
     const ownerId = owner.sub.trim();
@@ -649,3 +759,14 @@ export async function handler(
 
   return json(405, { error: "Method not allowed" });
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+// Was: export const handler = withGuestSourceMirror(handlerImpl, {
+//   surface: "ideate",
+// });
+export const handler = withGuestDateShift(
+  withGuestSourceMirror(handlerImpl, {
+    surface: "ideate",
+  }),
+  { surface: "ideate-store" },
+);

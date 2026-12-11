@@ -41,6 +41,7 @@ import {
   fetchCognitoAuthConfig,
   getMedimadeApiBase,
   getMedimadeSessionEmail,
+  loginAsMedimadeGuest,
   saveMedimadeProfileDisplayName,
   setMedimadeSession,
   verifyMedimadeMagicLink,
@@ -639,6 +640,19 @@ export default function NativeLoginPage({
     };
   }, [handleIncomingUrl]);
 
+  async function continueAsGuest() {
+    setError(null);
+    setBusy(true);
+    try {
+      await loginAsMedimadeGuest();
+      setBusy(false);
+      leaveLogin("/");
+    } catch (err) {
+      setBusy(false);
+      setError(err instanceof Error ? err.message : "Guest login failed");
+    }
+  }
+
   async function continueWith(provider: NativeSocialProvider) {
     setError(null);
     setBusy(true);
@@ -1169,6 +1183,12 @@ export default function NativeLoginPage({
                     {busy ? "Checking…" : "Continue"}
                   </button>
                 </form>
+                {/* Continue as guest — shared read-only guest account. */}
+                <div className="native-auth__forgot-row" style={{ justifyContent: "center", marginTop: 0 }}>
+                  <button type="button" disabled={busy} onClick={() => void continueAsGuest()}>
+                    Continue as guest
+                  </button>
+                </div>
                 <TermsLine />
                 <WhatsInside />
               </>

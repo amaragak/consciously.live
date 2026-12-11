@@ -42,6 +42,14 @@ import {
   wipeGuestUserData,
 } from "./_shared/guest-seed";
 import {
+  ensureGuestSourceAccount,
+  guestSourceStatus,
+  resolveGuestSourceUser,
+  resyncGuestPublicFromSource,
+  seedGuestSourceFromPublic,
+} from "./_shared/guest-source-mirror";
+import { GUEST_SOURCE_EMAIL } from "./_shared/guest-account-types";
+import {
   deleteGuestCognitoUser,
   ensureGuestCognitoUser,
   generateStrongPassword,
@@ -85,6 +93,8 @@ function parseBody(event: APIGatewayProxyEventV2): Record<string, unknown> {
 async function issueGuestSession(
   event: APIGatewayProxyEventV2,
   user: { userId: string; email: string; displayName: string },
+  // guest-source@ is a normal writable account — never flagged as a guest session.
+  opts: { isGuestAccount: boolean } = { isGuestAccount: true },
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const dbPriv = await getUserPrivilegesByEmail(user.email);
   const privileges = resolvePrivileges({
@@ -131,7 +141,7 @@ async function issueGuestSession(
       displayName: user.displayName,
       role: privileges.role,
       plan: privileges.plan,
-      isGuestAccount: true,
+      isGuestAccount: opts.isGuestAccount,
     },
     sessionSetCookieHeaders({ accessToken, refreshToken }),
   );
@@ -151,6 +161,15 @@ export async function handler(
     String(parseBody(event).action ?? "").trim();
 
   try {
+    if (method === "GET" && action === "guest-source-status") {
+      return json(event, 200, {
+        ok: true,
+        ...(await guestSourceStatus({
+          compare: event.queryStringParameters?.compare !== "0",
+        })),
+      });
+    }
+
     if (method === "GET" && (!action || action === "list")) {
       const guests = await listGuestUsers();
       let alwaysNew = null;
@@ -252,6 +271,50 @@ export async function handler(
         const guest = guests.find((g) => g.email === email);
         if (!guest) return json(event, 404, { error: "Guest not found" });
         return issueGuestSession(event, guest);
+      }
+
+      // --- guest-source@ (admin-only editable twin of guest@) ---------------
+      if (act === "ensure-guest-source") {
+        const r = await ensureGuestSourceAccount();
+        return json(event, 200, {
+          ok: true,
+          email: r.email,
+          userId: r.userId,
+          createdRow: r.createdRow,
+          // Admin-only endpoint: same as rotate-password, return the secret.
+          password: r.password,
+          passwordSecretName: "medimade/GUEST_SOURCE_ACCOUNT_PASSWORD",
+        });
+      }
+
+      if (act === "seed-guest-source-from-guest") {
+        const r = await seedGuestSourceFromPublic();
+        return json(event, 200, { ok: true, ...r });
+      }
+
+      if (act === "resync-guest-from-source") {
+        const r = await resyncGuestPublicFromSource();
+        return json(event, 200, { ok: true, ...r });
+      }
+
+      if (act === "guest-source-status") {
+        return json(event, 200, {
+          ok: true,
+          ...(await guestSourceStatus({ compare: body.compare !== false })),
+        });
+      }
+
+      if (act === "sign-in-as-guest-source") {
+        const src = await resolveGuestSourceUser();
+        return issueGuestSession(
+          event,
+          {
+            userId: src.userId,
+            email: GUEST_SOURCE_EMAIL,
+            displayName: "Guest source",
+          },
+          { isGuestAccount: false },
+        );
       }
 
       if (act === "set-spend-limit") {

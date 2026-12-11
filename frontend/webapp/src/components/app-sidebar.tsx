@@ -15,6 +15,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ColorSchemePicker } from "@consciously/common";
 import { SelectChevron } from "@/components/select-chevron";
+import { useSharedGuestSession } from "@/lib/shared-guest";
 import { applyMvpNav, useMvpFlags } from "@/lib/mvp-flags";
 import {
   APP_NAV_MAIN,
@@ -442,6 +443,8 @@ export function AppSidebar({
   );
   const [healHasRested, setHealHasRested] = useState(false);
   const [accountLabel, setAccountLabel] = useState(accountLabelFromSession);
+  /* Shared guest: no Settings link / Sign out (consciously-guest-no-settings-v2). */
+  const sharedGuest = useSharedGuestSession();
   const [showAdmin, setShowAdmin] = useState(() =>
     isOwnerAdminAccount(getMedimadeSessionEmail()),
   );
@@ -775,6 +778,7 @@ export function AppSidebar({
               <span className="text-[13px] text-muted">Appearance</span>
               <ColorSchemePicker variant="sidebar" />
             </div>
+            {sharedGuest ? null : (
             <Link
               href="/settings/account"
               onClick={onNavigate}
@@ -794,6 +798,7 @@ export function AppSidebar({
               />
               Settings
             </Link>
+            )}
             {showAdmin ? (
               <Link
                 href="/admin"
@@ -815,6 +820,8 @@ export function AppSidebar({
                 Admin
               </Link>
             ) : null}
+            {sharedGuest ? null : (
+              <>
             <p className="truncate px-2.5 pt-2 text-[12px] text-muted">
               Signed in as{" "}
               <span className="font-medium text-foreground">{accountLabel}</span>
@@ -829,6 +836,8 @@ export function AppSidebar({
             >
               Sign out
             </button>
+              </>
+            )}
           </div>
           <div className="mb-1 flex items-center justify-end gap-1 px-1 lg:justify-start">
             <button

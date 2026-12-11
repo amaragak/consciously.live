@@ -1,3 +1,4 @@
+import { guestBlocks } from "@/lib/shared-guest";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, Plus } from "lucide-react";
@@ -119,6 +120,7 @@ export function ManifestPracticeButton({
     void navigate(newGoalHref(id, title));
   };
   const addArea = () => {
+    if (guestBlocks("generic")) return;
     setOpen(false);
     const params = new URLSearchParams({ new: "1", then: "goal" });
     if (title) params.set("goalTitle", title);

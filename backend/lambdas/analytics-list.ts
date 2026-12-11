@@ -5,6 +5,7 @@ import type {
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import { withGuestDateShift } from "./_shared/guest-date-shift";
 import {
   LEGACY_MEDITATION_PARTITION_PK,
   meditationGlobalUserPk,
@@ -24,7 +25,8 @@ function json(
   };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest date shift)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   if (event.requestContext.http.method !== "GET") {
@@ -99,3 +101,6 @@ export async function handler(
   }
 }
 
+export const handler = withGuestDateShift(handlerImpl, {
+  surface: "analytics-list",
+});

@@ -4,6 +4,7 @@
  * Was: expandable manifesto + separate story + life-areas swipe.
  */
 
+import { guestBlocks } from "@/lib/shared-guest";
 import {
   useEffect,
   useRef,
@@ -577,7 +578,10 @@ export function ManifestMobileLifeAreas({
       ) : areas.length === 0 ? (
         <button
           type="button"
-          onClick={onAdd}
+          onClick={() => {
+            if (guestBlocks("generic")) return;
+            onAdd();
+          }}
           className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-4 py-8 text-center text-[14px] font-semibold text-accent-link"
         >
           <span
@@ -604,7 +608,10 @@ export function ManifestMobileLifeAreas({
             ) : (
               <button
                 type="button"
-                onClick={onAdd}
+                onClick={() => {
+            if (guestBlocks("generic")) return;
+            onAdd();
+          }}
                 className="flex min-h-[56px] w-full cursor-pointer flex-row items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-border bg-transparent text-accent-link"
               >
                 <Plus aria-hidden className="size-5" strokeWidth={1.5} />

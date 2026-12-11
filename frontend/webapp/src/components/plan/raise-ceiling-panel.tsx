@@ -705,6 +705,7 @@ export function BottomSheet({
    * `eyebrow` — gold uppercase + sparkle + × (Raise / legacy Heal sheets).
    * `plain` — semibold title only; dismiss via backdrop / Escape / swipe
    * (consciously-heal-check-in-sheet-fix).
+   * `display` — 22px display-serif title (guest upgrade sheet).
    */
   titleStyle = "eyebrow",
   /**
@@ -721,7 +722,7 @@ export function BottomSheet({
   top: number;
   footer?: ReactNode;
   children: ReactNode;
-  titleStyle?: "eyebrow" | "plain";
+  titleStyle?: "eyebrow" | "plain" | "display";
   heightMode?: "stretch" | "fit";
 }) {
   const { mounted, entered } = useOverlayEnterExit(open, "bottom");
@@ -767,7 +768,13 @@ export function BottomSheet({
         <div className="flex shrink-0 justify-center pt-2.5" aria-hidden>
           <span className="h-1 w-10 rounded-full bg-border" />
         </div>
-        {titleStyle === "plain" ? (
+        {titleStyle === "display" ? (
+          <div className="shrink-0 px-[18px] pb-1 pt-3">
+            <h2 className="font-display text-[22px] font-normal leading-[1.2] text-foreground">
+              {title}
+            </h2>
+          </div>
+        ) : titleStyle === "plain" ? (
           <div className="shrink-0 px-[18px] pb-2 pt-3">
             <h2 className="text-[17px] font-semibold text-foreground">{title}</h2>
           </div>

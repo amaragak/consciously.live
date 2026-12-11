@@ -1,3 +1,4 @@
+// import { guestBlocks } from "@/lib/shared-guest"; // create-entry gate removed (consciously-guest-create-flows)
 import {
   useCallback,
   useEffect,
@@ -165,6 +166,7 @@ function usePracticeAction(guide: Guide, area: GuideArea) {
   return useCallback(() => {
     if (!brief) return;
     if (area === "meditate" || area === "manifest") {
+      // Was: if (guestBlocks("meditation")) return;  (guests walk Create now; sheet is at Generate)
       writeGuidePracticeBrief(brief);
       void navigate(createOneFlowHref("start"));
       return;

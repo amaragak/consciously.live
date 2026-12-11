@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { useSharedGuestSession } from "./lib/shared-guest";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminAiCostsPanel } from "./components/admin-ai-costs-panel";
 import { AdminGuestAccountsPanel } from "./components/admin-guest-accounts-panel";
@@ -85,6 +86,7 @@ import { LoggedOutShell } from "./shell/logged-out-shell";
 import { CognitoCallbackPage } from "./pages/cognito-callback-page";
 import AuthVerifyPage from "./pages/auth-verify-page";
 import AuthCompleteProfilePage from "./pages/auth-complete-profile-page";
+import GuestCreateAccountPage from "./pages/guest-create-account-page";
 import { NATIVE_DEV_TOOLS_ENABLED } from "./lib/native/native-bridge";
 
 /** Dev / internal builds only — production drops the route and its chunk. */
@@ -123,11 +125,22 @@ function LegacyFocusRedirect() {
   return <Navigate to={`${to}${search}${hash}`} replace />;
 }
 
+/**
+ * Shared guest (guest@ / guestNN) can't reach Settings or account screens
+ * (consciously-guest-no-settings-v2). Real accounts and guest-source pass through.
+ */
+function GuestSettingsGuard({ children }: { children: ReactNode }) {
+  const sharedGuest = useSharedGuestSession();
+  if (sharedGuest) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
 export function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
+        <Route path="create-account" element={<GuestCreateAccountPage />} />
         <Route path="onboarding" element={<OnboardingPage />} />
         <Route path="heal" element={<HealHomePage />} />
         <Route path="heal/new" element={<HealNewPage />} />
@@ -241,13 +254,33 @@ export function App() {
           element={<Navigate to="/meditate/library/creations" replace />}
         />
         <Route path="notifications" element={<NotificationsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="settings/:section" element={<SettingsPage />} />
+        {/* Was: <SettingsPage /> unguarded — shared guests now redirect Home. */}
+        <Route
+          path="settings"
+          element={
+            <GuestSettingsGuard>
+              <SettingsPage />
+            </GuestSettingsGuard>
+          }
+        />
+        <Route
+          path="settings/:section"
+          element={
+            <GuestSettingsGuard>
+              <SettingsPage />
+            </GuestSettingsGuard>
+          }
+        />
         {/* Unknown settings subpaths → Account (avoid catch-all → home). */}
         <Route
           path="settings/*"
-          element={<Navigate to="/settings/account" replace />}
+          element={
+            <GuestSettingsGuard>
+              <Navigate to="/settings/account" replace />
+            </GuestSettingsGuard>
+          }
         />
+        {/* /account* has no route — the catch-all below sends it Home. */}
         <Route path="pricing" element={<PricingPage />} />
         <Route path="pricing/success" element={<PricingSuccessPage />} />
         <Route path="pro" element={<Navigate to="/pricing" replace />} />

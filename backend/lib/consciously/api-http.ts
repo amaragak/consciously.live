@@ -1,7 +1,9 @@
 import * as cdk from "aws-cdk-lib";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as apigwv2 from "aws-cdk-lib/aws-apigatewayv2";
-import type { Construct } from "constructs";
+import type { Construct, IConstruct } from "constructs";
 
 /**
  * Register routes on a parent HttpApi from a nested stack scope.
@@ -139,4 +141,83 @@ export function resolveAdminEmails(
     process.env.ADMIN_EMAILS?.trim() ||
     authEmailFrom
   );
+}
+
+/**
+ * Deterministic name for the guest-source → guest@ mirror worker (defined in
+ * ApiAdmin). Writer nests only reference it as a plain string + ARN pattern, so
+ * there is no cross-stack dependency / cycle.
+ */
+export const GUEST_SOURCE_MIRROR_FUNCTION_NAME = "consciously-guest-source-mirror";
+
+/**
+ * Let writer Lambdas fire-and-forget invoke the mirror worker when
+ * guest-source@ writes (`scheduleGuestSourceMirror`). Grants lambda:InvokeFunction
+ * on the worker to `roles`; sets GUEST_SOURCE_MIRROR_FUNCTION_NAME on `functions`
+ * (or on every Lambda in `scope` when `functions` is omitted — the env var is
+ * inert for handlers that are not wrapped).
+ */
+export function wireGuestSourceMirror(
+  scope: Construct,
+  roles: iam.IRole[],
+  functions?: lambda.Function[],
+): void {
+  const stack = cdk.Stack.of(scope);
+  const workerArn = `arn:aws:lambda:${stack.region}:${stack.account}:function:${GUEST_SOURCE_MIRROR_FUNCTION_NAME}`;
+  for (const role of roles) {
+    role.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ["lambda:InvokeFunction"],
+        resources: [workerArn],
+      }),
+    );
+  }
+  const setEnv = (fn: lambda.Function) =>
+    fn.addEnvironment(
+      "GUEST_SOURCE_MIRROR_FUNCTION_NAME",
+      GUEST_SOURCE_MIRROR_FUNCTION_NAME,
+    );
+  if (functions) {
+    for (const fn of functions) setEnv(fn);
+    return;
+  }
+  cdk.Aspects.of(scope).add({
+    visit(node: IConstruct) {
+      if (node instanceof lambda.Function) setEnv(node);
+    },
+  });
+}
+
+/**
+ * Guest "dates always look recent" (consciously-guest-recent-dates-v3). The
+ * server computes each shift group's anchor from guest@'s stored rows, so any
+ * Lambda wrapped with `withGuestDateShift` needs READ on these tables plus
+ * their names in env. Read-only — the shift never writes.
+ */
+export function wireGuestDateShift(opts: {
+  roles: iam.IRole[];
+  functions: lambda.Function[];
+  tables: {
+    journal: dynamodb.ITable;
+    ideate: dynamodb.ITable;
+    meditationAnalytics: dynamodb.ITable;
+    habits: dynamodb.ITable;
+  };
+}): void {
+  const { tables } = opts;
+  for (const role of opts.roles) {
+    tables.journal.grantReadData(role);
+    tables.ideate.grantReadData(role);
+    tables.meditationAnalytics.grantReadData(role);
+    tables.habits.grantReadData(role);
+  }
+  for (const fn of opts.functions) {
+    fn.addEnvironment("JOURNAL_TABLE_NAME", tables.journal.tableName);
+    fn.addEnvironment("IDEATE_TABLE_NAME", tables.ideate.tableName);
+    fn.addEnvironment(
+      "MEDITATION_ANALYTICS_TABLE_NAME",
+      tables.meditationAnalytics.tableName,
+    );
+    fn.addEnvironment("HABITS_TABLE_NAME", tables.habits.tableName);
+  }
 }

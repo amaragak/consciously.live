@@ -65,6 +65,7 @@ import {
   shouldHideMobileTabBar,
 } from "@/lib/app-mobile-tab-bar";
 import { usePathname, useRouter } from "@/lib/spa-nav";
+import { isSharedGuestSession } from "@/lib/shared-guest";
 
 export type { LibraryActiveTrack, LibraryBedVolumeApi, BedVolumeChannel };
 export { trackFromLibraryItem, liveMixTrack };
@@ -314,17 +315,31 @@ export function LibraryPlayerProvider({ children }: { children: ReactNode }) {
     if (usesNativePlayback(track)) {
       stopLibraryVoicePlayback();
       setNowPlaying(track);
-      return;
-    }
-    // liveMix: strip owns simultaneous voice + beds (lead-in). Unlock only.
-    unlockHtmlMediaPlayback();
-    unlockLibraryVoicePlayback();
-    if (track.liveMix) {
-      stopLibraryVoicePlayback();
     } else {
-      startLibraryVoicePlayback(track);
+      // liveMix: strip owns simultaneous voice + beds (lead-in). Unlock only.
+      unlockHtmlMediaPlayback();
+      unlockLibraryVoicePlayback();
+      if (track.liveMix) {
+        stopLibraryVoicePlayback();
+      } else {
+        startLibraryVoicePlayback(track);
+      }
+      setNowPlaying(track);
     }
-    setNowPlaying(track);
+    /* Was: play left the strip collapsed; guest expanded themselves via the arrow.
+       Guest sessions open the full player immediately (consciously-guest-expanded-player).
+       Real accounts and guest-source@ keep strip-only. Audio already started above. */
+    if (isSharedGuestSession()) {
+      if (isLibraryStoryItem(item)) {
+        if (canOpenStorySlideshow(track.s3Key)) {
+          setMeditationNowPlayingOpen(false);
+          setStorySlideshowOpen(true);
+        }
+      } else {
+        setStorySlideshowOpen(false);
+        setMeditationNowPlayingOpen(true);
+      }
+    }
   }, []);
 
   const toggleCurrent = useCallback(() => {

@@ -8,6 +8,7 @@ import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { randomUUID } from "crypto";
 import { FIXED_SPEECH_PREVIEW_SPEED } from "./_shared/speaker-sample-speed";
 import { optionalUserJson } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import { GLOBAL_MEDITATION_USER_ID } from "./_shared/meditation-user-pk";
 import {
   normalizeOrpheusVoiceId,
@@ -111,6 +112,8 @@ export async function handler(
     event,
     typeof body.sessionToken === "string" ? body.sessionToken : null,
   );
+  // Shared guest@ is read-only (guest-account-v4).
+  if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
   let userId = auth?.sub?.trim() || GLOBAL_MEDITATION_USER_ID;
   let userEmail =
     typeof auth?.email === "string" && auth.email.trim()

@@ -6,7 +6,11 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as lambda_nodejs from "aws-cdk-lib/aws-lambda-nodejs";
 import * as iam from "aws-cdk-lib/aws-iam";
 import type { Construct } from "constructs";
-import { addNestHttpRoutes } from "./api-http";
+import {
+  addNestHttpRoutes,
+  wireGuestDateShift,
+  wireGuestSourceMirror,
+} from "./api-http";
 import type { ConsciouslyConfigNestedStack } from "./config-nested-stack";
 import type { ConsciouslyDatabaseNestedStack } from "./database-nested-stack";
 import type { ConsciouslyMediaNestedStack } from "./media-nested-stack";
@@ -58,6 +62,9 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         ),
       ],
     });
+    // guest-source@ writes → async mirror to guest@ (see guest-source-mirror).
+    wireGuestSourceMirror(this, [role]);
+
     ideateTable.grantReadWriteData(role);
     usersTable.grantReadWriteData(role);
     aiUsageTable.grantReadWriteData(role);
@@ -358,6 +365,15 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
         manifestStory,
       ),
     });
+    addNestHttpRoutes(this, httpApi, {
+      id: "ManifestStoryTopicsRoute",
+      path: "/manifest/story/topics",
+      methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
+      integration: new integrations.HttpLambdaIntegration(
+        "ManifestStoryTopicsIntegration",
+        manifestStory,
+      ),
+    });
 
     const healAi = new lambda_nodejs.NodejsFunction(this, "HealAiFunction", {
       entry: path.join(__dirname, "../../lambdas/heal-ai.ts"),
@@ -419,6 +435,18 @@ export class ConsciouslyApiManifestNestedStack extends cdk.NestedStack {
       path: "/affirmations/speak",
       methods: [apigwv2.HttpMethod.POST, apigwv2.HttpMethod.OPTIONS],
       integration: affirmationsIntegration,
+    });
+
+    // Guest date shift reads anchors from guest@'s rows (read-only).
+    wireGuestDateShift({
+      roles: [role],
+      functions: [ideateStore, dashboardDailyStatus],
+      tables: {
+        journal: props.database.journal,
+        ideate: props.database.ideate,
+        meditationAnalytics: props.database.meditationAnalytics,
+        habits: props.database.habits,
+      },
     });
   }
 }

@@ -11,6 +11,11 @@ import { recordClaudeUsage } from "./_shared/ai-usage";
 import { parseBearer } from "./_shared/consciously-auth-http";
 import { verifyConsciouslyJwt } from "./_shared/consciously-jwt";
 import { guestAiSpendBlocked } from "./_shared/guest-ai-spend";
+import {
+  GUEST_READONLY_CODE,
+  GUEST_READONLY_ERROR,
+  isSharedGuestUser,
+} from "./_shared/guest-readonly";
 import { PREPROMPT_ID } from "./_shared/preprompts/preprompt-registry";
 import { loadLivePrepromptText } from "./_shared/preprompts/preprompt-store";
 
@@ -245,6 +250,21 @@ async function streamHandler(
           ? claims.email.trim().toLowerCase()
           : null;
       if (guestEmail) {
+        // Shared guest@ is read-only — refuse before any model call (guest-account-v4).
+        if (isSharedGuestUser({ email: guestEmail })) {
+          console.warn(
+            JSON.stringify({
+              guestRateLimit: true,
+              kind: "assistant-chat",
+              blocked: GUEST_READONLY_CODE,
+            }),
+          );
+          writeJsonError(responseStream, 403, {
+            error: GUEST_READONLY_ERROR,
+            code: GUEST_READONLY_CODE,
+          });
+          return;
+        }
         const gate = await guestAiSpendBlocked({ email: guestEmail });
         if (gate.blocked) {
           writeJsonError(responseStream, 402, {

@@ -14,6 +14,7 @@ import {
   type MouseEvent,
 } from "react";
 import { clearTabScroll, scrollAppToTop } from "@/lib/tab-scroll";
+import { guestInterceptHref } from "@/lib/shared-guest";
 
 export function usePathname(): string {
   return useLocation().pathname;
@@ -40,11 +41,13 @@ export function useRouter() {
   const navigate = useNavigate();
   return {
     push: (href: string) => {
+      if (guestInterceptHref(href)) return;
       clearTabScroll(pathOnly(href));
       void navigate(href);
       scheduleScrollToTop(href);
     },
     replace: (href: string) => {
+      if (guestInterceptHref(href)) return;
       clearTabScroll(pathOnly(href));
       void navigate(href, { replace: true });
       scheduleScrollToTop(href);
@@ -94,6 +97,11 @@ export const Link = forwardRef<HTMLAnchorElement, SpaLinkProps>(
     }
     const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
       onClick?.(e);
+      // Shared guest: create flows open the sign-up sheet instead.
+      if (!e.defaultPrevented && guestInterceptHref(href)) {
+        e.preventDefault();
+        return;
+      }
       if (e.defaultPrevented || scroll === false) return;
       scheduleScrollToTop(href);
     };

@@ -10,6 +10,7 @@ import type {
   APIGatewayProxyStructuredResultV2,
 } from "aws-lambda";
 import { optionalUserJson, jsonAuth } from "./_shared/consciously-auth-http";
+import { guestReadonlyForbidden, isSharedGuestUser } from "./_shared/guest-readonly";
 import {
   ensureDefaultUsername,
   ensureHouseAccount,
@@ -46,6 +47,8 @@ export async function handler(
 
   try {
     if (method === "GET") {
+      // consciously-guest-no-settings-v2: no username / profile reads for shared guests.
+      if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
       const path = event.rawPath || "";
       if (path.endsWith("/check")) {
         const raw =
@@ -114,6 +117,7 @@ export async function handler(
     }
 
     if (method === "PATCH") {
+      if (isSharedGuestUser(auth)) return guestReadonlyForbidden(event);
       let body: Record<string, unknown> = {};
       try {
         body = JSON.parse(event.body || "{}") as Record<string, unknown>;

@@ -38,7 +38,7 @@ export function optionsAuth(
       ...cors,
       "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type,Authorization,X-Medimade-Authorization",
+        "Content-Type,Authorization,X-Medimade-Authorization,X-Guest-First-Launch",
       "Access-Control-Max-Age": "86400",
     },
     body: "",

@@ -15,6 +15,7 @@ import {
   STRIPE_WEBHOOK_SECRET_NAME,
   STRIPE_PRICES_SECRET_NAME,
   GUEST_ACCOUNT_PASSWORD_SECRET_NAME,
+  GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_NAME,
 } from "./secret-names";
 
 /**
@@ -36,6 +37,8 @@ export class ConsciouslyConfigNestedStack extends cdk.NestedStack {
   readonly stripePrices: secretsmanager.ISecret;
   /** Shared password for guest@consciously.live demo accounts. */
   readonly guestAccountPassword: secretsmanager.ISecret;
+  /** Password for guest-source@consciously.live (admin-only editable twin). */
+  readonly guestSourceAccountPassword: secretsmanager.ISecret;
   /** HS256 secret for session JWTs. */
   readonly authJwtSecret: secretsmanager.ISecret;
   /** Shared secret: admin-blog → marketing `POST /api/revalidate-blog`. */
@@ -112,6 +115,21 @@ export class ConsciouslyConfigNestedStack extends cdk.NestedStack {
         secretName: GUEST_ACCOUNT_PASSWORD_SECRET_NAME,
         description:
           "Password for guest@consciously.live demo accounts (admin can rotate)",
+        generateSecretString: {
+          passwordLength: 24,
+          excludeCharacters: "\"'\\",
+          requireEachIncludedType: true,
+        },
+      },
+    );
+
+    this.guestSourceAccountPassword = new secretsmanager.Secret(
+      this,
+      "GuestSourceAccountPassword",
+      {
+        secretName: GUEST_SOURCE_ACCOUNT_PASSWORD_SECRET_NAME,
+        description:
+          "Password for guest-source@consciously.live (admin-only editable twin of guest@)",
         generateSecretString: {
           passwordLength: 24,
           excludeCharacters: "\"'\\",

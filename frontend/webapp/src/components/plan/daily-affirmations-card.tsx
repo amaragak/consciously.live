@@ -1,3 +1,4 @@
+// import { guestBlocks } from "@/lib/shared-guest"; // create-entry gate removed (consciously-guest-create-flows)
 import {
   Bookmark,
   Headphones,
@@ -313,6 +314,7 @@ export function DailyAffirmationsCard() {
   function makeMeditation() {
     const texts = lines.filter((line) => !line.removed).map((line) => line.text);
     if (!texts.length) return;
+    // Was: if (guestBlocks("meditation")) return;  (guests walk Create now; sheet is at Generate)
     armAffirmationMeditation(texts);
     navigate(`${CREATE_MEDITATE_ROOT}?step=shape&fromAffirmations=1`);
   }

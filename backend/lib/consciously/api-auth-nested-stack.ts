@@ -20,6 +20,7 @@ import {
   resolveAuthWebappOrigin,
   resolveSocialAuthConfig,
   addNestHttpRoutes,
+  wireGuestSourceMirror,
 } from "./api-http";
 
 import { BREVO_SECRET_NAME } from "./secret-names";
@@ -225,6 +226,8 @@ export class ConsciouslyApiAuthNestedStack extends cdk.NestedStack {
       environment: {
         USERS_TABLE_NAME: usersTable.tableName,
         REFRESH_TABLE_NAME: refreshTable.tableName,
+        // Guest-login rate limit (token-keyed table; role already has RW on it).
+        MAGIC_LINK_TABLE_NAME: magicLinkTable.tableName,
         MEDITATION_ANALYTICS_TABLE_NAME:
           props.database.meditationAnalytics.tableName,
         AUTH_JWT_SECRET_ARN: authJwtSecret.secretArn,
@@ -334,6 +337,9 @@ export class ConsciouslyApiAuthNestedStack extends cdk.NestedStack {
         },
       },
     );
+    // guest-source@ settings writes → async mirror to guest@.
+    wireGuestSourceMirror(this, [role], [userSettings]);
+
 
     const authCognitoConfig = new lambda_nodejs.NodejsFunction(
       this,

@@ -2,6 +2,8 @@
  * State B rail: Narrate / Narration card + Every night reminder.
  */
 
+// import { guestBlocks } from "@/lib/shared-guest"; // Narrate now opens the create_story sheet (consciously-guest-create-flows)
+import { guestStoryFinal } from "@/lib/guest-story-draft";
 import * as Switch from "@radix-ui/react-switch";
 import {
   Check,
@@ -379,6 +381,9 @@ export function ManifestoStoryNarrateRail({
 
   async function onNarrate() {
     if (pending) return;
+    // Shared guest: narration is a generation — sign-up sheet instead.
+    // Was: if (guestBlocks("story")) return;
+    if (guestStoryFinal(store)) return;
     if (changedCount > 0) {
       const updateFirst = window.confirm(
         `Your input has changed since you last prepared this.\n\n` +

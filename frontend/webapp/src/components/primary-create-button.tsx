@@ -5,6 +5,7 @@ import type {
   ReactNode,
 } from "react";
 import { Link } from "react-router-dom";
+import { guestInterceptHref } from "@/lib/shared-guest";
 
 export type PrimaryCreateButtonVariant = "regular" | "compact";
 
@@ -104,7 +105,13 @@ export function PrimaryCreateButton(props: PrimaryCreateButtonProps) {
         className={classes}
         style={style}
         aria-label={props["aria-label"]}
-        onClick={props.onClick}
+        onClick={(e) => {
+          props.onClick?.(e);
+          // Shared guest: create flows open the sign-up sheet instead.
+          if (!e.defaultPrevented && guestInterceptHref(props.to)) {
+            e.preventDefault();
+          }
+        }}
       >
         {content}
       </Link>

@@ -201,6 +201,7 @@ import {
   createPromptFromProvenance,
   generateAndStoreMeditationCover,
 } from "./_shared/meditation-cover";
+import { withGuestSourceMirrorJob } from "./_shared/guest-source-mirror-hook";
 import { scheduleIndexMeditation } from "./_shared/algolia-index-meditation";
 import type { MeditationCreationProvenance } from "./_shared/meditation-creation-provenance";
 import fs from "fs";
@@ -1764,7 +1765,8 @@ async function markJobFailed(jobId: string, errorMessage: string): Promise<void>
   }
 }
 
-export async function handler(event: JobBody): Promise<APIGatewayProxyStructuredResultV2> {
+// Was: export async function handler(event: JobBody)  (wrapped for guest-source mirror)
+async function handlerImpl(event: JobBody): Promise<APIGatewayProxyStructuredResultV2> {
   const workerStarted = Date.now();
   console.log("meditation-audio worker start", {
     jobId: event.jobId,
@@ -4667,3 +4669,7 @@ export async function handler(event: JobBody): Promise<APIGatewayProxyStructured
   });
 }
 
+/** guest-source@ generations are copied (never regenerated) to guest@ on completion. */
+export const handler = withGuestSourceMirrorJob(handlerImpl, {
+  surface: "meditation-generate",
+});

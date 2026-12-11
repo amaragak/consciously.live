@@ -10,12 +10,14 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { randomUUID } from "node:crypto";
 import { requireUserJson } from "./_shared/consciously-auth-http";
+import { requireWritableUserJson } from "./_shared/guest-readonly";
 import {
   LEGACY_MEDITATION_PARTITION_PK,
   meditationGlobalUserPk,
   meditationUserPk,
 } from "./_shared/meditation-user-pk";
 import { scheduleIndexMeditation } from "./_shared/algolia-index-meditation";
+import { withGuestSourceMirror } from "./_shared/guest-source-mirror-hook";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -52,7 +54,8 @@ function json(
   };
 }
 
-export async function handler(
+// Was: export async function handler(  (wrapped for guest-source mirror)
+async function handlerImpl(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext.http.method;
@@ -61,7 +64,12 @@ export async function handler(
     return json(500, { error: "Draft API is not configured" });
   }
 
-  const auth = await requireUserJson(event);
+  // GET stays readable for shared guests; writes / AI are blocked.
+  // const auth = await requireUserJson(event);
+  const auth =
+    method === "GET"
+      ? await requireUserJson(event)
+      : await requireWritableUserJson(event);
   if ("statusCode" in auth) return auth;
   const user = auth as { sub: string; email?: string };
   const userPk = meditationUserPk(user.sub);
@@ -265,3 +273,8 @@ export async function handler(
     return json(500, { error: msg });
   }
 }
+
+/** guest-source@ writes are mirrored to guest@ (async, never blocks). */
+export const handler = withGuestSourceMirror(handlerImpl, {
+  surface: "library-draft",
+});
