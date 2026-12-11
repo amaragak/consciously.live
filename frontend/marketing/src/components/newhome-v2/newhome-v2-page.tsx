@@ -5,6 +5,7 @@ import "./newhome-v2-showpieces.css";
 import { WaitlistProvider } from "@/components/new-home/waitlist-modal";
 import { Nh2Hero } from "./nh2-hero";
 import { Nh2Nav } from "./nh2-nav";
+import { Nh2Reveal } from "./nh2-reveal";
 import { Nh2ScrollCue } from "./nh2-scroll-cue";
 import {
   Nh2Closing,
@@ -55,6 +56,7 @@ export function NewhomeV2Page({ phone = false }: { phone?: boolean }) {
         <Nh2Footer />
       </div>
       <Nh2ScrollCue />
+      <Nh2Reveal />
     </WaitlistProvider>
   );
 }

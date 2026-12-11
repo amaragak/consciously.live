@@ -1650,3 +1650,13 @@
     text-align: center;
   }
 }
+
+/* Strip content fades and rises in as it scrolls into view (added by Nh2Reveal). */
+.nh2 .nh2-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.nh2 .nh2-reveal.is-in {
+  animation: home-v2-hero-in 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
